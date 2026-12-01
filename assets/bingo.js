@@ -3137,12 +3137,202 @@
                             rol === "organizador" ? el("div", { class: "bn-btnrow" }, botonReiniciar(r), botonBorrarJugada(r)) : null
                         )))
                     ) : null,
+                    rol === "organizador" && J.rondas.some((r) => r.premios.some((p) => p.ganadores.length)) ? tarjetaReporteGanadores() : null,
                     rol === "organizador" && J.rondas.some((r) => r.estado !== "Pendiente" || r.bolas.length) ? el("section", { class: "bn-card" },
                         el("h2", { text: "Reiniciar el juego" }),
                         el("p", { class: "bn-note", text: "Para borrar las pruebas: todas las rondas vuelven a «Pendiente», sin bolas ni ganadores. Se conservan sus nombres, figuras y premios." }),
                         el("div", { class: "bn-btnrow" }, botonReiniciarTodo())
                     ) : null
                 );
+            }
+
+            /* ----- Reporte de ganadores (solo el organizador) -----
+             * Cruza cada cartón ganador con su compra (lista de cartones → compra) para saber la modalidad,
+             * el vendedor y los datos de contacto. Se arma en el navegador: no requiere cambios en el Apps Script.
+             */
+            const REP_G = { datos: null, filtro: "" };
+            const REP_FILTROS = [["", "Todos"], ["Virtual", "Virtuales"], ["Presencial", "Presenciales"]];
+            const GRUPO_LINEA = "\u0001linea";
+            const GRUPO_SIN_VENTA = "\u0002sinventa";
+            const nombreGrupo = (k) => (k === GRUPO_LINEA ? "Compra en línea (sin vendedor)" : k === GRUPO_SIN_VENTA ? "Sin venta registrada" : k);
+
+            function filasGanadores(entradas, cartones) {
+                const porSerie = new Map(cartones.map((c) => [Number(c.serie), c]));
+                const porId = new Map(entradas.map((e) => [Number(e.entrada_id), e]));
+                const sectores = (S.data && S.data.sectores) || [];
+                const filas = [];
+                J.rondas.forEach((r) => r.premios.forEach((p) => p.ganadores.forEach((g) => {
+                    const c = porSerie.get(Number(g.serie));
+                    const e = c ? porId.get(Number(c.entrada_id)) : null;
+                    const sector = e && e.sector_id ? sectores.find((s) => s.sector_id === e.sector_id) : null;
+                    filas.push({
+                        ronda: r.nombre,
+                        premio: r.tipo === "figuras" ? C.nombreFigura(p.figura, p.celdas) : TIPOS_RONDA[r.tipo],
+                        valor: p.premio || "",
+                        consuelo: esConsuelo(g.dato),
+                        serie: Number(g.serie),
+                        hora: g.hora || "",
+                        comprador: e ? e.nombre : (c && c.comprador) || g.nombre || "",
+                        telefono: e ? e.telefono : "",
+                        correo: e ? e.correo : "",
+                        modalidad: e ? e.modalidad || "" : "",
+                        vendedor: e ? String(e.vendedor || "").trim() : "",
+                        sector: sector ? sector.nombre : "",
+                        compra: e ? e.entrada_id : 0,
+                        grupo: !e ? GRUPO_SIN_VENTA : String(e.vendedor || "").trim() || GRUPO_LINEA
+                    });
+                })));
+                return filas;
+            }
+
+            /** WhatsApp del vendedor: el de su ficha de encargado (o el del sector), si coincide el nombre. */
+            function telVendedor(nombre) {
+                const k = String(nombre || "").trim().toLowerCase();
+                if (!k) return "";
+                for (const s of (S.data && S.data.sectores) || []) {
+                    const enc = (s.encargados || []).find((x) => String(x.nombre || "").trim().toLowerCase() === k && x.telefono);
+                    if (enc) return enc.telefono;
+                    if (String(s.encargado || "").trim().toLowerCase() === k && s.telefono) return s.telefono;
+                }
+                return "";
+            }
+
+            function agruparGanadores(filas) {
+                const mapa = new Map();
+                filas.forEach((f) => {
+                    if (!mapa.has(f.grupo)) mapa.set(f.grupo, []);
+                    mapa.get(f.grupo).push(f);
+                });
+                const peso = (k) => (k === GRUPO_SIN_VENTA ? 2 : k === GRUPO_LINEA ? 1 : 0);
+                return [...mapa.entries()]
+                    .sort(([a], [b]) => peso(a) - peso(b) || a.localeCompare(b, "es"))
+                    .map(([k, lista]) => ({ clave: k, nombre: nombreGrupo(k), filas: lista }));
+            }
+
+            const premioTxt = (f) => `${f.ronda}: ${f.premio}${f.valor ? ` (${f.valor})` : ""}${f.consuelo ? " · consolación" : ""}`;
+            const contactoTxt = (f) => [f.telefono ? `WhatsApp ${f.telefono}` : "", f.correo].filter(Boolean).join(" · ");
+            const premiosTxt = (n) => `${n} ${n === 1 ? "premio" : "premios"}`;
+
+            function textoWhatsApp(grupo) {
+                const lineas = [
+                    `*Ganadores · ${J.config.nombre || "BINGO"}*`,
+                    grupo.clave === GRUPO_LINEA || grupo.clave === GRUPO_SIN_VENTA ? grupo.nombre : `Vendedor: ${grupo.nombre}`,
+                    `Por entregar: ${premiosTxt(grupo.filas.length)}`,
+                    ""
+                ];
+                grupo.filas.forEach((f, i) => {
+                    lineas.push(`${i + 1}. Serie ${C.serieTexto(f.serie)} · ${premioTxt(f)}`);
+                    const quien = [f.comprador, f.modalidad, contactoTxt(f)].filter(Boolean).join(" · ");
+                    if (quien) lineas.push(`   ${quien}`);
+                });
+                return lineas.join("\n");
+            }
+
+            const archivoGanadores = (ext) => `ganadores${REP_G.filtro ? "-" + REP_G.filtro.toLowerCase() + "es" : ""}-${String(J.config.nombre || "bingo").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.${ext}`;
+
+            function csvGanadores(grupos) {
+                const filas = [["Vendedor", "Ronda", "Premio", "Valor del premio", "Consolación", "Serie", "Hora", "Comprador", "WhatsApp", "Correo", "Modalidad", "Sector", "Compra"]];
+                grupos.forEach((g) => g.filas.forEach((f) => filas.push([
+                    g.nombre, f.ronda, f.premio, f.valor, f.consuelo ? "Sí" : "No", C.serieTexto(f.serie), f.hora,
+                    f.comprador, f.telefono, f.correo, f.modalidad || "Sin venta", f.sector, f.compra ? `#${f.compra}` : ""
+                ])));
+                const txt = "﻿" + filas.map((f) => f.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+                descargarBlob(new Blob([txt], { type: "text/csv;charset=utf-8" }), archivoGanadores("csv"));
+            }
+
+            /** PDF carta con texto: una sección por vendedor. Las fuentes del PDF solo traen Latin-1. */
+            async function pdfGanadores(grupos) {
+                await cargarScript(LIB_JSPDF);
+                const limpio = (s) => String(s || "").replace(/₡/g, "¢").replace(/[—–]/g, "-").replace(/[“”″]/g, '"').replace(/[‘’]/g, "'").replace(/[^\x00-\xFF]/g, "").trim();
+                const pdf = new window.jspdf.jsPDF({ orientation: "portrait", unit: "mm", format: "letter", compress: true });
+                const M = 16, ANCHO = 215.9 - M * 2, ALTO = 279.4 - M;
+                let y = M;
+                const espacio = (h) => { if (y + h > ALTO) { pdf.addPage(); y = M; } };
+                const escribir = (txt, tam, estilo, color, sangria) => {
+                    pdf.setFont("helvetica", estilo || "normal");
+                    pdf.setFontSize(tam);
+                    pdf.setTextColor(...(color || [20, 20, 20]));
+                    const lineas = pdf.splitTextToSize(limpio(txt), ANCHO - (sangria || 0));
+                    const h = tam * 0.42;
+                    lineas.forEach((l) => { espacio(h); pdf.text(l, M + (sangria || 0), y + h * 0.8); y += h; });
+                };
+                const filtro = REP_FILTROS.find(([k]) => k === REP_G.filtro)[1];
+                escribir(`Ganadores · ${J.config.nombre || "BINGO"}`, 18, "bold");
+                y += 1;
+                escribir(`${filtro} · ${premiosTxt(grupos.reduce((t, g) => t + g.filas.length, 0))} · generado el ${new Date().toLocaleString("es-CR")}`, 10, "normal", [100, 100, 100]);
+                y += 4;
+                grupos.forEach((g) => {
+                    espacio(18);
+                    pdf.setDrawColor(200, 200, 200);
+                    pdf.line(M, y, M + ANCHO, y);
+                    y += 3;
+                    const tel = g.clave === GRUPO_LINEA || g.clave === GRUPO_SIN_VENTA ? "" : telVendedor(g.nombre);
+                    escribir(`${g.nombre} · ${premiosTxt(g.filas.length)}${tel ? ` · WhatsApp ${tel}` : ""}`, 13, "bold");
+                    y += 1;
+                    g.filas.forEach((f) => {
+                        espacio(14);
+                        escribir(`Serie ${C.serieTexto(f.serie)} · ${premioTxt(f)}`, 10.5, "bold", null, 2);
+                        escribir([f.comprador, f.modalidad || "Sin venta", contactoTxt(f), f.sector ? `Sector ${f.sector}` : ""].filter(Boolean).join(" · "), 9.5, "normal", [70, 70, 70], 6);
+                        y += 2;
+                    });
+                    y += 3;
+                });
+                return pdf.output("blob");
+            }
+
+            function tarjetaReporteGanadores() {
+                const card = el("section", { class: "bn-card bn-winners-report" });
+                const cuerpo = el("div", { class: "bn-stack" });
+                const generar = el("button", { class: "bn-btn bn-btn--primary", text: REP_G.datos ? "Actualizar" : "Generar reporte" });
+                generar.addEventListener("click", async () => {
+                    const r = await conBoton(generar, () => Promise.all([llamar({ action: "list_entradas", hash }), llamar({ action: "list_cartones", hash })]), "Cargando…");
+                    if (!r) return;
+                    REP_G.datos = filasGanadores(r[0].entradas || [], r[1].vendidos || []);
+                    generar.textContent = "Actualizar";
+                    pintarReporte();
+                });
+
+                function pintarReporte() {
+                    const todas = REP_G.datos || [];
+                    const filas = todas.filter((f) => !REP_G.filtro || f.modalidad === REP_G.filtro);
+                    const grupos = agruparGanadores(filas);
+                    const tabs = el("div", { class: "bn-tabs" }, REP_FILTROS.map(([k, label]) => el("button", {
+                        class: `bn-tab${REP_G.filtro === k ? " is-active" : ""}`,
+                        onclick: () => { REP_G.filtro = k; pintarReporte(); }
+                    }, label, el("span", { class: "bn-count", text: todas.filter((f) => !k || f.modalidad === k).length }))));
+                    const bajarCsv = el("button", { class: "bn-btn bn-btn--sm", onclick: () => csvGanadores(grupos), text: "Lista (CSV)" });
+                    const bajarPdf = el("button", { class: "bn-btn bn-btn--sm", text: "PDF por vendedor" });
+                    bajarPdf.addEventListener("click", () => conBoton(bajarPdf, async () => descargarBlob(await pdfGanadores(grupos), archivoGanadores("pdf")), "Preparando…"));
+                    bajarCsv.disabled = bajarPdf.disabled = !filas.length;
+                    poner(cuerpo,
+                        el("div", { class: "bn-card-head" }, tabs, el("div", { class: "bn-btnrow" }, bajarCsv, bajarPdf)),
+                        grupos.length ? el("div", { class: "bn-stack" }, grupos.map((g) => {
+                            const esVendedor = g.clave !== GRUPO_LINEA && g.clave !== GRUPO_SIN_VENTA;
+                            const tel = esVendedor ? telVendedor(g.nombre) : "";
+                            const texto = textoWhatsApp(g);
+                            return el("div", { class: "bn-winners-group" },
+                                el("div", { class: "bn-card-head" },
+                                    el("div", {}, el("b", { text: g.nombre }), el("small", { class: "bn-note bn-block", text: `${premiosTxt(g.filas.length)}${tel ? ` · WhatsApp ${tel}` : esVendedor ? " · sin WhatsApp registrado: elija el chat al enviar" : ""}` })),
+                                    el("div", { class: "bn-btnrow" },
+                                        el("a", { class: "bn-btn bn-btn--sm bn-btn--primary", href: waUrl(tel, texto), target: "_blank", rel: "noopener", text: "Enviar por WhatsApp" }),
+                                        el("button", { class: "bn-btn bn-btn--sm", onclick: () => copiar(texto, "Lista copiada: péguela en el chat."), text: "Copiar" }))),
+                                el("ul", { class: "bn-rounds" }, g.filas.map((f) => el("li", {},
+                                    el("div", { class: "bn-round-info" },
+                                        el("b", { text: `Serie ${C.serieTexto(f.serie)} · ${f.comprador || "Sin nombre"}` }),
+                                        el("small", { class: "bn-note bn-block", text: premioTxt(f) }),
+                                        el("small", { class: "bn-note bn-block", text: [contactoTxt(f), f.sector ? `Sector ${f.sector}` : "", f.compra ? `Compra #${f.compra}` : ""].filter(Boolean).join(" · ") || "Sin datos de contacto" })),
+                                    el("span", { class: "bn-chip", text: f.modalidad || "Sin venta" })))));
+                        })) : el("p", { class: "bn-empty", text: REP_G.filtro ? `No hay ganadores con cartón ${REP_G.filtro === "Virtual" ? "virtual" : "presencial"}.` : "No hay ganadores registrados." })
+                    );
+                }
+
+                card.append(
+                    el("div", { class: "bn-card-head" }, el("h2", { text: "Reporte de ganadores" }), generar),
+                    el("p", { class: "bn-note", text: "Lista de los cartones ganadores con su modalidad (virtual o presencial), el comprador, su WhatsApp y correo, agrupada por vendedor. Cada vendedor recibe por WhatsApp la lista de premios que le corresponde entregar." }),
+                    cuerpo
+                );
+                if (REP_G.datos) pintarReporte();
+                return card;
             }
 
             /* ----- Borrar o reiniciar lo ya jugado (solo el organizador; el servidor también lo exige) ----- */

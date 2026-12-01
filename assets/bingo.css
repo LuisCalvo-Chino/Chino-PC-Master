@@ -251,6 +251,8 @@ details.bn-card summary { cursor: pointer; font-weight: 700; }
 .bn-rounds { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .bn-rounds li { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; padding: 12px 0; border-top: 1px solid var(--bn-line); }
 .bn-rounds li:first-child { border-top: 0; }
+.bn-winners-group { border: 1px solid var(--bn-line); border-radius: 12px; padding: 12px 14px; }
+.bn-winners-group > .bn-card-head { padding-bottom: 8px; border-bottom: 1px solid var(--bn-line); }
 .bn-verify { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
 .bn-verdict { font: 700 1.2rem "Montserrat", sans-serif; }
 .bn-verdict.ok { color: var(--bn-ok); }

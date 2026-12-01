@@ -1,6 +1,6 @@
 {
     "_comentario": "Bitácora pública de Chino PC Master. Un parche por día: si ya existe el parche del día, se le agregan los cambios y se actualiza su hora a la más reciente; si no, se agrega un objeto al INICIO del arreglo «parches» (el más reciente arriba). Campos: fecha (ISO con zona -06:00), producto (id de la lista «productos», o un arreglo de ids si ese día se tocaron varias áreas), titulo, resumen y cambios[] con tipo nuevo | mejorado | corregido | nota; en un parche de varias áreas, cada cambio lleva también su «producto». Escribe en lenguaje de usuario: qué cambia para quien usa la herramienta.",
-    "actualizado": "2026-11-28T08:25:00-06:00",
+    "actualizado": "2026-11-30T20:25:00-06:00",
     "productos": [
         {
             "id": "angeles",
@@ -46,6 +46,31 @@
         }
     ],
     "parches": [
+        {
+            "id": "2026-11-30-reporte-ganadores",
+            "fecha": "2026-11-30T20:25:00-06:00",
+            "producto": "bingo",
+            "titulo": "Nuevo «Reporte de ganadores»: virtuales y presenciales, agrupados por vendedor",
+            "resumen": "Al terminar el bingo, en Juego → Rondas, el organizador ve en una sola lista todos los cartones ganadores con su modalidad, el comprador y sus datos de contacto, agrupados por vendedor. Cada vendedor recibe por WhatsApp los premios que le corresponde entregar, sin revisar cartón por cartón.",
+            "cambios": [
+                {
+                    "tipo": "nuevo",
+                    "texto": "«Reporte de ganadores», en Juego → Rondas: cada cartón ganador con la ronda, el premio, la serie, el nombre completo del comprador, su WhatsApp y correo, la modalidad (virtual o presencial), el sector y el número de compra. Los premios de consolación salen marcados."
+                },
+                {
+                    "tipo": "nuevo",
+                    "texto": "Filtro «Todos · Virtuales · Presenciales», con la cantidad de ganadores de cada uno. Las compras hechas en línea sin vendedor salen en su propio grupo, y un cartón ganador sin venta registrada sale como «Sin venta registrada» para que no quede por fuera."
+                },
+                {
+                    "tipo": "nuevo",
+                    "texto": "«Enviar por WhatsApp» y «Copiar» en cada vendedor: arman el mensaje con sus premios por entregar y los datos de cada ganador. Si el vendedor tiene su WhatsApp en Sectores, el chat se abre directo con él."
+                },
+                {
+                    "tipo": "nuevo",
+                    "texto": "«Lista (CSV)» para abrir en Excel y «PDF por vendedor», con una sección para cada vendedor. Los dos respetan el filtro elegido."
+                }
+            ]
+        },
         {
             "id": "2026-11-28-cartones-presenciales",
             "fecha": "2026-11-28T08:25:00-06:00",
