@@ -4944,6 +4944,8 @@ main {
         z-index: 96;
         box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
         transition: border-radius 0.15s ease, box-shadow 0.15s ease;
+        /* Con el teclado abierto sigue la parte visible de la pantalla (ver syncUserVisualViewportOffset) */
+        transform: translateY(var(--angels-vv-top, 0px));
     }
 
     /* Menú desplegable abierto: barra superior sin radio inferior para fundirse con el panel */
@@ -4959,7 +4961,7 @@ main {
     }
 
     #angels-user-wrap:has(.angels-user-preview-fab.is-visible) .angels-user-head {
-        top: calc(3.75rem + env(safe-area-inset-top, 0px));
+        top: calc(3.75rem + env(safe-area-inset-top, 0px) + var(--angels-vv-top, 0px));
     }
 }
 

@@ -1989,6 +1989,20 @@
             }
         }
 
+        /* En el teléfono, con el teclado abierto, el navegador desplaza solo la parte visible
+           (visual viewport) y los elementos fijos se quedan arriba, fuera de la pantalla. Se
+           compensa ese desplazamiento para que «Vista Previa» y las pestañas sigan a la vista. */
+        function syncUserVisualViewportOffset() {
+            const vv = window.visualViewport;
+            const wrap = document.getElementById("angels-user-wrap");
+            const active = vv && wrap && !wrap.hidden && userPreviewIsMobile();
+            const off = active ? Math.max(0, Math.round(vv.offsetTop)) : 0;
+            document.documentElement.style.setProperty("--angels-vv-top", `${off}px`);
+            if (active && document.getElementById("usr-preview-box")?.classList.contains("is-open")) {
+                updateUserHeadOffset();
+            }
+        }
+
         function syncUserPreviewFabVisibility() {
             const fab = document.getElementById("usr-preview-fab");
             if (!fab) return;
@@ -2044,6 +2058,11 @@
                 if (fab) fab.setAttribute("aria-expanded", "false");
                 setUserPreviewBackgroundScrollLocked(false);
                 return;
+            }
+            /* Al abrir la vista previa se cierra el teclado: el panel ocupa la pantalla completa. */
+            if (open) {
+                const act = document.activeElement;
+                if (act && act !== document.body && act.closest?.('[data-upanel="write"]')) act.blur();
             }
             box?.classList.toggle("is-open", open);
             col?.classList.toggle("angels-preview-col--floating-open", open);
@@ -2310,6 +2329,13 @@
             { passive: true }
         );
 
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener("scroll", syncUserVisualViewportOffset, { passive: true });
+            window.visualViewport.addEventListener("resize", syncUserVisualViewportOffset, { passive: true });
+        }
+        window.addEventListener("scroll", syncUserVisualViewportOffset, { passive: true });
+        syncUserVisualViewportOffset();
+
         window.addEventListener(
             "scroll",
             () => {
@@ -2455,6 +2481,58 @@
             );
         }
         ed?.addEventListener("input", updateUserPreview);
+
+        /* Pegar y soltar texto siempre sin formato: lo copiado de WhatsApp, Word o una página web
+           trae colores, tamaños y fuentes que no se pueden editar en la caja. Solo entra el texto;
+           los saltos de línea se conservan. Imágenes u otros contenidos sin texto siguen como antes. */
+        function insertUserPlainText(text) {
+            const clean = String(text || "")
+                .replace(/\r\n?/g, "\n")
+                .replace(/[​-‍⁠﻿]/g, "")
+                .replace(/ /g, " ");
+            if (!clean) return;
+            if (!document.execCommand("insertText", false, clean)) {
+                const sel = window.getSelection();
+                if (!sel || !sel.rangeCount) return;
+                const range = sel.getRangeAt(0);
+                range.deleteContents();
+                const frag = document.createDocumentFragment();
+                clean.split("\n").forEach((line, i) => {
+                    if (i) frag.appendChild(document.createElement("br"));
+                    if (line) frag.appendChild(document.createTextNode(line));
+                });
+                const last = frag.lastChild;
+                range.insertNode(frag);
+                if (last) {
+                    range.setStartAfter(last);
+                    range.collapse(true);
+                    sel.removeAllRanges();
+                    sel.addRange(range);
+                }
+                updateUserPreview();
+            }
+        }
+        ed?.addEventListener("paste", (e) => {
+            const text = e.clipboardData && e.clipboardData.getData("text/plain");
+            if (!text) return;
+            e.preventDefault();
+            insertUserPlainText(text);
+        });
+        ed?.addEventListener("drop", (e) => {
+            const text = e.dataTransfer && e.dataTransfer.getData("text/plain");
+            if (!text) return;
+            e.preventDefault();
+            if (document.caretRangeFromPoint) {
+                const r = document.caretRangeFromPoint(e.clientX, e.clientY);
+                if (r) {
+                    const sel = window.getSelection();
+                    sel.removeAllRanges();
+                    sel.addRange(r);
+                }
+            }
+            insertUserPlainText(text);
+        });
+
         document.getElementById("usr-preview-fab")?.addEventListener("click", toggleUserPreviewPanel);
         syncUserPreviewFabVisibility();
         updateUserHeadOffset();

@@ -1,6 +1,6 @@
 {
     "_comentario": "Bitácora pública de Chino PC Master. Un parche por día: si ya existe el parche del día, se le agregan los cambios y se actualiza su hora a la más reciente; si no, se agrega un objeto al INICIO del arreglo «parches» (el más reciente arriba). Campos: fecha (ISO con zona -06:00), producto (id de la lista «productos», o un arreglo de ids si ese día se tocaron varias áreas), titulo, resumen y cambios[] con tipo nuevo | mejorado | corregido | nota; en un parche de varias áreas, cada cambio lleva también su «producto». Escribe en lenguaje de usuario: qué cambia para quien usa la herramienta.",
-    "actualizado": "2026-11-30T20:25:00-06:00",
+    "actualizado": "2026-12-08T11:05:00-06:00",
     "productos": [
         {
             "id": "angeles",
@@ -46,6 +46,31 @@
         }
     ],
     "parches": [
+        {
+            "id": "2026-12-08-angeles-pegado",
+            "fecha": "2026-12-08T11:05:00-06:00",
+            "producto": "angeles",
+            "titulo": "Pegar desde WhatsApp sin formato y «Vista Previa» siempre a la vista",
+            "resumen": "En «Redactar», el texto pegado entra limpio, listo para editarlo en la caja, y en el celular la barra «Vista Previa» se queda arriba aunque deslices con el teclado abierto.",
+            "cambios": [
+                {
+                    "tipo": "corregido",
+                    "texto": "Al pegar un mensaje copiado de WhatsApp (o de Word o una página web) llegaban también el color, el tamaño y la fuente del texto original, y la caja quedaba difícil de editar. Ahora se pega siempre sin formato: solo el texto, con sus saltos de línea y emojis."
+                },
+                {
+                    "tipo": "corregido",
+                    "texto": "En el celular, la barra «Vista Previa» se ocultaba al deslizar hacia abajo con el teclado abierto y había que volver al inicio para abrirla. Ahora queda fija en la parte superior de la pantalla todo el tiempo."
+                },
+                {
+                    "tipo": "mejorado",
+                    "texto": "Al tocar «Vista Previa» se cierra el teclado, así el mensaje se ve completo en el panel."
+                },
+                {
+                    "tipo": "nota",
+                    "texto": "Si un borrador ya tenía texto pegado con formato, vuelve a pegarlo para dejarlo limpio."
+                }
+            ]
+        },
         {
             "id": "2026-11-30-reporte-ganadores",
             "fecha": "2026-11-30T20:25:00-06:00",
