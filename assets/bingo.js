@@ -1269,10 +1269,41 @@
     }
 
     /** Correo: editor visual (o HTML) y vista previa como bandeja de entrada. Los emojis se avisan y se quitan. */
+    /**
+     * HTML de una plantilla guardada, sin nada que se ejecute: se lee en un documento aparte
+     * (DOMParser no corre scripts ni carga imágenes) y se quitan etiquetas activas, atributos
+     * on… y enlaces javascript:/vbscript:/data: (salvo imágenes data:image). Los estilos, las
+     * negritas, las imágenes y los enlaces normales se conservan.
+     */
+    const ETIQUETAS_PROHIBIDAS = new Set(["script", "iframe", "frame", "frameset", "object", "embed", "applet", "base", "link", "meta", "form", "input", "button", "textarea", "select", "option", "svg", "math", "template", "noscript", "portal"]);
+    const ATRIBUTOS_URL = new Set(["href", "src", "action", "formaction", "background", "poster", "xlink:href", "srcset", "lowsrc", "dynsrc"]);
+    function urlPeligrosa(nombre, valor) {
+        const v = String(valor || "").replace(/[\u0000-\u0020]+/g, "").toLowerCase();
+        if (/^(javascript|vbscript):/.test(v)) return true;
+        if (v.startsWith("data:")) return !(nombre === "src" && /^data:image\/(png|jpe?g|gif|webp);/.test(v));
+        return false;
+    }
+    function nodosSeguros(html) {
+        const doc = new DOMParser().parseFromString(`<!doctype html><body>${String(html || "")}`, "text/html");
+        doc.body.querySelectorAll("*").forEach((n) => {
+            if (ETIQUETAS_PROHIBIDAS.has(n.localName)) { n.remove(); return; }
+            Array.from(n.attributes).forEach((a) => {
+                const nombre = a.name.toLowerCase();
+                if (nombre.startsWith("on") || nombre === "srcdoc" || nombre === "formaction" || (ATRIBUTOS_URL.has(nombre) && urlPeligrosa(nombre, a.value))) {
+                    n.removeAttribute(a.name);
+                }
+            });
+        });
+        return Array.from(doc.body.childNodes).map((x) => document.importNode(x, true));
+    }
+    function ponerHtmlSeguro(destino, html) {
+        destino.replaceChildren(...nodosSeguros(html));
+    }
+
     function editorCorreo(asunto, cuerpo, ejemplo, variables, remitente) {
         const asuntoIn = input("bn-mail-asunto", asunto || "", { placeholder: "Asunto del correo" });
         const visual = el("div", { class: "bn-rich", contenteditable: "true", role: "textbox", "aria-multiline": "true", "aria-label": "Cuerpo del correo" });
-        visual.innerHTML = cuerpo || "";
+        ponerHtmlSeguro(visual, cuerpo || "");
         const codigo = el("textarea", { class: "bn-input bn-mono bn-rich-code", rows: 10, hidden: true, "aria-label": "HTML del correo" });
         let modoHtml = false;
         const aviso = el("div", { class: "bn-combo-alert", hidden: true });
@@ -1295,7 +1326,7 @@
         function limpiar() {
             asuntoIn.value = sinEmojis(asuntoIn.value);
             if (modoHtml) codigo.value = sinEmojis(codigo.value);
-            else visual.innerHTML = sinEmojis(visual.innerHTML);
+            else ponerHtmlSeguro(visual, sinEmojis(visual.innerHTML));
             pintar();
         }
         let espera = 0;
@@ -1331,7 +1362,7 @@
         alternar.addEventListener("click", () => {
             modoHtml = !modoHtml;
             if (modoHtml) codigo.value = visual.innerHTML;
-            else visual.innerHTML = codigo.value;
+            else ponerHtmlSeguro(visual, codigo.value);
             codigo.hidden = !modoHtml;
             visual.hidden = modoHtml;
             herramientas.hidden = modoHtml;

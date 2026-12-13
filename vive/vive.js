@@ -36,6 +36,12 @@
     //  UTILIDADES
     // ======================================================================
 
+    /** Número que viene del backend, siempre como número (nunca como HTML). */
+    function num(v) {
+        const n = Number(v);
+        return Number.isFinite(n) ? n : 0;
+    }
+
     function esc(v) {
         return String(v == null ? "" : v)
             .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -400,7 +406,7 @@
         if (ev.presentacion) html += '<p class="opv-hero__intro">' + esc(ev.presentacion) + "</p>";
         if (d.totales.cupos) {
             html += '<div class="opv-progress"><div class="opv-progress__bar"><span style="width:' + pct + '%"></span></div>' +
-                '<div class="opv-progress__txt">' + d.totales.tomados + " de " + d.totales.cupos + " lugares tomados</div></div>";
+                '<div class="opv-progress__txt">' + num(d.totales.tomados) + " de " + num(d.totales.cupos) + " lugares tomados</div></div>";
         }
         html += "</section>";
 
@@ -411,7 +417,7 @@
 
         if (d.secciones.length > 1) {
             html += '<nav class="opv-nav" aria-label="Secciones">' + d.secciones.map((s) =>
-                '<a href="#" data-ir="' + esc(s.id) + '">' + esc(s.titulo) + "<b>" + s.tomados + (s.cupos ? "/" + s.cupos : "") + "</b></a>"
+                '<a href="#" data-ir="' + esc(s.id) + '">' + esc(s.titulo) + "<b>" + num(s.tomados) + (s.cupos ? "/" + num(s.cupos) : "") + "</b></a>"
             ).join("") + "</nav>";
         }
 
@@ -458,7 +464,7 @@
         let h = '<article class="opv-sec" id="sec-' + esc(s.id) + '">';
         h += '<div class="opv-sec__head"><h2>' + esc(s.titulo) + "</h2>";
         h += '<div class="opv-sec__count' + (s.lleno ? " opv-sec__count--lleno" : "") + '">' +
-            (s.cupos ? s.tomados + "/" + s.cupos : s.tomados) +
+            (s.cupos ? num(s.tomados) + "/" + num(s.cupos) : num(s.tomados)) +
             "<small>" + (s.lleno ? "Lleno" : s.cupos ? "anotados" : "anotados · sin límite") + "</small></div>";
         const meta = [];
         if (s.cuando) meta.push("<li>" + ICON.reloj + "<span>" + esc(s.cuando) + "</span></li>");
@@ -479,7 +485,7 @@
                     return '<li class="opv-rol' + (libre ? " opv-rol--libre" : "") + (mio ? " opv-rol--mio" : "") + '">' +
                         '<span class="opv-rol__nombre">' + esc(r.rol) + (r.nota ? "<small>" + esc(r.nota) + "</small>" : "") + "</span>" +
                         '<span class="opv-rol__gente">' + (libre ? "Disponible" : esc(r.ocupantes.join(", "))) +
-                        (r.cupos > 1 && r.disponibles > 0 && !libre ? ' <span class="opv-hint">(' + r.disponibles + " libre" + (r.disponibles > 1 ? "s" : "") + ")</span>" : "") +
+                        (r.cupos > 1 && r.disponibles > 0 && !libre ? ' <span class="opv-hint">(' + num(r.disponibles) + " libre" + (r.disponibles > 1 ? "s" : "") + ")</span>" : "") +
                         (mio && puedeQuitar ? ' <button type="button" class="opv-mini-btn" data-quitar="' + esc(mio.comprobante) + '">Quitarme</button>' : "") +
                         "</span></li>";
                 }).join("") + "</ul>";
@@ -804,6 +810,19 @@
         return '<label class="opv-field"><span>' + esc(etq) + "</span>" + ctrl + (opc.hint ? "<small>" + esc(opc.hint) + "</small>" : "") + "</label>";
     }
 
+    /**
+     * Un enlace de Admin que trae una conexión que este navegador no tiene registrada pregunta antes
+     * de agregarla: así un enlace ajeno no puede conectar el Admin a un Apps Script de otra persona.
+     */
+    function confirmarHojaNueva(dep) {
+        const corto = String(dep || "").slice(0, 12) + (String(dep || "").length > 12 ? "…" : "");
+        return confirmar(
+            "Este enlace conecta el Admin con una hoja que todavía no está registrada en este navegador (implementación " + corto +
+                "). Agrégala solo si el enlace te lo compartió coordinación de VIVE.",
+            { titulo: "¿Agregar esta hoja?", ok: "Agregar hoja" }
+        );
+    }
+
     async function vistaAdmin() {
         clearInterval(temporizador);
         document.title = "Admin · Operaciones VIVE";
@@ -814,12 +833,14 @@
             const lista = hojasGuardadas();
             let h = lista.filter((x) => depDesdeUrl(x.url) === ruta.dep)[0];
             if (h) h.clave = ruta.clave;
-            else {
+            else if (await confirmarHojaNueva(ruta.dep)) {
                 h = { id: "h" + Date.now().toString(36), nombre: "VIVE", url: urlDesdeDep(ruta.dep), clave: ruta.clave };
                 lista.push(h);
             }
-            guardarHojas(lista);
-            activarHoja(h);
+            if (h) {
+                guardarHojas(lista);
+                activarHoja(h);
+            }
             history.replaceState(null, "", hashAdmin(""));
             ruta = leerRuta();
             hashPrevio = location.hash;
@@ -828,11 +849,12 @@
         // Link de Admin sin contraseña (#op_vive/admin/s/<id>): recuerda a qué spreadsheet entrar y pide la contraseña.
         if (ruta.dep && !ruta.clave && !ruta.demo) {
             const lista = hojasGuardadas();
-            if (!lista.some((x) => depDesdeUrl(x.url) === ruta.dep)) {
+            const yaEsta = lista.some((x) => depDesdeUrl(x.url) === ruta.dep);
+            if (!yaEsta && (await confirmarHojaNueva(ruta.dep))) {
                 lista.push({ id: "h" + Date.now().toString(36), nombre: "VIVE", url: urlDesdeDep(ruta.dep), clave: "" });
                 guardarHojas(lista);
             }
-            lsSet(LS.conexion, urlDesdeDep(ruta.dep));
+            if (yaEsta || lista.some((x) => depDesdeUrl(x.url) === ruta.dep)) lsSet(LS.conexion, urlDesdeDep(ruta.dep));
             history.replaceState(null, "", hashAdmin(""));
             ruta = leerRuta();
             hashPrevio = location.hash;
@@ -1180,7 +1202,7 @@
                 '<span class="opv-chip' + (ev.tipo === "avanzado" ? " opv-chip--red" : "") + '">' + esc(ev.tipoNombre) + "</span> " +
                 '<span class="opv-chip ' + estadoChip + '">' + esc(ESTADOS[ev.estado] || ev.estado) + "</span>" +
                 "<h3>" + esc(ev.nombre) + "</h3>" + (ev.fechas ? "<p>" + esc(ev.fechas) + "</p>" : "") + "</div>" +
-                '<div class="opv-ev__stats"><b>' + ev.personas + "</b><small>persona" + (ev.personas === 1 ? "" : "s") + "<br>" + ev.inscripciones + " lugar" + (ev.inscripciones === 1 ? "" : "es") + "</small></div></div>" +
+                '<div class="opv-ev__stats"><b>' + num(ev.personas) + "</b><small>persona" + (ev.personas === 1 ? "" : "s") + "<br>" + num(ev.inscripciones) + " lugar" + (ev.inscripciones === 1 ? "" : "es") + "</small></div></div>" +
                 (pos.length ? '<ul class="opv-ev__pos">' + pos.map((s) => "<li><b>" + esc(s.titulo) + "</b>" + (s.cuando ? " · " + esc(s.cuando) : "") + "</li>").join("") + "</ul>" : "") +
                 '<div class="opv-ev__link"><div class="opv-link-box"><code>' + esc(link) + "</code>" +
                 '<button type="button" class="opv-btn opv-btn--cyan opv-btn--sm" data-copiar="' + esc(link) + '">' + ICON.copiar + "Copiar</button></div></div>" +
@@ -1318,7 +1340,7 @@
         let h = '<p style="margin:0 0 6px"><a class="opv-back" href="' + hashAdmin("") + '">← Eventos</a></p>' +
             '<div class="opv-admin-title"><div>' +
             '<span class="opv-chip' + (ev.tipo === "avanzado" ? " opv-chip--red" : "") + '">' + esc(ev.tipoNombre) + "</span>" +
-            '<h1 style="margin-top:6px">' + esc(ev.nombre) + "</h1><p>Hoja: " + esc(ev.hoja) + " · " + ev.personas + " persona" + (ev.personas === 1 ? "" : "s") + " anotada" + (ev.personas === 1 ? "" : "s") + "</p></div>" +
+            '<h1 style="margin-top:6px">' + esc(ev.nombre) + "</h1><p>Hoja: " + esc(ev.hoja) + " · " + num(ev.personas) + " persona" + (ev.personas === 1 ? "" : "s") + " anotada" + (ev.personas === 1 ? "" : "s") + "</p></div>" +
             '<label class="opv-field" style="margin:0"><span>Estado</span><select class="opv-select opv-select--sm" data-k="estado">' +
             Object.keys(ESTADOS).map((k) => '<option value="' + k + '"' + (k === ed.estado ? " selected" : "") + ">" + ESTADOS[k] + "</option>").join("") +
             "</select></label></div>";

@@ -249,6 +249,18 @@ function sinEmojis_(t) {
   return String(t || "").replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{1F1E6}-\u{1F1FF}\u{FE0F}\u{200D}\u{20E3}]/gu, "");
 }
 
+/**
+ * Plantilla de correo sin partes que se ejecuten: quita bloques script/iframe/object/embed/etc.,
+ * atributos on… y enlaces javascript:/vbscript:. El panel también la limpia al mostrarla.
+ */
+function htmlSeguro_(html) {
+  return String(html || "")
+    .replace(/<(script|iframe|frame|frameset|object|embed|applet|noscript|template|svg|math)\b[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/<\/?(script|iframe|frame|frameset|object|embed|applet|base|link|meta|form|input|button|textarea|select|svg|math|template|noscript|portal)\b[^>]*>/gi, "")
+    .replace(/\s(on[a-z]+|srcdoc|formaction)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/(href|src|action|background|poster)\s*=\s*(["']?)\s*(javascript|vbscript):/gi, "$1=$2#blocked:");
+}
+
 function correoClave_(c) { return String(c || "").trim().toLowerCase(); }
 function correoValido_(c) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(c || "").trim()); }
 
@@ -672,6 +684,7 @@ function updateConfig_(b, changes) {
     var v = changes[k] === null || changes[k] === undefined ? "" : String(changes[k]);
     if (k === "lote") v = String(Math.min(1000, Math.max(10, Number(v) || LOTE_DEFAULT_)));
     if (k === "plantilla_email" || k === "plantilla_email_asunto") v = sinEmojis_(v);
+    if (k === "plantilla_email") v = htmlSeguro_(v);
     if (k === "marcado") v = v === "auto" ? "auto" : "manual";
     if (k === "sorteo") v = v === "tombola" ? "tombola" : "app";
     if (k === "digitos") v = v === "3" || v === "4" ? v : "5";

@@ -641,9 +641,25 @@ document.addEventListener("DOMContentLoaded", () => {
         soluciones: "servicios"
     };
 
+    /**
+     * Únicas páginas que el enrutador carga (cada una es un .html del mismo sitio).
+     * Cualquier otro texto tras el # va al inicio: así el # nunca puede apuntar a una URL de fuera
+     * (data:, https://…, //…) cuyo contenido terminaría dentro de la página.
+     */
+    const KNOWN_PAGES = new Set([
+        ...PUBLIC_PAGES,
+        "lenguajetransformacional",
+        "rifa",
+        "bingo",
+        "admin",
+        "certificados",
+        "angels-dashboard"
+    ]);
+
     function resolvePage(rawPage) {
         const clean = String(rawPage || "").replace(/^#/, "").trim().toLowerCase();
-        return PAGE_ALIASES[clean] || clean || "home";
+        const page = PAGE_ALIASES[clean] || clean || "home";
+        return KNOWN_PAGES.has(page) ? page : "home";
     }
 
     /**
