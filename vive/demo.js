@@ -48,6 +48,8 @@
             for (let j = 0; j < vals[i].length; j++) {
                 let v = vals[i][j];
                 if (v instanceof Date) v = v.toISOString();
+                /* Como Sheets: un apóstrofo inicial solo marca «texto» y no forma parte del valor. */
+                if (typeof v === "string" && v.charAt(0) === "'") v = v.slice(1);
                 this.h.datos[idx][this.c - 1 + j] = v;
             }
         }

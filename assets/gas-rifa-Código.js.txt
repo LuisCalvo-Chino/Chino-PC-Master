@@ -198,6 +198,21 @@ function validarFechaArchivo_(v) {
   return f;
 }
 
+/**
+ * Texto que Sheets no debe tomar como fórmula: si empieza con = + - @ (o tabulación / salto),
+ * se antepone un apóstrofo. Sheets lo oculta y getValues() devuelve el texto tal cual.
+ * Se aplica a toda fila antes de setValues, también a lo releído de la hoja (getValues
+ * devuelve el texto sin el apóstrofo y, sin esto, volvería a escribirse como fórmula).
+ */
+function sinFormula_(v) {
+  if (typeof v !== "string" || !v) return v;
+  return /^[=+\-@\t\r\n]/.test(v) ? "'" + v : v;
+}
+
+function filaSinFormulas_(fila) {
+  return fila.map(sinFormula_);
+}
+
 function colIndex_(headers, name) {
   var n = String(name).toLowerCase();
   for (var i = 0; i < headers.length; i++) {
@@ -601,7 +616,7 @@ function handleCreateProject_(data) {
     var newRow = sh.getLastRow() + 1;
     var faIdx = colIndex_(headersNow, "fecha_archivo");
     if (faIdx >= 0) sh.getRange(newRow, faIdx + 1).setNumberFormat("@");
-    sh.getRange(newRow, 1, 1, lastCol).setValues([ordered]);
+    sh.getRange(newRow, 1, 1, lastCol).setValues([filaSinFormulas_(ordered)]);
 
     var project = projectPublic_({
       project_id: projectId,
@@ -713,7 +728,7 @@ function applyProjectUpdates_(p, data, allowDisplay, isSuper) {
     setKey("banner_json", JSON.stringify(data.banner));
   }
 
-  sh.getRange(p._row, 1, 1, lastCol).setValues([rowVals]);
+  sh.getRange(p._row, 1, 1, lastCol).setValues([filaSinFormulas_(rowVals)]);
 }
 
 function handleResolveByHash_(data) {
@@ -781,7 +796,7 @@ function handleUpdateNumbers_(data) {
   }
 
   sh.getRange(2, 1, 100, 1).setNumberFormat("@");
-  sh.getRange(2, 1, 100, 5).setValues(values);
+  sh.getRange(2, 1, 100, 5).setValues(values.map(filaSinFormulas_));
   return { status: "SUCCESS", data: { updated: lista.length, numeros: readNumbers_(p.sheet_name) } };
 }
 

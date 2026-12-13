@@ -138,6 +138,15 @@ function assertAdmin_(data) {
   if (h !== expected) throw new Error("Contraseña incorrecta.");
 }
 
+/**
+ * Texto que Sheets no debe tomar como fórmula: si empieza con = + - @ (o tabulación / salto),
+ * se antepone un apóstrofo. Sheets lo oculta y al leer la hoja el texto vuelve tal cual.
+ */
+function sinFormula_(v) {
+  if (typeof v !== "string" || !v) return v;
+  return /^[=+\-@\t\r\n]/.test(v) ? "'" + v : v;
+}
+
 function getSs_() {
   const id = String(getProp_("SPREADSHEET_ID") || "").trim();
   if (!id) throw new Error("Falta SPREADSHEET_ID.");
@@ -222,9 +231,9 @@ function handleSaveAngeles_(data) {
   const rows = data.rows || [];
   rows.forEach(function (row) {
     sh.appendRow([
-      String(row.angel || row.nombre_angel || ""),
-      String(row.angelado || row.nombre_angelado || ""),
-      String(row.email || row.email_angelado || "")
+      sinFormula_(String(row.angel || row.nombre_angel || "")),
+      sinFormula_(String(row.angelado || row.nombre_angelado || "")),
+      sinFormula_(String(row.email || row.email_angelado || ""))
     ]);
   });
   return { status: "SUCCESS", data: { ok: true } };
@@ -416,7 +425,7 @@ function processPendingQueue_() {
     try {
       GmailApp.sendEmail(email, subject, "Ver en HTML.", { htmlBody: html });
       sh.getRange(r + 1, 6).setValue("SENT");
-      env.appendRow([rowWk, sh.getRange(r + 1, 2).getValue(), sh.getRange(r + 1, 3).getValue(), email, html, new Date().toISOString()]);
+      env.appendRow([rowWk, sinFormula_(sh.getRange(r + 1, 2).getValue()), sinFormula_(sh.getRange(r + 1, 3).getValue()), sinFormula_(email), sinFormula_(html), new Date().toISOString()]);
       sent++;
     } catch (e) {
       sh.getRange(r + 1, 6).setValue("ERROR");
@@ -512,7 +521,7 @@ function handleForceSendPending_(data) {
     try {
       GmailApp.sendEmail(email, subject, "Ver en HTML.", { htmlBody: html });
       sh.getRange(r + 1, 6).setValue("SENT");
-      env.appendRow([String(v[r][0]), v[r][1], v[r][2], email, html, new Date().toISOString()]);
+      env.appendRow([String(v[r][0]), sinFormula_(v[r][1]), sinFormula_(v[r][2]), sinFormula_(email), sinFormula_(html), new Date().toISOString()]);
       sent++;
     } catch (e) {
       sh.getRange(r + 1, 6).setValue("ERROR");
@@ -628,10 +637,10 @@ function handleUserSaveMessage_(data) {
 
   sh.appendRow([
     wk,
-    String(data.nombre_angel || ""),
-    String(data.nombre_angelado || ""),
-    String(data.email_angelado || ""),
-    String(data.html_mensaje || ""),
+    sinFormula_(String(data.nombre_angel || "")),
+    sinFormula_(String(data.nombre_angelado || "")),
+    sinFormula_(String(data.email_angelado || "")),
+    sinFormula_(String(data.html_mensaje || "")),
     "PENDING",
     new Date().toISOString()
   ]);

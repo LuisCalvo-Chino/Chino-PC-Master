@@ -350,10 +350,22 @@ function columnasTexto_(sh, headers, desde) {
   });
 }
 
+/**
+ * Texto que Sheets no debe tomar como fórmula: si empieza con = + - @ (o tabulación / salto),
+ * se antepone un apóstrofo. Sheets lo oculta y getValues() devuelve el texto tal cual.
+ * También se aplica a lo releído de la hoja: getValues devuelve el texto sin el apóstrofo y,
+ * sin esto, al reescribir la fila volvería a guardarse como fórmula.
+ */
+function sinFormula_(v) {
+  if (typeof v !== "string" || !v) return v;
+  return /^[=+\-@\t\r\n]/.test(v) ? "'" + v : v;
+}
+
 function writeObject_(sh, headers, obj, rowNumber) {
   var row = headers.map(function (h) {
     var v = obj[h] === undefined || obj[h] === null ? "" : obj[h];
-    return COLUMNAS_TEXTO_.indexOf(h) !== -1 ? String(v) : v;
+    /* Las columnas de COLUMNAS_TEXTO_ ya tienen formato de texto plano: ahí no se agrega el apóstrofo. */
+    return COLUMNAS_TEXTO_.indexOf(h) !== -1 ? String(v) : sinFormula_(v);
   });
   if (rowNumber) {
     columnasTexto_(sh, headers, rowNumber);
@@ -525,7 +537,7 @@ function superCreate_(data) {
   cfg.fecha = String(data.fecha || "").trim();
   cfg.sitio_url = String(data.sitio_url || "").trim();
   var cfgSh = ss.getSheetByName("config");
-  cfgSh.getRange(2, 1, Object.keys(cfg).length, 2).setValues(Object.keys(cfg).map(function (k) { return [k, cfg[k]]; }));
+  cfgSh.getRange(2, 1, Object.keys(cfg).length, 2).setValues(Object.keys(cfg).map(function (k) { return [k, sinFormula_(cfg[k])]; }));
 
   var preciosSh = ss.getSheetByName("precios");
   var unit = Number(data.precio) || 0;
@@ -666,13 +678,14 @@ function updateConfig_(b, changes) {
     if (k === "centro") v = v === "numero" ? "numero" : "libre";
     if (k === "diseno") v = disenoValido_(v);
     if (k === "formulario") v = formularioValido_(v);
+    v = sinFormula_(v);
     if (byKey[k]) sh.getRange(byKey[k], 2).setValue(v);
     else { sh.appendRow([k, v]); byKey[k] = sh.getLastRow(); }
   });
   if (changes.nombre) {
     var reg = bingosSheet_();
     var fila = readObjects_(reg).filter(function (x) { return String(x.bingo_id) === String(b.bingo_id); })[0];
-    if (fila) reg.getRange(fila._row, BINGOS_HEADERS_.indexOf("nombre") + 1).setValue(String(changes.nombre).trim());
+    if (fila) reg.getRange(fila._row, BINGOS_HEADERS_.indexOf("nombre") + 1).setValue(sinFormula_(String(changes.nombre).trim()));
   }
   return { config: readConfig_(b) };
 }
@@ -1046,7 +1059,7 @@ function asignarCartones_(b, series, entrada, sectorId) {
   var sh = sheetDe_(b, "cartones");
   var fecha = ahora_();
   var filas = series.map(function (n) {
-    return [n, "Vendido", entrada.entrada_id, sectorId || "", String(entrada.nombre || ""), fecha];
+    return [n, "Vendido", entrada.entrada_id, sectorId || "", sinFormula_(String(entrada.nombre || "")), fecha];
   });
   if (filas.length) sh.getRange(sh.getLastRow() + 1, 1, filas.length, filas[0].length).setValues(filas);
 }
@@ -1239,7 +1252,7 @@ function saveSectores_(b, lista) {
       return encabezados.map(function (h) {
         if (h === "en_formulario") return s.en_formulario ? "si" : "no";
         if (h === "activo") return s.activo ? true : false;
-        return s[h] === undefined || s[h] === null || !h ? "" : s[h];
+        return s[h] === undefined || s[h] === null || !h ? "" : sinFormula_(s[h]);
       });
     }));
   }

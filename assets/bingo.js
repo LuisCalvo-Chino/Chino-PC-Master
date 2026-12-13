@@ -412,6 +412,17 @@
         });
     }
 
+    /**
+     * Celda CSV entre comillas. Un texto que empieza con = + - @ (o tabulación / salto) se abre en
+     * Excel o Sheets como fórmula: se le antepone un apóstrofo. Un teléfono o número
+     * («+506 8888-8888», «-5») queda igual.
+     */
+    function celdaCsv(v) {
+        let t = String(v == null ? "" : v);
+        if (/^[=@\t\r\n]/.test(t) || (/^[+-]/.test(t) && !/^[+-][\d\s().-]*$/.test(t))) t = "'" + t;
+        return `"${t.replace(/"/g, '""')}"`;
+    }
+
     function descargarBlob(blob, nombre) {
         const url = URL.createObjectURL(blob);
         const a = el("a", { href: url, download: nombre });
@@ -2353,7 +2364,7 @@
 
                 function csvVendidos() {
                     const filas = [["Serie", "Comprador", "Compra", "Modalidad"], ...info.vendidos.map((x) => [C.serieTexto(x.serie), x.comprador, `#${x.entrada_id}`, x.modalidad])];
-                    const txt = "﻿" + filas.map((f) => f.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+                    const txt = "﻿" + filas.map((f) => f.map(celdaCsv).join(",")).join("\r\n");
                     descargarBlob(new Blob([txt], { type: "text/csv;charset=utf-8" }), "presenciales-vendidos.csv");
                 }
 
@@ -2490,7 +2501,7 @@
                 function csvDe(g) {
                     const filas = [["Serie", "Comprador", "Compra", "Vendedor", "Ya extraído"],
                         ...g.cartones.map((c) => [C.serieTexto(c.serie), c.comprador, `#${c.entrada_id}`, c.vendedor || "", c.impreso ? "Sí" : "No"])];
-                    const txt = "﻿" + filas.map((f) => f.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+                    const txt = "﻿" + filas.map((f) => f.map(celdaCsv).join(",")).join("\r\n");
                     descargarBlob(new Blob([txt], { type: "text/csv;charset=utf-8" }), `${nombreArchivo(g, "lista")}.csv`);
                 }
 
@@ -3236,7 +3247,7 @@
                     g.nombre, f.ronda, f.premio, f.valor, f.consuelo ? "Sí" : "No", C.serieTexto(f.serie), f.hora,
                     f.comprador, f.telefono, f.correo, f.modalidad || "Sin venta", f.sector, f.compra ? `#${f.compra}` : ""
                 ])));
-                const txt = "﻿" + filas.map((f) => f.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+                const txt = "﻿" + filas.map((f) => f.map(celdaCsv).join(",")).join("\r\n");
                 descargarBlob(new Blob([txt], { type: "text/csv;charset=utf-8" }), archivoGanadores("csv"));
             }
 

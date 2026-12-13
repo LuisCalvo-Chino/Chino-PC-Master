@@ -21,7 +21,7 @@
 const ID_HOJA = '';
 
 /** Se muestra en el link de Admin para saber qué versión está publicada. */
-const OPV_VERSION = '1.2';
+const OPV_VERSION = '1.3';
 
 const OPV_HOJAS = { CONFIG: 'CONFIG', EVENTOS: 'EVENTOS' };
 
@@ -180,6 +180,19 @@ function encabezar_(hoja, cabecera) {
     .setBackground('#00C0CF')
     .setFontColor('#ffffff');
   hoja.setFrozenRows(1);
+}
+
+/**
+ * Texto que Sheets no debe tomar como fórmula: si empieza con = + - @ (o tabulación / salto),
+ * se antepone un apóstrofo. Sheets lo oculta y al leer la hoja el texto vuelve tal cual.
+ */
+function sinFormula_(v) {
+  if (typeof v !== 'string' || !v) return v;
+  return /^[=+\-@\t\r\n]/.test(v) ? "'" + v : v;
+}
+
+function filaSinFormulas_(fila) {
+  return fila.map(sinFormula_);
 }
 
 function generarClave_() {
@@ -533,7 +546,7 @@ function inscribir_(p, esAdmin) {
     }
 
     const hoja = hojaInscripciones_(evento);
-    hoja.getRange(hoja.getLastRow() + 1, 1, filas.length, filas[0].length).setValues(filas);
+    hoja.getRange(hoja.getLastRow() + 1, 1, filas.length, filas[0].length).setValues(filas.map(filaSinFormulas_));
     SpreadsheetApp.flush();
 
     return {
@@ -638,7 +651,7 @@ function adminCrearEvento_(p) {
     const hoja = libro.insertSheet(hojaNombre);
     encabezar_(hoja, OPV_ENC.INSCRIPCIONES);
 
-    hojaEventos_().appendRow([id, tipo, nombre, fechas, hojaNombre, 'ABIERTO', new Date(), JSON.stringify(config)]);
+    hojaEventos_().appendRow(filaSinFormulas_([id, tipo, nombre, fechas, hojaNombre, 'ABIERTO', new Date(), JSON.stringify(config)]));
     SpreadsheetApp.flush();
 
     const r = adminEventos_();
@@ -679,8 +692,8 @@ function adminGuardarEvento_(p) {
     }
 
     const hoja = hojaEventos_();
-    hoja.getRange(ev._fila, 3, 1, 1).setValue(nombre);
-    hoja.getRange(ev._fila, 4, 1, 1).setValue(fechas);
+    hoja.getRange(ev._fila, 3, 1, 1).setValue(sinFormula_(nombre));
+    hoja.getRange(ev._fila, 4, 1, 1).setValue(sinFormula_(fechas));
     hoja.getRange(ev._fila, 6, 1, 1).setValue(estado);
     hoja.getRange(ev._fila, 8, 1, 1).setValue(JSON.stringify(config));
     SpreadsheetApp.flush();
@@ -749,7 +762,7 @@ function adminVista_(p) {
     }
     filas.push(['', '']);
   });
-  hoja.getRange(1, 1, filas.length, 2).setValues(filas);
+  hoja.getRange(1, 1, filas.length, 2).setValues(filas.map(filaSinFormulas_));
   hoja.setColumnWidth(1, 360);
   hoja.setColumnWidth(2, 320);
   hoja.getRange(1, 1, 1, 2).setFontWeight('bold').setFontSize(16);
