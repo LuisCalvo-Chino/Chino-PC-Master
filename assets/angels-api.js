@@ -81,7 +81,9 @@
             throw apiError("server", result.message || result.msg || `Error HTTP ${response.status}`);
         }
         if (result.status && result.status !== "SUCCESS") {
-            throw apiError("server", result.message || result.msg || "Operación no completada.");
+            const err = apiError("server", result.message || result.msg || "Operación no completada.");
+            if (result.code) err.code = String(result.code);
+            throw err;
         }
         if (result.ok === false) {
             throw apiError("server", result.message || result.msg || "Operación no completada.");
@@ -180,15 +182,76 @@
      */
     async function postSender(senderUrl, projectSecret, payload, fetchOpts) {
         const pl = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {};
+        const url = String(senderUrl || "");
+        if (url.startsWith(RELAY_PREFIX)) {
+            return postRelay(url.slice(RELAY_PREFIX.length), pl, fetchOpts);
+        }
         const sec = String(projectSecret || pl.projectSecret || "").trim();
         const body = Object.assign({}, pl, { projectSecret: sec });
         return postToUrl(senderUrl, body, {}, fetchOpts);
+    }
+
+    /* ——— Intermediario del Maestro: el navegador ya no recibe el secret ni la URL del Emisor.
+       resolveProject marca el proyecto con sender_exec_url = "relay:<hash>" y cada llamada al
+       Emisor viaja al Maestro (acción «relay») con el hash del enlace y, para el capitán, su
+       token de sesión (lo entrega el Maestro tras admin_login con la contraseña de siempre). ——— */
+    const RELAY_PREFIX = "relay:";
+
+    function sessionKey(hash) {
+        return `cpm_angels_ses_${hash}`;
+    }
+
+    function sessionToken(hash) {
+        try {
+            return sessionStorage.getItem(sessionKey(hash)) || "";
+        } catch (e) {
+            return "";
+        }
+    }
+
+    function clearSession(hash) {
+        try {
+            sessionStorage.removeItem(sessionKey(hash));
+            sessionStorage.removeItem(`angels_admin_unlock_${hash}`);
+        } catch (e) {}
+    }
+
+    async function postRelay(hash, pl, fetchOpts) {
+        const op = String(pl.action || "");
+        const inner = Object.assign({}, pl);
+        delete inner.projectSecret;
+        delete inner.action;
+        const body = { action: "relay", hash, op, payload: inner };
+        const tok = sessionToken(hash);
+        if (tok) body.session_token = tok;
+        try {
+            const res = await postToUrl(masterUrl(), body, {}, fetchOpts);
+            const data = res && (res.data || res);
+            if (op === "admin_login" && data && data.session_token) {
+                try {
+                    sessionStorage.setItem(sessionKey(hash), String(data.session_token));
+                } catch (e) {}
+            }
+            return res;
+        } catch (err) {
+            if (err && err.code === "SESSION_EXPIRED") clearSession(hash);
+            throw err;
+        }
+    }
+
+    /** Campos de autorización del capitán para acciones directas del Maestro (imagen, Envío Alterno). */
+    function relayAuth(hash) {
+        return { hash, session_token: sessionToken(hash) };
     }
 
     window.CPMAngelsApi = {
         masterUrl,
         postMaster,
         postSender,
-        isUnconfirmedError
+        isUnconfirmedError,
+        relayPrefix: RELAY_PREFIX,
+        sessionToken,
+        clearSession,
+        relayAuth
     };
 })();

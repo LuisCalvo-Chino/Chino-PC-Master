@@ -849,7 +849,7 @@
     }
 
     function resolveCacheKey(hash, mode) {
-        return `cpm_angels_resolve_${mode}_${hash}`;
+        return `cpm_angels_resolve2_${mode}_${hash}`;
     }
 
     function readResolveCache(hash, mode) {
@@ -1859,14 +1859,18 @@
 
     async function resolveProject(api, hash, role) {
         const cached = readResolveCache(hash, role);
-        if (cached && cached.sender_exec_url && cached.secret) return cached;
+        if (cached && cached.sender_exec_url && (cached.relay || cached.secret)) return cached;
         const res = await api.postMaster({
             action: "resolve_by_hash",
             hash,
             role
         });
-        const data = res.data || res;
-        if (!data.sender_exec_url || !data.secret) {
+        let data = res.data || res;
+        if (data.relay) {
+            /* Maestro con intermediario: el secret no llega al navegador; las llamadas al Emisor
+               pasan por el Maestro con el hash del enlace (ver CPMAngelsApi.postSender). */
+            data = Object.assign({}, data, { sender_exec_url: (api.relayPrefix || "relay:") + hash, secret: "" });
+        } else if (!data.sender_exec_url || !data.secret) {
             throw new Error("Resolución incompleta: falta emisor o secret.");
         }
         writeResolveCache(hash, role, data);
@@ -2746,6 +2750,23 @@
         const gateErr = document.getElementById("angels-admin-gate-err");
         const app = document.getElementById("angels-admin-app");
 
+        /** Autorización del capitán ante el Maestro: sesión (intermediario) o, con Maestro antiguo, el secret. */
+        function adminMasterAuth() {
+            if (resolved && resolved.relay && api.relayAuth) return api.relayAuth(hash);
+            return { project_id: resolved.project_id, projectSecret: resolved.secret };
+        }
+
+        /** Vuelve a la pantalla de contraseña (sesión de capitán vencida o inexistente). */
+        function showAdminGate(msg) {
+            if (api.clearSession) api.clearSession(hash);
+            app.hidden = true;
+            gate.hidden = false;
+            if (msg) {
+                gateErr.textContent = msg;
+                gateErr.hidden = false;
+            }
+        }
+
         async function loadAdminDesign() {
             if (!resolved) return;
             const cfg = await api.postSender(resolved.sender_exec_url, resolved.secret, { action: "get_config" });
@@ -2884,8 +2905,7 @@
                 try {
                     const up = await api.postMaster({
                         action: "upload_header_image",
-                        project_id: resolved.project_id,
-                        projectSecret: resolved.secret,
+                        ...adminMasterAuth(),
                         mime_type: file.type || "image/png",
                         image_base64: base64
                     });
@@ -3291,8 +3311,7 @@
             try {
                 const res = await api.postMaster({
                     action: "emergency_log",
-                    project_id: resolved.project_id,
-                    projectSecret: resolved.secret
+                    ...adminMasterAuth()
                 });
                 const d = res.data || res;
                 admEmergLog = d.rows || [];
@@ -3330,8 +3349,7 @@
                 const res = await api.postMaster(
                     {
                         action: "emergency_send",
-                        project_id: resolved.project_id,
-                        projectSecret: resolved.secret,
+                        ...adminMasterAuth(),
                         week: row.week,
                         angel,
                         angelado
@@ -3428,7 +3446,8 @@
         return (async () => {
             try {
                 resolved = await resolveProject(api, hash, "a");
-                if (isAdminUnlocked(hash)) {
+                const hasSession = !resolved.relay || Boolean(api.sessionToken && api.sessionToken(hash));
+                if (isAdminUnlocked(hash) && hasSession) {
                     gate.hidden = true;
                     app.hidden = false;
                     await loadAdminDesign();
@@ -3437,6 +3456,10 @@
                     }
                 }
             } catch (e) {
+                if (e && e.code === "SESSION_EXPIRED") {
+                    showAdminGate(e.message);
+                    return;
+                }
                 showMessage(e.message || "No se pudo resolver el enlace", "error");
             }
         })();

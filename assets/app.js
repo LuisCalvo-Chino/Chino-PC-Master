@@ -1070,8 +1070,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 };
                 document.body.appendChild(s);
             }
-            appendScript("angels-api-script", "assets/angels-api.js?v=3", () => {
-                appendScript("angels-app-script", "assets/angels-app.js?v=43", resolve);
+            appendScript("angels-api-script", "assets/angels-api.js?v=4", () => {
+                appendScript("angels-app-script", "assets/angels-app.js?v=44", resolve);
             });
             let ticks = 0;
             const timer = window.setInterval(() => {
