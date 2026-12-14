@@ -1410,7 +1410,9 @@
     async function initHub() {
         let pin = "";
         try {
-            pin = localStorage.getItem(MASTER_KEY) || "";
+            /* La llave maestra vive solo en esta pestaña; se borra la copia permanente de versiones anteriores. */
+            localStorage.removeItem(MASTER_KEY);
+            pin = sessionStorage.getItem(MASTER_KEY) || "";
         } catch (e) {
             /* sin almacenamiento */
         }
@@ -1529,7 +1531,7 @@
         const guardarPin = el("button", { class: "bn-btn bn-btn--primary", text: "Guardar" });
         guardarPin.addEventListener("click", () => {
             try {
-                localStorage.setItem(MASTER_KEY, pinInput.value.trim());
+                sessionStorage.setItem(MASTER_KEY, pinInput.value.trim());
             } catch (e) {
                 /* sin almacenamiento */
             }

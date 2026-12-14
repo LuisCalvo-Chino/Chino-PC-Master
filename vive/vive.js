@@ -4,7 +4,7 @@
  * Rutas (todo vive después del #):
  *   #op_vive/<evento>                 → lista pública del evento + botón flotante para anotarse
  *   #op_vive/admin                    → link de Admin (conexión, eventos, código de Apps Script)
- *   #op_vive/admin/<clave>/s/<id>     → link de Admin compartible (guarda la clave y se limpia de la barra)
+ *   #op_vive/admin/<clave>/s/<id>     → link de Admin compartible (guarda la clave en esta pestaña y se limpia de la barra)
  *   …/s/<id>                          → conexión dentro del enlace (si conexion.js está vacío)
  *   #op_vive/demo/…                   → lo mismo, pero contra una copia del backend que corre en este navegador
  */
@@ -717,7 +717,20 @@
         return "#op_vive/" + (ruta.demo ? "demo/" : "") + "admin" + (sub ? "/" + sub : "");
     }
 
-    /** Spreadsheets ligados en este navegador: [{ id, nombre, url, clave }]. */
+    /* Las contraseñas de Admin viven solo en esta pestaña (sessionStorage): la lista de
+       spreadsheets (nombre y /exec) se queda en el navegador, pero sin claves. */
+    const SS_CLAVES = "opvive-claves";
+    function clavesSesion() {
+        try {
+            const v = JSON.parse(sessionStorage.getItem(SS_CLAVES) || "{}");
+            return v && typeof v === "object" ? v : {};
+        } catch (e) { return {}; }
+    }
+    function guardarClavesSesion(mapa) {
+        try { sessionStorage.setItem(SS_CLAVES, JSON.stringify(mapa)); } catch (e) { /* modo privado */ }
+    }
+
+    /** Spreadsheets ligados en este navegador: [{ id, nombre, url, clave }] (clave solo de esta pestaña). */
     function hojasGuardadas() {
         let lista = lsGet(LS_HOJAS, null);
         if (!Array.isArray(lista)) {
@@ -726,11 +739,28 @@
             const url = String(lsGet(LS.conexion, "") || "");
             const cl = String(lsGet(LS.clave, "") || "");
             if (url && cl) lista.push({ id: "h" + Date.now().toString(36), nombre: "VIVE", url, clave: cl });
-            lsSet(LS_HOJAS, lista);
+            guardarHojas(lista);
+        } else if (lista.some((h) => h && h.clave)) {
+            // Versiones anteriores guardaban las claves para siempre: pasan a esta pestaña y se borran del navegador.
+            const claves = clavesSesion();
+            lista.forEach((h) => { if (h && h.clave && !claves[h.id]) claves[h.id] = h.clave; });
+            guardarClavesSesion(claves);
+            guardarHojas(lista);
         }
-        return lista;
+        lsDel(LS.clave);
+        const claves = clavesSesion();
+        return lista.map((h) => Object.assign({}, h, { clave: String(claves[h.id] || "") }));
     }
-    function guardarHojas(lista) { lsSet(LS_HOJAS, lista); }
+    function guardarHojas(lista) {
+        const claves = {};
+        lsSet(LS_HOJAS, lista.map((h) => {
+            if (h.clave) claves[h.id] = h.clave;
+            const sinClave = Object.assign({}, h);
+            delete sinClave.clave;
+            return sinClave;
+        }));
+        guardarClavesSesion(claves);
+    }
     function hojaActiva() {
         if (ruta.demo) return { id: "demo", nombre: "Spreadsheet de prueba", url: "demo", clave: window.OPVIVE_DEMO.clave() };
         // Solo cuenta un spreadsheet con su contraseña guardada (sesión abierta).
@@ -1035,7 +1065,7 @@
             '<label class="opv-field"><span>Clave de administración</span><input class="opv-input" data-h-clave placeholder="VIVE-XXXX-XXXX" autocomplete="off"></label>' +
             '<div class="opv-row"><button type="button" class="opv-btn opv-btn--primary" data-h-guardar>Probar y ligar</button>' +
             '<button type="button" class="opv-btn opv-btn--ghost" data-h-cancelar hidden>Cancelar</button></div></section>' +
-            '<p class="opv-hint">Los spreadsheets ligados se recuerdan en este navegador. «Copiar link de Admin» da un enlace que pide la contraseña al abrirlo. «Con contraseña incluida» entra directo: compártelo solo con coordinación.</p>';
+            '<p class="opv-hint">Los spreadsheets ligados se recuerdan en este navegador; sus contraseñas, solo mientras esta pestaña esté abierta. «Copiar link de Admin» da un enlace que pide la contraseña al abrirlo. «Con contraseña incluida» entra directo: compártelo solo con coordinación.</p>';
         shellAdmin("hojas", h);
 
         const f = {

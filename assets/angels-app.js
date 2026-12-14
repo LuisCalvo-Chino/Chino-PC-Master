@@ -809,24 +809,15 @@
         return parts;
     }
 
-    /** PIN Maestro: localStorage en este navegador (todos los proyectos). Migra valor antiguo de sessionStorage. */
+    /** PIN Maestro: solo en esta pestaña (sessionStorage). Se borra la copia permanente que guardaban versiones anteriores. */
+    try {
+        localStorage.removeItem(MASTER_PIN_KEY);
+    } catch (e) {}
+
     function getMasterPin() {
         try {
-            const cur = localStorage.getItem(MASTER_PIN_KEY);
+            const cur = sessionStorage.getItem(MASTER_PIN_KEY);
             if (cur != null && String(cur).trim() !== "") return String(cur).trim();
-        } catch (e) {}
-        try {
-            const legacy = sessionStorage.getItem(MASTER_PIN_KEY);
-            if (legacy != null && String(legacy).trim() !== "") {
-                const t = String(legacy).trim();
-                try {
-                    localStorage.setItem(MASTER_PIN_KEY, t);
-                } catch (e2) {}
-                try {
-                    sessionStorage.removeItem(MASTER_PIN_KEY);
-                } catch (e3) {}
-                return t;
-            }
         } catch (e) {}
         return "";
     }
@@ -834,17 +825,8 @@
     function setMasterPin(v) {
         const t = String(v || "").trim();
         try {
-            if (t) localStorage.setItem(MASTER_PIN_KEY, t);
-            else localStorage.removeItem(MASTER_PIN_KEY);
-        } catch (e) {
-            try {
-                if (t) sessionStorage.setItem(MASTER_PIN_KEY, t);
-                else sessionStorage.removeItem(MASTER_PIN_KEY);
-            } catch (e2) {}
-            return;
-        }
-        try {
-            sessionStorage.removeItem(MASTER_PIN_KEY);
+            if (t) sessionStorage.setItem(MASTER_PIN_KEY, t);
+            else sessionStorage.removeItem(MASTER_PIN_KEY);
         } catch (e) {}
     }
 
@@ -1441,7 +1423,7 @@
 
         document.getElementById("angels-master-pin-save")?.addEventListener("click", () => {
             setMasterPin(pinInput?.value || "");
-            showMessage("Código Maestro guardado en este navegador (se usa en todos los proyectos).", "success");
+            showMessage("Código Maestro guardado en esta pestaña (se usa en todos los proyectos).", "success");
         });
 
         btnNext?.addEventListener("click", () => {

@@ -72,9 +72,16 @@
         return document.getElementById(id);
     }
 
+    /* La llave maestra vive solo en esta pestaña; se borra la copia permanente de versiones anteriores. */
+    try {
+        localStorage.removeItem(MASTER_PIN_KEY);
+    } catch (e) {
+        /* ignore */
+    }
+
     function getMasterPin() {
         try {
-            return String(localStorage.getItem(MASTER_PIN_KEY) || "").trim();
+            return String(sessionStorage.getItem(MASTER_PIN_KEY) || "").trim();
         } catch (e) {
             return "";
         }
@@ -82,7 +89,7 @@
 
     function setMasterPin(v) {
         try {
-            localStorage.setItem(MASTER_PIN_KEY, String(v || "").trim());
+            sessionStorage.setItem(MASTER_PIN_KEY, String(v || "").trim());
         } catch (e) {
             /* ignore */
         }
@@ -742,7 +749,7 @@
         $("rifa-master-pin-save")?.addEventListener("click", () => {
             const v = pinEl?.value || "";
             setMasterPin(v);
-            showMessage("Llave maestra guardada en este navegador.", "success");
+            showMessage("Llave maestra guardada en esta pestaña.", "success");
             void loadProjectsTable();
         });
 
