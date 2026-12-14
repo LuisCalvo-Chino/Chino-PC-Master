@@ -372,13 +372,26 @@ function instalarArchivadoAutomatico() {
   return "Activador diario instalado.";
 }
 
-function randomHash_(len) {
-  var chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+/**
+ * Texto al azar para enlaces y claves: usa Utilities.getUuid (azar seguro de Google), no Math.random,
+ * que es predecible. De cada UUID se usan los 30 dígitos hexadecimales que son azar puro.
+ */
+function azarSeguro_(len, chars) {
   var out = "";
-  for (var i = 0; i < (len || 20); i++) {
-    out += chars.charAt(Math.floor(Math.random() * chars.length));
+  var limite = 256 - (256 % chars.length);
+  while (out.length < len) {
+    var hex = Utilities.getUuid().replace(/-/g, "");
+    hex = hex.slice(0, 12) + hex.slice(13, 16) + hex.slice(17);
+    for (var i = 0; i + 1 < hex.length && out.length < len; i += 2) {
+      var v = parseInt(hex.substr(i, 2), 16);
+      if (v < limite) out += chars.charAt(v % chars.length);
+    }
   }
   return out;
+}
+
+function randomHash_(len) {
+  return azarSeguro_(len || 20, "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789");
 }
 
 function uniqueHash_() {

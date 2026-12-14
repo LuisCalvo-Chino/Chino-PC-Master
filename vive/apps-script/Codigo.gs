@@ -21,7 +21,7 @@
 const ID_HOJA = '';
 
 /** Se muestra en el link de Admin para saber qué versión está publicada. */
-const OPV_VERSION = '1.3';
+const OPV_VERSION = '1.4';
 
 const OPV_HOJAS = { CONFIG: 'CONFIG', EVENTOS: 'EVENTOS' };
 
@@ -195,10 +195,26 @@ function filaSinFormulas_(fila) {
   return fila.map(sinFormula_);
 }
 
+/**
+ * Texto al azar para enlaces y claves: usa Utilities.getUuid (azar seguro de Google), no Math.random,
+ * que es predecible. De cada UUID se usan los 30 dígitos hexadecimales que son azar puro.
+ */
+function azarSeguro_(len, chars) {
+  var out = "";
+  var limite = 256 - (256 % chars.length);
+  while (out.length < len) {
+    var hex = Utilities.getUuid().replace(/-/g, "");
+    hex = hex.slice(0, 12) + hex.slice(13, 16) + hex.slice(17);
+    for (var i = 0; i + 1 < hex.length && out.length < len; i += 2) {
+      var v = parseInt(hex.substr(i, 2), 16);
+      if (v < limite) out += chars.charAt(v % chars.length);
+    }
+  }
+  return out;
+}
+
 function generarClave_() {
-  const letras = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let t = '';
-  for (let i = 0; i < 8; i++) t += letras.charAt(Math.floor(Math.random() * letras.length));
+  const t = azarSeguro_(8, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789');
   return 'VIVE-' + t.slice(0, 4) + '-' + t.slice(4);
 }
 
