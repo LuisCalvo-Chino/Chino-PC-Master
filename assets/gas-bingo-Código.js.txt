@@ -203,10 +203,42 @@ function conLock_(fn) {
 
 function prop_(k) { return String(PropertiesService.getScriptProperties().getProperty(k) || "").trim(); }
 
+/* Límite de intentos con la llave maestra: 8 fallos seguidos bloquean el hub 15 minutos. */
+var MASTER_MAX_FALLOS_ = 8;
+var MASTER_BLOQUEO_SEG_ = 15 * 60;
+
+function masterFallos_() {
+  return Number(CacheService.getScriptCache().get("master_fallos") || 0);
+}
+
+function masterSumarFallo_() {
+  CacheService.getScriptCache().put("master_fallos", String(masterFallos_() + 1), MASTER_BLOQUEO_SEG_);
+}
+
 function assertMaster_(pin) {
   var m = prop_("MASTER_ADMIN_PIN");
   if (!m) throw new Error("Falta MASTER_ADMIN_PIN en las propiedades del script.");
-  if (String(pin || "") !== m) throw new Error("Llave maestra incorrecta.");
+  if (masterFallos_() >= MASTER_MAX_FALLOS_) {
+    throw new Error("Demasiados intentos con la llave maestra. Espera 15 minutos e intenta de nuevo.");
+  }
+  if (String(pin || "") !== m) {
+    masterSumarFallo_();
+    throw new Error("Llave maestra incorrecta.");
+  }
+  CacheService.getScriptCache().remove("master_fallos");
+}
+
+/* Compras en línea: tope por bingo y por hora, para que nadie llene el Drive con archivos. */
+var COMPRAS_POR_HORA_ = 120;
+
+function contarCompra_(b) {
+  var cache = CacheService.getScriptCache();
+  var clave = "compras_" + b.bingo_id + "_" + Utilities.formatDate(new Date(), "UTC", "yyyyMMddHH");
+  var n = Number(cache.get(clave) || 0);
+  if (n >= COMPRAS_POR_HORA_) {
+    throw new Error("Este bingo recibió muchas compras en la última hora. Intenta de nuevo en unos minutos.");
+  }
+  cache.put(clave, String(n + 1), 2 * 60 * 60);
 }
 
 function registroSs_() {
@@ -1386,6 +1418,10 @@ function submitCompra_(b, data) {
   if (!encElegido) encargadoId = 0;
 
   var blob = decodeDataUrl_(data.comprobante, "comprobante-" + Date.now() + "-" + nombre.replace(/[^\w]+/g, "_").slice(0, 30));
+  if (!/^(image\/(png|jpe?g|webp|gif|heic|heif)|application\/pdf)$/i.test(blob.getContentType())) {
+    throw new Error("El comprobante debe ser una foto o un PDF.");
+  }
+  contarCompra_(b);
   var file = subcarpeta_(b, "comprobantes").createFile(blob);
 
   var lista = entradas_(b);

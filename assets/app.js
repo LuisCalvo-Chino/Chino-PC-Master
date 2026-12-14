@@ -403,6 +403,15 @@ document.addEventListener("DOMContentLoaded", () => {
         authModal.hidden = true;
     }
 
+    function mostrarCampoCodigo(ver) {
+        const grupo = document.getElementById("login-codigo-grupo");
+        const campo = document.getElementById("login-codigo");
+        if (!grupo || !campo) return;
+        grupo.hidden = !ver;
+        if (!ver) campo.value = "";
+        else campo.focus();
+    }
+
     function closeMobileNav() {
         document.body.classList.remove("nav-active");
         if (hamburgerMenu) {
@@ -459,7 +468,9 @@ document.addEventListener("DOMContentLoaded", () => {
                 throw new Error(result?.message || `Error HTTP ${response.status}`);
             }
             if (result?.status !== "SUCCESS") {
-                throw new Error(result?.message || "Operacion no completada.");
+                const err = new Error(result?.message || "Operacion no completada.");
+                if (result?.code) err.code = result.code;
+                throw err;
             }
             return result;
         }
@@ -544,14 +555,13 @@ document.addEventListener("DOMContentLoaded", () => {
     async function submitLogin(formData) {
         const identificador = String(formData.get("identificador") || "").trim();
         const password = String(formData.get("password") || "");
+        const codigo = String(formData.get("codigo") || "").replace(/\D/g, "");
         if (!identificador || !password) {
             throw new Error("Debes ingresar identificador y contrasena.");
         }
-        return callBackend({
-            action: "login",
-            user: identificador,
-            pass: password
-        });
+        const payload = { action: "login", user: identificador, pass: password };
+        if (codigo) payload.codigo = codigo;
+        return callBackend(payload);
     }
 
     async function submitContacto(formData) {
@@ -1358,8 +1368,11 @@ document.addEventListener("DOMContentLoaded", () => {
             updateNavigationBySession();
             closeAuthModal();
             loginForm.reset();
+            mostrarCampoCodigo(false);
             showMessage(`Bienvenido, ${session.username || session.email || "Usuario"}.`, "success");
         } catch (error) {
+            // Cuenta bloqueada por intentos: el servidor pide el código que envió al correo.
+            if (error.code === "CODIGO_REQUERIDO") mostrarCampoCodigo(true);
             showMessage(error.message || "No se pudo iniciar sesion.", "error");
         } finally {
             submitBtn.disabled = false;

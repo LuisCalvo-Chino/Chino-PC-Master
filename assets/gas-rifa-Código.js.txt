@@ -136,11 +136,29 @@ function getProp_(k) {
   return PropertiesService.getScriptProperties().getProperty(k);
 }
 
+/* Límite de intentos con la llave maestra: 8 fallos seguidos bloquean el hub 15 minutos. */
+var MASTER_MAX_FALLOS_ = 8;
+var MASTER_BLOQUEO_SEG_ = 15 * 60;
+
+function masterFallos_() {
+  return Number(CacheService.getScriptCache().get("master_fallos") || 0);
+}
+
+function masterSumarFallo_() {
+  CacheService.getScriptCache().put("master_fallos", String(masterFallos_() + 1), MASTER_BLOQUEO_SEG_);
+}
+
 function assertMaster_(pin) {
   var expected = String(getProp_("MASTER_ADMIN_PIN") || "").trim();
-  if (!expected || String(pin || "").trim() !== expected) {
+  if (!expected) throw new Error("Llave maestra incorrecta o no configurada.");
+  if (masterFallos_() >= MASTER_MAX_FALLOS_) {
+    throw new Error("Demasiados intentos con la llave maestra. Espera 15 minutos e intenta de nuevo.");
+  }
+  if (String(pin || "").trim() !== expected) {
+    masterSumarFallo_();
     throw new Error("Llave maestra incorrecta o no configurada.");
   }
+  CacheService.getScriptCache().remove("master_fallos");
 }
 
 function getSs_() {
