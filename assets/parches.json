@@ -64,6 +64,111 @@
             ]
         },
         {
+            "id": "2026-12-14-claves-por-pestana",
+            "fecha": "2026-12-14T03:00:00-06:00",
+            "producto": [
+                "bingo",
+                "rifa",
+                "angeles",
+                "vive",
+                "sitio"
+            ],
+            "titulo": "Llaves maestras por pestaña y comprobantes del Bingo en foto o PDF",
+            "resumen": "Las llaves maestras y las claves de Admin quedan abiertas solo en la pestaña donde las escribiste, Rifa y Bingo piden una pausa tras varios intentos fallidos, y el inicio de sesión del sitio acepta el código que llega a tu correo.",
+            "cambios": [
+                {
+                    "producto": "bingo",
+                    "tipo": "mejorado",
+                    "texto": "La llave maestra queda abierta solo en la pestaña donde la escribiste. Al abrir otra pestaña o cerrar el navegador, se pide de nuevo."
+                },
+                {
+                    "producto": "bingo",
+                    "tipo": "mejorado",
+                    "texto": "Después de 8 intentos fallidos con la llave maestra, el Bingo pide esperar 15 minutos antes de intentar de nuevo."
+                },
+                {
+                    "producto": "bingo",
+                    "tipo": "mejorado",
+                    "texto": "El comprobante de pago se sube como foto o como PDF; otros tipos de archivo muestran un aviso para cambiarlo."
+                },
+                {
+                    "producto": "rifa",
+                    "tipo": "mejorado",
+                    "texto": "La llave maestra queda abierta solo en la pestaña donde la escribiste. Al abrir otra pestaña o cerrar el navegador, se pide de nuevo."
+                },
+                {
+                    "producto": "rifa",
+                    "tipo": "mejorado",
+                    "texto": "Después de 8 intentos fallidos con la llave maestra, la Rifa pide esperar 15 minutos antes de intentar de nuevo."
+                },
+                {
+                    "producto": "angeles",
+                    "tipo": "mejorado",
+                    "texto": "El PIN del panel Maestro queda abierto solo en la pestaña donde lo escribiste. Al abrir otra pestaña o cerrar el navegador, se pide de nuevo."
+                },
+                {
+                    "producto": "vive",
+                    "tipo": "mejorado",
+                    "texto": "La lista de hojas ligadas se conserva, pero la contraseña de Admin de cada hoja queda abierta solo en la pestaña donde la escribiste. Al abrir otra pestaña o cerrar el navegador, se pide de nuevo."
+                },
+                {
+                    "producto": "sitio",
+                    "tipo": "nuevo",
+                    "texto": "Si tu cuenta queda en pausa por intentos fallidos, el inicio de sesión muestra el campo «Código que llegó a tu correo» para que entres con ese código."
+                }
+            ]
+        },
+        {
+            "id": "2026-12-13-textos-en-hojas",
+            "fecha": "2026-12-13T12:33:00-06:00",
+            "producto": [
+                "angeles",
+                "vive",
+                "bingo",
+                "rifa",
+                "sitio"
+            ],
+            "titulo": "Textos que empiezan con =, +, - o @ se guardan tal cual",
+            "resumen": "Lo que escribes en Ángeles, VIVE, Bingo y Rifa llega a la hoja exactamente como lo escribiste. Además, el Capitán vuelve a la contraseña cuando su sesión vence y VIVE pregunta antes de agregar una hoja nueva.",
+            "cambios": [
+                {
+                    "producto": "angeles",
+                    "tipo": "mejorado",
+                    "texto": "Cuando la sesión del Capitán vence, el panel vuelve a la pantalla de contraseña para entrar otra vez."
+                },
+                {
+                    "producto": "angeles",
+                    "tipo": "corregido",
+                    "texto": "Un nombre, correo o mensaje que empieza con =, +, - o @ se guarda en la hoja tal como se escribió, sin convertirse en fórmula."
+                },
+                {
+                    "producto": "vive",
+                    "tipo": "nuevo",
+                    "texto": "Al abrir un enlace de Admin de una hoja que todavía no está registrada en tu navegador, VIVE pregunta «¿Agregar esta hoja?» antes de sumarla a tu lista."
+                },
+                {
+                    "producto": "vive",
+                    "tipo": "corregido",
+                    "texto": "Lo que se anota y empieza con =, +, - o @ se guarda en la hoja tal como se escribió, sin convertirse en fórmula."
+                },
+                {
+                    "producto": "bingo",
+                    "tipo": "corregido",
+                    "texto": "Los datos que empiezan con =, +, - o @ se guardan en la hoja tal como se escribieron, y las descargas CSV los muestran igual al abrirlas en Excel o Sheets. Teléfonos y números no cambian."
+                },
+                {
+                    "producto": "rifa",
+                    "tipo": "corregido",
+                    "texto": "Los datos que empiezan con =, +, - o @, como un teléfono escrito con +506, se guardan en la hoja tal como se escribieron, sin convertirse en fórmula."
+                },
+                {
+                    "producto": "sitio",
+                    "tipo": "corregido",
+                    "texto": "Un enlace con una dirección que no existe en el sitio ahora lleva a la página de inicio."
+                }
+            ]
+        },
+        {
             "id": "2026-12-08-angeles-pegado",
             "fecha": "2026-12-08T11:05:00-06:00",
             "producto": "angeles",
