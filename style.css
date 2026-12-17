@@ -5229,6 +5229,16 @@ main {
     margin: 0.5rem 0;
 }
 
+.angels-emoji-note {
+    font-size: 0.82rem;
+    color: #ffe082;
+    background: rgba(255, 193, 7, 0.12);
+    border: 1px solid rgba(255, 193, 7, 0.35);
+    border-radius: 8px;
+    padding: 0.45rem 0.7rem;
+    margin: 0.5rem 0;
+}
+
 .angels-error {
     color: #ff8a80;
     font-size: 0.85rem;

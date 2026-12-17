@@ -436,6 +436,28 @@
         return tpl.innerHTML;
     }
 
+    /**
+     * Deja el correo listo para viajar sin romperse. Entre el sitio, el Maestro, el Emisor, Sheets y
+     * Gmail, un emoji de 4 bytes (😊🙏💛…) podía partirse y llegar como «������». Aquí:
+     *  1. Se borra todo carácter ya roto: «�» (U+FFFD) y mitades sueltas de un emoji. Mejor sin él
+     *     que con signos de pregunta.
+     *  2. Cada emoji «largo» (los que ocupan dos piezas: 😊🙏💛, tonos de piel, banderas) pasa a su
+     *     entidad numérica (&#x1F64F;). Viaja como letras y números, que ningún paso daña, y el lector
+     *     de correo lo vuelve a pintar como el emoji. Tildes, «», — y emojis cortos como ✨ ya viajaban
+     *     bien y quedan tal cual. Todo ocurre aquí, sin cambios en Apps Script.
+     * <style> y comentarios se dejan tal cual: ahí las entidades no se interpretan.
+     */
+    const BROKEN_CHAR_RE = /\uFFFD|&#(?:x0*fffd|0*65533);?|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/gi;
+    function removeBrokenChars(s) {
+        return String(s || "").replace(BROKEN_CHAR_RE, "");
+    }
+    function shieldEmailForSending(html) {
+        return removeBrokenChars(html).replace(
+            /(<style[\s\S]*?<\/style>|<!--[\s\S]*?-->)|[\u{10000}-\u{10FFFF}]/gu,
+            (m, keep) => keep || `&#x${m.codePointAt(0).toString(16).toUpperCase()};`
+        );
+    }
+
     /** Pintura de un texto del correo: color sólido y, si el organizador lo activó, su gradiente. */
     function textPaint(font, fallback) {
         const color = cssColor(font && font.color, fallback);
@@ -2466,13 +2488,71 @@
                 ed?.innerHTML || "<p>(vacío)</p>"
             );
         }
-        ed?.addEventListener("input", updateUserPreview);
+        /* Emojis dañados en la caja: se quitan al momento (no llegan ni a la vista previa ni al
+           correo) y el Ángel ve un aviso para elegir otro. */
+        const emojiNote = document.getElementById("usr-emoji-note");
+        let emojiNoteTimer = 0;
+        function showEmojiNote() {
+            if (!emojiNote) return;
+            emojiNote.textContent =
+                "Quitamos un emoji que este dispositivo entregó dañado: en el correo se vería como «�». Prueba con otro emoji.";
+            emojiNote.hidden = false;
+            window.clearTimeout(emojiNoteTimer);
+            emojiNoteTimer = window.setTimeout(() => {
+                emojiNote.hidden = true;
+            }, 10000);
+        }
+        function cleanBrokenCharsInEditor() {
+            if (!ed) return false;
+            BROKEN_CHAR_RE.lastIndex = 0;
+            if (!BROKEN_CHAR_RE.test(ed.textContent || "")) return false;
+            const sel = window.getSelection();
+            const caretNode = sel && sel.rangeCount ? sel.focusNode : null;
+            const caretOff = sel && sel.rangeCount ? sel.focusOffset : 0;
+            let caretTarget = null;
+            let caretPos = 0;
+            const walker = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
+            const nodes = [];
+            while (walker.nextNode()) nodes.push(walker.currentNode);
+            nodes.forEach((node) => {
+                const v = node.nodeValue || "";
+                const c = removeBrokenChars(v);
+                if (c === v) return;
+                if (node === caretNode) {
+                    caretTarget = node;
+                    caretPos = removeBrokenChars(v.slice(0, caretOff)).length;
+                }
+                node.nodeValue = c;
+            });
+            if (caretTarget && sel) {
+                try {
+                    const r = document.createRange();
+                    r.setStart(caretTarget, Math.min(caretPos, caretTarget.nodeValue.length));
+                    r.collapse(true);
+                    sel.removeAllRanges();
+                    sel.addRange(r);
+                } catch (e) {}
+            }
+            return true;
+        }
+        ed?.addEventListener("input", (e) => {
+            /* Durante la composición del teclado (móviles) un emoji puede estar a medio escribir. */
+            if (!(e && e.isComposing) && cleanBrokenCharsInEditor()) showEmojiNote();
+            updateUserPreview();
+        });
+        ed?.addEventListener("compositionend", () => {
+            if (cleanBrokenCharsInEditor()) {
+                showEmojiNote();
+                updateUserPreview();
+            }
+        });
 
         /* Pegar y soltar texto siempre sin formato: lo copiado de WhatsApp, Word o una página web
            trae colores, tamaños y fuentes que no se pueden editar en la caja. Solo entra el texto;
            los saltos de línea se conservan. Imágenes u otros contenidos sin texto siguen como antes. */
         function insertUserPlainText(text) {
-            const clean = String(text || "")
+            if (removeBrokenChars(text) !== String(text || "")) showEmojiNote();
+            const clean = removeBrokenChars(text)
                 .replace(/\r\n?/g, "\n")
                 .replace(/[​-‍⁠﻿]/g, "")
                 .replace(/ /g, " ");
@@ -2632,7 +2712,8 @@
                 }
                 row = list[ix];
                 if (!row) throw new Error("Selecciona un Ángel antes de enviar.");
-                const html = buildEmailDocument(userDesignForPreview(), ed?.innerHTML || "");
+                if (cleanBrokenCharsInEditor()) showEmojiNote();
+                const html = shieldEmailForSending(buildEmailDocument(userDesignForPreview(), ed?.innerHTML || ""));
                 saveAttempted = true;
                 /* Sin reintento automático: si el primer envío llegó y se perdió la respuesta,
                    un segundo envío solo traería «ya se ha alojado el mensaje semanal». */
