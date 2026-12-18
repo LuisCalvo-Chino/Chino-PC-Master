@@ -909,6 +909,151 @@
         URL.revokeObjectURL(url);
     }
 
+    function downloadBlob(filename, blob) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+
+    /* ——— Mensaje como imagen PNG (para compartir por WhatsApp) ———
+       Todo ocurre en el navegador: el correo se dibuja dentro de un SVG (foreignObject) y de ahí a un
+       canvas. Las imágenes se incrustan antes como data URL; para eso el servidor debe permitir leerlas
+       (CORS). drive.google.com/thumbnail no lo permite, pero su destino lh3.googleusercontent.com sí,
+       igual que i.ibb.co. Una imagen que no se pueda leer queda transparente (se ve el color del fondo). */
+
+    const PNG_EMAIL_WIDTH = 680; // 640 px del correo + 20 px de margen a cada lado
+    const PNG_SCALE = 2;
+    const TRANSPARENT_GIF = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+    /** URL legible desde el navegador para una imagen de Drive (lh3 permite CORS). */
+    function corsImageUrl(src) {
+        const id = driveFileIdFromUrl(src);
+        if (id) return `https://lh3.googleusercontent.com/d/${id}=w1400`;
+        return src;
+    }
+
+    async function imageToDataUrl(src) {
+        const s = String(src || "").trim();
+        if (!s) return "";
+        if (/^data:image\//i.test(s)) return s;
+        try {
+            const res = await fetch(corsImageUrl(s), { mode: "cors", credentials: "omit", cache: "force-cache" });
+            if (!res.ok) return "";
+            const blob = await res.blob();
+            if (!/^image\//i.test(blob.type)) return "";
+            return await new Promise((resolve) => {
+                const fr = new FileReader();
+                fr.onload = () => resolve(String(fr.result || ""));
+                fr.onerror = () => resolve("");
+                fr.readAsDataURL(blob);
+            });
+        } catch (e) {
+            return "";
+        }
+    }
+
+    /**
+     * Correo (HTML completo) → PNG. Quita la línea de «agrega este correo a tus contactos» (no tiene
+     * sentido en una imagen). Devuelve { blob, missing } (missing = imágenes que no se pudieron incluir).
+     */
+    async function emailHtmlToPng(html) {
+        const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
+        doc.querySelectorAll("script, title, iframe, object, embed").forEach((n) => n.remove());
+        doc.querySelectorAll("p").forEach((p) => {
+            if (/agrega este correo a tus contactos/i.test(p.textContent || "")) p.remove();
+        });
+        let missing = 0;
+        await Promise.all(
+            [...doc.querySelectorAll("img")].map(async (img) => {
+                const data = await imageToDataUrl(img.getAttribute("src"));
+                if (data) {
+                    img.setAttribute("src", data);
+                } else {
+                    missing++;
+                    img.setAttribute("src", TRANSPARENT_GIF);
+                }
+                img.removeAttribute("srcset");
+            })
+        );
+
+        /* Se mide en un iframe sin scripts del mismo ancho que la imagen; con 10 px de alto, el
+           min-height:100vh del correo no estira la medida. */
+        const frame = document.createElement("iframe");
+        frame.setAttribute("sandbox", "allow-same-origin");
+        frame.setAttribute("aria-hidden", "true");
+        frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${PNG_EMAIL_WIDTH}px;height:10px;border:0;visibility:hidden;`;
+        document.body.appendChild(frame);
+        try {
+            await new Promise((resolve) => {
+                frame.onload = resolve;
+                frame.srcdoc = "<!DOCTYPE html>" + doc.documentElement.outerHTML;
+            });
+            const fdoc = frame.contentDocument;
+            if (fdoc.fonts && fdoc.fonts.ready) await fdoc.fonts.ready;
+            const height = Math.max(200, Math.ceil(fdoc.documentElement.scrollHeight));
+            const xhtml = new XMLSerializer().serializeToString(fdoc.documentElement);
+            const svg =
+                `<svg xmlns="http://www.w3.org/2000/svg" width="${PNG_EMAIL_WIDTH}" height="${height}">` +
+                `<foreignObject x="0" y="0" width="100%" height="100%">${xhtml}</foreignObject></svg>`;
+            const img = new Image();
+            img.decoding = "sync";
+            await new Promise((resolve, reject) => {
+                img.onload = resolve;
+                img.onerror = () => reject(new Error("No se pudo dibujar el mensaje como imagen."));
+                img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+            });
+            const canvas = document.createElement("canvas");
+            canvas.width = PNG_EMAIL_WIDTH * PNG_SCALE;
+            canvas.height = height * PNG_SCALE;
+            const ctx = canvas.getContext("2d");
+            ctx.scale(PNG_SCALE, PNG_SCALE);
+            ctx.drawImage(img, 0, 0, PNG_EMAIL_WIDTH, height);
+            const blob = await new Promise((resolve, reject) => {
+                try {
+                    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("No se pudo crear el PNG."))), "image/png");
+                } catch (err) {
+                    reject(new Error("Este navegador no permite crear la imagen. Prueba con Chrome o Edge."));
+                }
+            });
+            return { blob, missing };
+        } finally {
+            frame.remove();
+        }
+    }
+
+    /**
+     * Comparte el PNG: menú de compartir del sistema (celular; Chrome/Edge en computadora) o, si no
+     * existe, lo descarga y lo copia al portapapeles para pegarlo en WhatsApp Web.
+     * Devuelve "shared" | "cancelled" | "copied" | "downloaded".
+     */
+    async function sharePng(blob, filename) {
+        const file = new File([blob], filename, { type: "image/png" });
+        if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+            try {
+                await navigator.share({ files: [file] });
+                return "shared";
+            } catch (e) {
+                if (e && e.name === "AbortError") return "cancelled";
+            }
+        }
+        let copied = false;
+        try {
+            if (navigator.clipboard && window.ClipboardItem) {
+                await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+                copied = true;
+            }
+        } catch (e) {
+            copied = false;
+        }
+        downloadBlob(filename, blob);
+        return copied ? "copied" : "downloaded";
+    }
+
     /* ——— Overlay de proceso + modal de aviso: un solo camino para «esperando servidor»
        y «resultado», de modo que el usuario nunca pueda disparar dos veces la misma acción. ——— */
 
@@ -3112,6 +3257,8 @@
                 }
                 if (empty) empty.hidden = true;
                 if (dl) dl.disabled = false;
+                const shr = document.getElementById("adm-msg-share");
+                if (shr) shr.disabled = false;
                 return;
             }
             admMsgHtml = "";
@@ -3126,6 +3273,8 @@
                 )}</p>`;
             }
             if (dl) dl.disabled = true;
+            const shr = document.getElementById("adm-msg-share");
+            if (shr) shr.disabled = true;
         }
 
         function renderAdmMsgList() {
@@ -3145,9 +3294,16 @@
                         ` title="Ver el mensaje de ${escAttr(angel)}" aria-label="Ver el mensaje de ${escAttr(
                             angel
                         )}">✉️</button>`;
+                    const hasMsg = String(r.status || "MISSING").toUpperCase() !== "MISSING";
+                    const share = hasMsg
+                        ? `<button type="button" class="angels-icon-btn adm-msg-share-row" data-angel="${escAttr(angel)}"` +
+                          ` title="Compartir por WhatsApp como imagen (sin el nombre del Ángel)" aria-label="Compartir por WhatsApp el mensaje de ${escAttr(
+                              angel
+                          )}">📤</button>`
+                        : "";
                     return `<tr class="adm-msg-row${isSel}"><td>${esc(angel)}</td><td>${weekStatusHtml(
                         r.status
-                    )}</td><td>${btn}</td></tr>`;
+                    )}</td><td><div style="display:flex;gap:6px;">${btn}${share}</div></td></tr>`;
                 })
                 .join("");
         }
@@ -3250,7 +3406,84 @@
             else setAdmMsgPreview("empty", {});
         }
 
-        document.querySelector("#adm-msg-table")?.addEventListener("click", (ev) => {
+        /* ——— Compartir por WhatsApp como imagen: nunca lleva el nombre del Ángel (ni en la imagen ni
+           en el nombre del archivo); solo el correo, firmado «Tu Ángel Secreto». ——— */
+        let shareBlob = null;
+        let shareName = "";
+        let shareUrl = "";
+
+        function closeShareModal() {
+            const el = document.getElementById("angels-share");
+            if (el) el.hidden = true;
+            if (shareUrl) URL.revokeObjectURL(shareUrl);
+            shareUrl = "";
+            shareBlob = null;
+        }
+
+        async function openShareModal() {
+            if (!admMsgHtml) return;
+            const el = document.getElementById("angels-share");
+            const imgEl = document.getElementById("angels-share-img");
+            const status = document.getElementById("angels-share-status");
+            setBusyOverlay(true, "Creando la imagen…", "Estamos convirtiendo el mensaje en imagen. Tarda unos segundos.");
+            let out;
+            try {
+                out = await emailHtmlToPng(admMsgHtml);
+            } catch (e) {
+                setBusyOverlay(false);
+                await showNoticeModal({ variant: "error", title: "No se pudo crear la imagen", text: e.message || String(e) });
+                return;
+            }
+            setBusyOverlay(false);
+            closeShareModal();
+            const n = weekNumFromKey(admMsgWeek);
+            shareBlob = out.blob;
+            shareName = `mensaje-angel-secreto${n >= 1 ? `-semana-${n}` : ""}.png`;
+            shareUrl = URL.createObjectURL(out.blob);
+            if (imgEl) imgEl.src = shareUrl;
+            if (status) {
+                status.textContent = out.missing
+                    ? `${out.missing === 1 ? "Una imagen del mensaje no se pudo incluir" : `${out.missing} imágenes del mensaje no se pudieron incluir`}; en su lugar se ve el color de fondo.`
+                    : "";
+            }
+            if (el) el.hidden = false;
+            document.getElementById("angels-share-send")?.focus();
+        }
+
+        document.getElementById("angels-share-close")?.addEventListener("click", closeShareModal);
+        document.querySelector("#angels-share .angels-modal__backdrop")?.addEventListener("click", closeShareModal);
+        document.getElementById("angels-share-download")?.addEventListener("click", () => {
+            if (shareBlob) downloadBlob(shareName, shareBlob);
+        });
+        document.getElementById("angels-share-send")?.addEventListener("click", async () => {
+            if (!shareBlob) return;
+            const status = document.getElementById("angels-share-status");
+            const r = await sharePng(shareBlob, shareName);
+            if (!status) return;
+            if (r === "shared") {
+                closeShareModal();
+                showMessage("Imagen lista para enviar por WhatsApp.", "success", 6000);
+            } else if (r === "copied") {
+                status.innerHTML =
+                    'La imagen se descargó y quedó copiada. Abre el chat en WhatsApp o en <a href="https://web.whatsapp.com/" target="_blank" rel="noopener">WhatsApp Web</a> y pégala con <strong>Ctrl + V</strong>.';
+            } else if (r === "downloaded") {
+                status.innerHTML =
+                    'La imagen se descargó. Abre el chat en WhatsApp o en <a href="https://web.whatsapp.com/" target="_blank" rel="noopener">WhatsApp Web</a> y adjúntala desde Descargas.';
+            }
+        });
+
+        document.getElementById("adm-msg-share")?.addEventListener("click", () => {
+            void openShareModal();
+        });
+
+        document.querySelector("#adm-msg-table")?.addEventListener("click", async (ev) => {
+            const shareBtn = ev.target.closest(".adm-msg-share-row");
+            if (shareBtn && resolved) {
+                setAdmMsgPreviewOpen(true);
+                await withLocalPanelLoading(admMsgPanel(), () => openAdminMessage(shareBtn.getAttribute("data-angel") || ""));
+                if (admMsgHtml) await openShareModal();
+                return;
+            }
             const btn = ev.target.closest(".adm-msg-open");
             if (!btn || !resolved) return;
             setAdmMsgPreviewOpen(true);
@@ -3271,8 +3504,8 @@
         document.getElementById("adm-msg-download-html")?.addEventListener("click", () => {
             if (!admMsgHtml) return;
             const n = weekNumFromKey(admMsgWeek);
-            const safe = String(admMsgSelectedAngel || "angel").replace(/[^A-Za-z0-9_-]+/g, "_");
-            downloadHtml(`mensaje-${safe}${n >= 1 ? `-semana-${n}` : ""}.html`, admMsgHtml);
+            /* Sin el nombre del Ángel: el archivo podría reenviarse al Angelado. */
+            downloadHtml(`mensaje-angel-secreto${n >= 1 ? `-semana-${n}` : ""}.html`, admMsgHtml);
         });
 
         document.querySelectorAll("[data-adtab]").forEach((btn) => {

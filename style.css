@@ -4799,6 +4799,44 @@ main {
     color: rgba(224, 230, 255, 0.85);
 }
 
+.angels-share .angels-modal__card {
+    max-width: 560px;
+}
+
+.angels-share__hint,
+.angels-share__status {
+    margin: 0 0 0.75rem 0;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    color: rgba(224, 230, 255, 0.85);
+}
+
+.angels-share__status {
+    margin: 0.75rem 0 0;
+}
+
+.angels-share__status:empty {
+    display: none;
+}
+
+.angels-share__status a {
+    color: #80deea;
+}
+
+.angels-share__img-wrap {
+    max-height: 55vh;
+    overflow: auto;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(0, 0, 0, 0.25);
+}
+
+.angels-share__img-wrap img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
 .angels-notice .angels-modal__card {
     text-align: center;
 }

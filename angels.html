@@ -562,6 +562,7 @@
                             <div class="angels-preview-box angels-glass" id="adm-msg-preview-box">
                                 <div class="angels-preview-header">
                                     <span class="angels-preview-title">Vista Previa</span>
+                                    <button type="button" class="angels-btn angels-btn--sm" id="adm-msg-share" disabled title="Compartir este mensaje por WhatsApp como imagen">Compartir</button>
                                     <button type="button" class="angels-btn angels-btn--sm" id="adm-msg-download-html" disabled>Descarga HTML</button>
                                 </div>
                                 <p class="angels-preview-meta" id="adm-msg-preview-meta">Selecciona un Ángel de la lista.</p>
@@ -752,6 +753,20 @@
         </div>
     </div>
 
+    <div id="angels-share" class="angels-modal angels-share" hidden role="dialog" aria-modal="true" aria-labelledby="angels-share-title">
+        <div class="angels-modal__backdrop"></div>
+        <div class="angels-modal__card angels-glass">
+            <h3 id="angels-share-title">Compartir por WhatsApp</h3>
+            <p class="angels-share__hint">Así se verá la imagen. No lleva el nombre del Ángel: solo el mensaje firmado «Tu Ángel Secreto».</p>
+            <div class="angels-share__img-wrap"><img id="angels-share-img" alt="Mensaje del Ángel como imagen" /></div>
+            <p class="angels-share__status" id="angels-share-status" role="status"></p>
+            <div class="angels-modal__actions">
+                <button type="button" class="angels-btn" id="angels-share-close">Cerrar</button>
+                <button type="button" class="angels-btn" id="angels-share-download">Descargar PNG</button>
+                <button type="button" class="angels-btn angels-btn--primary" id="angels-share-send">Compartir</button>
+            </div>
+        </div>
+    </div>
     <div id="angels-notice" class="angels-modal angels-notice" hidden role="dialog" aria-modal="true" aria-labelledby="angels-notice-title">
         <div class="angels-modal__backdrop"></div>
         <div class="angels-modal__card angels-glass">
