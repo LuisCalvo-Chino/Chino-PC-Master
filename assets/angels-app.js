@@ -3282,7 +3282,7 @@
             if (!tb) return;
             if (!admMsgRows.length) {
                 tb.innerHTML =
-                    '<tr><td colspan="3">Sin Ángeles para esta semana. Revisa la pestaña «Ángeles».</td></tr>';
+                    '<tr><td colspan="4">Sin Ángeles para esta semana. Revisa la pestaña «Ángeles».</td></tr>';
                 return;
             }
             tb.innerHTML = admMsgRows
@@ -3301,7 +3301,8 @@
                               angel
                           )}">📤</button>`
                         : "";
-                    return `<tr class="adm-msg-row${isSel}"><td>${esc(angel)}</td><td>${weekStatusHtml(
+                    const angelado = String(admMsgAngeladoByAngel[angel] || "");
+                    return `<tr class="adm-msg-row${isSel}"><td>${esc(angel)}</td><td>${esc(angelado || "—")}</td><td>${weekStatusHtml(
                         r.status
                     )}</td><td><div style="display:flex;gap:6px;">${btn}${share}</div></td></tr>`;
                 })
