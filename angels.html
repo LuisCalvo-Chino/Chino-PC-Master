@@ -294,8 +294,9 @@
                         <div class="angels-editor-col angels-design-form-scroll">
                             <section class="angels-design-section angels-glass">
                                 <h4 class="angels-design-section__title">1 · Asunto</h4>
-                                <p class="angels-hint">No aparece en la vista previa; es el asunto de los correos enviados desde la plataforma.</p>
-                                <label class="angels-design-label">Asunto <input type="text" id="adm-subject" class="angels-input" placeholder="Ej. Mensaje de Tu Ángel Secreto" /></label>
+                                <p class="angels-hint">El asunto se arma solo con el saludo que escribe cada Ángel, para que cada correo sea distinto: <strong>«{saludo} - Tu Ángel te escribió · Semana {semana}»</strong>. Por ejemplo: «Hola María - Tu Ángel te escribió · Semana 4». Si el Ángel no escribe saludo, se usa «Hola Angelado».</p>
+                                <!-- Asunto fijo de versiones anteriores del Emisor: se conserva guardado, pero ya no se edita. -->
+                                <label class="angels-design-label" style="display:none;">Asunto <input type="text" id="adm-subject" class="angels-input" placeholder="Ej. Mensaje de Tu Ángel Secreto" /></label>
                             </section>
                             <section class="angels-design-section angels-glass">
                                 <h4 class="angels-design-section__title">2 · Fondo (página del correo)</h4>
@@ -534,9 +535,12 @@
                                 <p class="angels-status-legend__title">Estados del mensaje</p>
                                 <ul class="angels-status-legend__list">
                                     <li><span class="angels-status-legend__badge">⚠️ Por redactar</span> — El Ángel aún no ha guardado mensaje para esa semana.</li>
-                                    <li><span class="angels-status-legend__badge">📧 Envío pendiente</span> — El mensaje está en cola y espera el envío programado.</li>
-                                    <li><span class="angels-status-legend__badge">✅ Enviado</span> — El correo ya salió hacia el Angelado.</li>
-                                    <li><span class="angels-status-legend__badge">❌ Error</span> — Falló el envío; revisa Mantenimiento.</li>
+                                    <li><span class="angels-status-legend__badge">📧 Envío pendiente</span> — El mensaje está en cola; los correos salen uno a uno, cada 1 a 3 minutos.</li>
+                                    <li><span class="angels-status-legend__badge">✅ Enviado</span> — El correo ya salió hacia el Angelado desde el Gmail del proyecto.</li>
+                                    <li><span class="angels-status-legend__badge">✅ Enviado por Sistema</span> — Salió desde angelessecretos@chinopcmaster.com porque el Gmail del proyecto llegó a su límite o Gmail bloqueó un envío.</li>
+                                    <li><span class="angels-status-legend__badge">🔁 Reintentando envío</span> — Falló un intento; se vuelve a intentar solo, hasta 3 veces.</li>
+                                    <li><span class="angels-status-legend__badge">❌ Falló — revisar</span> — No salió después de 3 intentos; el motivo está en Mantenimiento.</li>
+                                    <li><span class="angels-status-legend__badge">↩️ Rebotó — dirección inválida</span> — El correo del Angelado no existe; corrígelo en la tabla Ángeles.</li>
                                 </ul>
                             </div>
                             <p class="angels-hint" id="adm-msg-hint">Pulsa ✉️ en un Ángel para ver en la Vista Previa el mensaje que tiene preparado o que ya se envió.</p>
@@ -573,9 +577,11 @@
                     <section class="angels-glass angels-maint-about" aria-label="Acerca de Mantenimiento">
                         <h4 class="angels-design-section__title">Acerca de esta sección</h4>
                         <p class="angels-hint">
-                            Aquí ves cada mensaje de la cola con su semana, Ángel, angelado y estado (pendiente, enviado o error).
+                            Aquí ves cada mensaje de la cola con su semana, Ángel, angelado, estado y el motivo si algo falló.
                             Usa los filtros para encontrar uno, <strong>Refrescar</strong> para ver el estado al día y
-                            <strong>Ejecutar cola ahora</strong> para mandar los pendientes sin esperar al miércoles.
+                            <strong>Ejecutar cola ahora</strong> para empezar a mandar los pendientes sin esperar al miércoles:
+                            salen uno a uno, cada 1 a 3 minutos. Si el Gmail del proyecto llega a su límite o Gmail bloquea un
+                            correo, los mensajes siguen saliendo solos desde angelessecretos@chinopcmaster.com («Enviado por Sistema»).
                         </p>
                         <p class="angels-hint" id="adm-emerg-hint">
                             <strong>Envío Alterno:</strong> si un mensaje no llegó (por ejemplo, rebotó con «El mensaje se bloqueó»),

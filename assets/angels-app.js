@@ -39,6 +39,11 @@
         "Impact"
     ];
 
+    /* Va siempre al pie, debajo del mensaje del organizador: que el Angelado agregue el remitente a
+       sus contactos es lo que más pesa para que Gmail deje los correos en Recibidos y no en Spam. */
+    const FOOTER_CONTACT_LINE =
+        '<p style="margin:8px 0 0 0;font-size:0.85em;opacity:0.85;">Para recibir estos mensajes en tu bandeja, agrega este correo a tus contactos.</p>';
+
     const FOOTER_MESSAGE_DEFAULT =
         '<p style="margin:0 0 6px 0;">Tu Ángel Secreto — este mensaje es anónimo.</p><p style="margin:0;font-size:11px;opacity:0.9;">Chino PC Master · Ángeles</p>';
 
@@ -253,9 +258,31 @@
     function weekStatusHtml(status) {
         const st = String(status || "").toUpperCase();
         if (st === "SENT" || st === "ENVIADO") return "✅ Enviado";
+        if (st === "SENT_SISTEMA") return `✅ Enviado por Sistema <small>(${SYSTEM_SENDER})</small>`;
         if (st === "PENDING" || st === "LISTO") return "📧 Envío pendiente";
-        if (st === "ERROR") return "❌ Error";
+        if (st === "ERROR") return "🔁 Reintentando envío";
+        if (st === "FAILED") return "❌ Falló — revisar";
+        if (st === "BOUNCED_INVALID") return "↩️ Rebotó — dirección inválida";
         return "⚠️ Por redactar";
+    }
+
+    /** Mismo estado en texto plano (para campos que se llenan con textContent). */
+    function weekStatusText(status) {
+        return weekStatusHtml(status).replace(/<[^>]+>/g, "");
+    }
+
+    /** Correo corporativo por el que sale un mensaje cuando el Gmail del proyecto está en pausa. */
+    const SYSTEM_SENDER = "angelessecretos@chinopcmaster.com";
+
+    /** Estado para la tabla de Mantenimiento: etiqueta, intentos y motivo que dejó el Emisor. */
+    function pendStatusHtml(r) {
+        const st = String(r.status || "").toUpperCase();
+        let html = st === "SENT_SISTEMA" && r.detalle ? "✅ Enviado por Sistema" : weekStatusHtml(st);
+        const n = Number(r.intentos || 0);
+        if (st === "ERROR" && n) html += ` <small>(${n}/3)</small>`;
+        if (r.detalle && st !== "SENT") html += `<br><small class="angels-pend-detail">${esc(r.detalle)}</small>`;
+        if (r.sent_at && (st === "SENT" || st === "SENT_SISTEMA")) html += `<br><small>${esc(formatTimestampLabel(r.sent_at))}</small>`;
+        return html;
     }
 
     /**
@@ -695,7 +722,7 @@
             'px;color:' +
             esc(fmf.color || "#cfd8dc") +
             ';text-align:center;line-height:1.45;">' +
-            clipWrap("foot", footerMsg, "div") +
+            clipWrap("foot", footerMsg + FOOTER_CONTACT_LINE, "div") +
             "</div>";
         const linkColor = esc(d.fonts?.link?.color || "#80deea");
         const linkVisited = esc(d.fonts?.link?.visited || "#b39ddb");
@@ -1912,10 +1939,10 @@
         function angelDoneInfo(nombreAngel) {
             const st = String(angelWeekStatus[String(nombreAngel || "")] || "").toUpperCase();
             if (!st || st === "MISSING") return null;
-            if (st === "SENT" || st === "ENVIADO") {
+            if (st === "SENT" || st === "ENVIADO" || st === "SENT_SISTEMA") {
                 return { key: "1", icon: "✅", label: "mensaje enviado" };
             }
-            if (st === "ERROR") {
+            if (st === "FAILED" || st === "BOUNCED_INVALID") {
                 return { key: "error", icon: "⚠️", label: "mensaje registrado (falló el envío)" };
             }
             return { key: "1", icon: "✅", label: "mensaje en cola" };
@@ -3026,8 +3053,17 @@
                     const wk = String(d.computed_week || "");
                     const nowLocal = String(d.now_local || "");
                     const trig = Boolean(d.trigger_installed);
-                    const sleep = d.queue_sleep_ms != null ? String(d.queue_sleep_ms) : "—";
-                    hint.innerHTML = `Semanas jueves→miércoles (W1 desde fecha de inicio). Envío automático: activador semanal los <strong>miércoles</strong> en Apps Script. Zona: ${tz || "—"} · Semana actual: ${wk || "—"} · Reloj: ${nowLocal || "—"} · Trigger: ${trig ? "instalado" : "no instalado"} · Pausa cola: ${sleep} ms`;
+                    const ritmo = d.send_mode
+                        ? ` · Ritmo: un correo cada 1 a 3 minutos${d.goteo_activo ? " (envío en curso)" : ""}`
+                        : d.queue_sleep_ms != null
+                          ? ` · Pausa cola: ${esc(String(d.queue_sleep_ms))} ms`
+                          : "";
+                    const pausa = d.gmail_paused_until
+                        ? `<br>⏸️ El Gmail del proyecto descansa hasta ${esc(formatTimestampLabel(d.gmail_paused_until))}${
+                              d.gmail_pause_reason ? ` (${esc(d.gmail_pause_reason)})` : ""
+                          }: mientras tanto los mensajes salen por Sistema desde ${esc(d.system_sender || SYSTEM_SENDER)}.`
+                        : "";
+                    hint.innerHTML = `Semanas jueves→miércoles (W1 desde fecha de inicio). Envío automático: activador semanal los <strong>miércoles</strong> en Apps Script. Zona: ${esc(tz || "—")} · Semana actual: ${esc(wk || "—")} · Reloj: ${esc(nowLocal || "—")} · Trigger: ${trig ? "instalado" : "no instalado"}${ritmo}${pausa}`;
                 }
             } catch (e) {
                 const hint = document.getElementById("adm-sender-hint");
@@ -3144,7 +3180,8 @@
                     html: d.html,
                     meta:
                         `${name} → ${d.angelado || angelado || "—"} · ${weekDisplayLabel(d.week || admMsgWeek)}` +
-                        ` · ${weekStatusHtml(d.msg_status)}${stamp ? ` · ${stamp}` : ""}`
+                        ` · ${weekStatusText(d.msg_status)}${stamp ? ` · ${stamp}` : ""}` +
+                        (d.detalle && String(d.msg_status || "").toUpperCase() !== "SENT" ? ` · ${d.detalle}` : "")
                 });
             } catch (e) {
                 const msg = String(e && e.message ? e.message : e);
@@ -3317,7 +3354,17 @@
             await withLocalPanelLoading(document.querySelector('[data-adpanel="maint"]'), async () => {
                 const res = await api.postSender(resolved.sender_exec_url, resolved.secret, { action: "admin_run_queue_now", password: pass });
                 const d = res.data || res;
-                showMessage(`Cola ejecutada. Enviados: ${d.sent || 0}. Errores: ${d.errors || 0}.`, "success", 9000);
+                if (d.started != null) {
+                    showMessage(
+                        d.started
+                            ? `Envío en curso: ${d.queued || 0} mensaje(s) en cola. Salen uno a uno, cada 1 a 3 minutos; refresca la tabla para ver el avance.`
+                            : "No hay mensajes en cola para enviar.",
+                        "success",
+                        11000
+                    );
+                } else {
+                    showMessage(`Cola ejecutada. Enviados: ${d.sent || 0}. Errores: ${d.errors || 0}.`, "success", 9000);
+                }
                 await loadPendientes();
             });
         });
@@ -3346,12 +3393,13 @@
                         ? `<button type="button" class="angels-btn angels-btn--sm adm-emerg-row" data-row="${r.row_index}" title="Envía este mensaje otra vez desde angelessecretos@chinopcmaster.com">Envío Alterno</button>`
                         : "";
                     const prev = emergSentFor(r);
-                    const emergNote = prev
+                    /* Los envíos automáticos por Sistema ya se ven en el estado; la nota es para los manuales. */
+                    const emergNote = prev && prev.origen !== "automático"
                         ? `<br><small title="Enviado otra vez desde angelessecretos@chinopcmaster.com">📮 Envío Alterno hecho${
                               prev.sent_at ? ` · ${esc(formatTimestampLabel(prev.sent_at))}` : ""
                           }</small>`
                         : "";
-                    return `<tr><td>${esc(weekDisplayLabel(r.week))}</td><td>${esc(r.angel)}</td><td>${esc(r.angelado)}</td><td>${esc(st)}${emergNote}</td><td><div style="display:flex;gap:8px;">${btnEmerg}${btnDel}</div></td></tr>`;
+                    return `<tr><td>${esc(weekDisplayLabel(r.week))}</td><td>${esc(r.angel)}</td><td>${esc(r.angelado)}</td><td>${pendStatusHtml(r)}${emergNote}</td><td><div style="display:flex;gap:8px;">${btnEmerg}${btnDel}</div></td></tr>`;
                 })
                 .join("");
         }

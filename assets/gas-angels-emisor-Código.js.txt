@@ -1,8 +1,23 @@
 /**
  * Ángeles — Apps Script Emisor (hojas locales, cola de envío, Gmail).
- * Script Properties: SPREADSHEET_ID, PROJECT_SECRET, ADMIN_SALT, ADMIN_PASS_HASH, FECHA_INICIO_ISO, QUEUE_SLEEP_MS (opcional, ms entre envíos; default 2000)
+ * Script Properties: SPREADSHEET_ID, PROJECT_SECRET, ADMIN_SALT, ADMIN_PASS_HASH, FECHA_INICIO_ISO,
+ *   MAESTRO_URL (opcional; por defecto la URL /exec del Maestro de chinopcmaster.com).
  * Semanas: jueves 00:00 → miércoles fin de día (zona del script). W1 = semana que contiene FECHA_INICIO_ISO. Respuestas: se marcan con la semana del último envío al angelado (o, sin registro, del miércoles anterior: miércoles → martes). Envío automático: activador semanal **miércoles** en el editor de Google apuntando a **processPendingQueue** (función pública; las que terminan en _ no suelen listarse en el menú Ejecutar).
  * Tras crear proyecto en Maestro, ejecuta acción setup_project con los datos devueltos (una vez).
+ *
+ * Envío por goteo (para que Gmail no tome los mensajes como spam):
+ * - processPendingQueue (activador semanal) ya no manda todo de golpe: enciende el activador «goteoAngeles»
+ *   (cada minuto) y sale UN correo cada 1 a 3 minutos, al azar. Cuando la cola se vacía y pasan 45 minutos
+ *   sin envíos (tiempo para leer rebotes), el activador se borra solo.
+ * - Cada correo: remitente «Tu Ángel Secreto», asunto «{saludo} - Tu Ángel te escribió · Semana {n}»
+ *   (el saludo se lee del propio mensaje) y copia en texto plano del mensaje completo.
+ * - Máximo 3 intentos por mensaje (estado ERROR mientras reintenta, FAILED al tercero).
+ * - Si Gmail avisa del límite diario o bloquea un correo (al enviarlo o por rebote), el Gmail del proyecto
+ *   descansa 48 horas y los mensajes salen por el Maestro desde angelessecretos@chinopcmaster.com
+ *   (estado SENT_SISTEMA).
+ * - Los rebotes de la bandeja se leen solos: dirección inválida → BOUNCED_INVALID; bloqueo → reenvío por
+ *   Sistema. Todos quedan en la hoja «Rebotes».
+ * Pendientes, columnas H–L: saludo (reservada), intentos, canal (gmail | sistema), detalle, enviado_at.
  *
  * Copia sincronizada desde ChinoPCMasterAppScripts/fuentes-apps-script/angels_sender/Código.js
  * (al cambiar el Emisor en Apps Script, actualiza también este archivo en el sitio web).
@@ -40,6 +55,8 @@ function doPost(e) {
     if (action === "user_week_status") return jsonOut_(handleUserWeekStatus_(data));
     if (action === "user_bootstrap") return jsonOut_(handleUserBootstrap_());
     if (action === "fetch_inbox_replies") return jsonOut_(handleFetchInboxReplies_());
+    // Solo para el Maestro (envío por Sistema): no está en las acciones que reenvía el intermediario.
+    if (action === "sistema_payload") return jsonOut_(handleSistemaPayload_(data));
     return jsonOut_({
       status: "ERROR",
       message:
@@ -167,6 +184,21 @@ function initSheets_() {
         sh.appendRow(["week_key", "nombre_angel", "nombre_angelado", "email_angelado", "html_mensaje", "sent_at"]);
     }
   });
+  if (ENCABEZADOS_OK_) return;
+  asegurarEncabezados_(ss.getSheetByName("Pendientes"), 8, ["saludo", "intentos", "canal", "detalle", "enviado_at"]);
+  asegurarEncabezados_(ss.getSheetByName("Enviados"), 7, ["canal"]);
+  ENCABEZADOS_OK_ = true;
+}
+
+/** Una revisión de encabezados por ejecución (initSheets_ se llama muchas veces). */
+var ENCABEZADOS_OK_ = false;
+
+/** Agrega columnas nuevas al encabezado de una hoja creada por una versión anterior (sin tocar datos). */
+function asegurarEncabezados_(sh, desdeCol, nombres) {
+  if (!sh) return;
+  const actual = sh.getRange(1, desdeCol, 1, nombres.length).getValues()[0];
+  if (String(actual[0] || "") === nombres[0]) return;
+  sh.getRange(1, desdeCol, 1, nombres.length).setValues([nombres]);
 }
 
 function defaultDesign_() {
@@ -352,9 +384,13 @@ function handleGetSenderInfo_() {
       computed_week: wk,
       now_local: Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm"),
       trigger_installed: hasTrigger,
-      queue_sleep_ms: getQueueSleepMs_(),
       week_model: "jueves_00:00_a_miercoles_fin",
-      send_day: "miercoles_trigger_manual_en_apps_script"
+      send_day: "miercoles_trigger_manual_en_apps_script",
+      send_mode: "goteo_1_a_3_min",
+      goteo_activo: goteoInstalado_(),
+      gmail_paused_until: gmailEnPausa_() ? new Date(gmailPausaHasta_()).toISOString() : "",
+      gmail_pause_reason: gmailEnPausa_() ? String(getProp_("GMAIL_PAUSA_MOTIVO") || "") : "",
+      system_sender: CORREO_SISTEMA_
     }
   };
 }
@@ -364,85 +400,321 @@ function weekKeyToNum_(wk) {
   return m ? Number(m[1]) : -1;
 }
 
-function getQueueSleepMs_() {
-  const raw = getProp_("QUEUE_SLEEP_MS");
-  if (raw != null && String(raw).trim() !== "") {
-    const n = Number(raw);
-    if (!isNaN(n) && n >= 0) return Math.min(30000, n);
-  }
-  return 2000;
+/* ——— Envío por goteo ——————————————————————————————————————————————————————————————— */
+
+var NOMBRE_REMITENTE_ = "Tu Ángel Secreto";
+var CORREO_SISTEMA_ = "angelessecretos@chinopcmaster.com";
+var MAESTRO_URL_DEFAULT_ =
+  "https://script.google.com/macros/s/AKfycbxLoQNdHqetK7cBzYCp3XEILGjH7KPWAbdadaEioOqSctUJ_gJOJJVQ0TKMP3itmT7FuQ/exec";
+var MAX_INTENTOS_ = 3;
+var PAUSA_GMAIL_MS_ = 48 * 60 * 60 * 1000;
+/** Tras el último envío, el activador sigue 45 minutos para leer los rebotes que lleguen. */
+var GOTEO_COLA_REBOTES_MS_ = 45 * 60 * 1000;
+var GOTEO_FN_ = "goteoAngeles";
+
+function maestroUrl_() {
+  return String(getProp_("MAESTRO_URL") || MAESTRO_URL_DEFAULT_).trim();
 }
 
-function processPendingQueue_() {
-  initSheets_();
-  const ss = getSs_();
-  const sh = ss.getSheetByName("Pendientes");
-  const env = ss.getSheetByName("Enviados");
+/** Pausa al azar antes del siguiente correo: 1, 2 o 3 vueltas del activador de cada minuto. */
+function pausaGoteoMs_() {
+  return (1 + Math.floor(Math.random() * 3)) * 60000 - 20000;
+}
+
+function goteoInstalado_() {
+  return ScriptApp.getProjectTriggers().some(function (t) {
+    return t.getHandlerFunction && t.getHandlerFunction() === GOTEO_FN_;
+  });
+}
+
+function instalarGoteo_() {
+  if (!goteoInstalado_()) ScriptApp.newTrigger(GOTEO_FN_).timeBased().everyMinutes(1).create();
+}
+
+function detenerGoteo_() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction && t.getHandlerFunction() === GOTEO_FN_) ScriptApp.deleteTrigger(t);
+  });
+}
+
+function gmailPausaHasta_() {
+  return Number(getProp_("GMAIL_PAUSA_HASTA") || 0);
+}
+
+function gmailEnPausa_() {
+  return Date.now() < gmailPausaHasta_();
+}
+
+function pausarGmail_(motivo) {
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty("GMAIL_PAUSA_HASTA", String(Date.now() + PAUSA_GMAIL_MS_));
+  props.setProperty("GMAIL_PAUSA_MOTIVO", String(motivo || ""));
+}
+
+/** Errores de Gmail que significan «se alcanzó el límite diario de envíos». */
+function esErrorLimite_(msg) {
+  return /too many times|invoked too many|l[ií]mite|limit for sending|sending limit|quota|cuota|5\.4\.5/i.test(String(msg || ""));
+}
+
+function correoValido_(email) {
+  return /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(String(email || "").trim());
+}
+
+/** Carácter de una entidad numérica (&#x1F60A;); el sitio envía así los emojis largos. */
+function deEntidad_(cp) {
+  if (!(cp > 0 && cp <= 0x10ffff) || (cp >= 0xd800 && cp <= 0xdfff)) return "";
+  if (cp <= 0xffff) return String.fromCharCode(cp);
+  cp -= 0x10000;
+  return String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 0x3ff));
+}
+
+function decodificarEntidades_(s) {
+  return String(s || "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, function (m, h) {
+      return deEntidad_(parseInt(h, 16));
+    })
+    .replace(/&#([0-9]+);/g, function (m, d) {
+      return deEntidad_(parseInt(d, 10));
+    })
+    .replace(/&amp;/g, "&");
+}
+
+/**
+ * Copia en texto plano del correo (no se ve en Gmail; la usan los filtros y los lectores sin HTML).
+ * Lleva el mensaje completo: saludo, cuerpo, firma y pie.
+ */
+function textoPlanoDeHtml_(html) {
+  return decodificarEntidades_(
+    String(html || "")
+      .replace(/<head[\s\S]*?<\/head>/gi, "")
+      .replace(/<style[\s\S]*?<\/style>/gi, "")
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(p|div|tr|h[1-6]|li|table)>/gi, "\n")
+      .replace(/<[^>]+>/g, "")
+  )
+    .replace(/\u00a0/g, " ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** Saludo que escribió el Ángel (párrafo cpm-t-greet del mensaje), sin puntuación final ni saltos. */
+function saludoDeMensaje_(html) {
+  const m = String(html || "").match(/<p[^>]*class="cpm-t-greet[^"]*"[^>]*>([\s\S]*?)<\/p>/i);
+  let s = m ? decodificarEntidades_(m[1].replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, "")) : "";
+  s = s.replace(/[\uFFFD\u200B-\u200D\u2060\uFEFF]/g, "").replace(/\s+/g, " ").trim();
+  s = s.replace(/[\s,;:.\-–—]+$/, "").trim();
+  if (!s) s = "Hola Angelado";
+  if (s.length > 50) s = s.slice(0, 49).replace(/[\uD800-\uDBFF]$/, "").trim() + "…";
+  return s;
+}
+
+/** Asunto: «{saludo} - Tu Ángel te escribió · Semana {n}». */
+function asuntoDeMensaje_(html, weekKey) {
+  const n = weekKeyToNum_(weekKey);
+  return saludoDeMensaje_(html) + " - Tu Ángel te escribió" + (n > 0 ? " · Semana " + n : "");
+}
+
+/** Filas por enviar (índice de fila de la hoja, 1-based), en orden: semana, intentos, fila. */
+function colaPendiente_(sh) {
   const v = sh.getDataRange().getValues();
-  const currentWkStr = computeWeekKey_();
-  const currentNum = weekKeyToNum_(currentWkStr);
-  const subject = getSubjectFromDesign_();
-  const sleepMs = getQueueSleepMs_();
-
-  let sent = 0;
-  let errors = 0;
-  let processed = 0;
-  const startedAt = Date.now();
-  const maxRuntimeMs = 330000;
-
-  const queue = [];
+  const currentNum = weekKeyToNum_(computeWeekKey_());
+  const out = [];
+  if (currentNum < 1) return out;
   for (let r = 1; r < v.length; r++) {
     const st = String(v[r][5] || "");
     if (st !== "PENDING" && st !== "ERROR") continue;
-    const wkStr = String(v[r][0] || "");
-    const wn = weekKeyToNum_(wkStr);
-    if (wn < 0) continue;
-    if (currentNum < 1) continue;
-    if (wn > currentNum) continue;
-    const email = String(v[r][3] || "");
-    const html = String(v[r][4] || "");
-    if (!email || !html) continue;
-    queue.push({ r: r, wn: wn });
+    const wn = weekKeyToNum_(String(v[r][0] || ""));
+    if (wn < 1 || wn > currentNum) continue;
+    if (!String(v[r][3] || "") || !String(v[r][4] || "")) continue;
+    const intentos = Number(v[r][8] || 0);
+    if (intentos >= MAX_INTENTOS_) continue;
+    out.push({ row: r + 1, wn: wn, intentos: intentos });
   }
-  queue.sort(function (a, b) {
+  out.sort(function (a, b) {
     if (a.wn !== b.wn) return a.wn - b.wn;
-    return a.r - b.r;
+    if (a.intentos !== b.intentos) return a.intentos - b.intentos;
+    return a.row - b.row;
   });
+  return out;
+}
 
-  for (let i = 0; i < queue.length; i++) {
-    if (Date.now() - startedAt > maxRuntimeMs) break;
-    const r = queue[i].r;
-    const st2 = String(sh.getRange(r + 1, 6).getValue() || "");
-    if (st2 !== "PENDING" && st2 !== "ERROR") continue;
-    const rowWk = String(sh.getRange(r + 1, 1).getValue() || "");
-    const wn2 = weekKeyToNum_(rowWk);
-    if (wn2 > currentNum || wn2 < 1) continue;
+/** Escribe estado (F) y, si vienen, intentos (I), canal (J), detalle (K) y enviado_at (L). */
+function marcarFila_(sh, row, estado, extra) {
+  const e = extra || {};
+  sh.getRange(row, 6).setValue(estado);
+  if (e.intentos != null) sh.getRange(row, 9).setValue(Number(e.intentos));
+  if (e.canal != null) sh.getRange(row, 10).setValue(String(e.canal));
+  if (e.detalle != null) sh.getRange(row, 11).setValue(sinFormula_(String(e.detalle).slice(0, 500)));
+  if (e.enviado_at != null) sh.getRange(row, 12).setValue(String(e.enviado_at));
+}
 
-    const email = String(sh.getRange(r + 1, 4).getValue() || "");
-    const html = String(sh.getRange(r + 1, 5).getValue() || "");
-    if (!email || !html) continue;
+function marcarEnviado_(ss, row, v, canal, detalle) {
+  const sh = ss.getSheetByName("Pendientes");
+  const ahora = new Date().toISOString();
+  marcarFila_(sh, row, canal === "sistema" ? "SENT_SISTEMA" : "SENT", {
+    canal: canal,
+    detalle: detalle || "",
+    enviado_at: ahora
+  });
+  ss.getSheetByName("Enviados").appendRow([
+    String(v[0] || ""),
+    sinFormula_(String(v[1] || "")),
+    sinFormula_(String(v[2] || "")),
+    sinFormula_(String(v[3] || "")),
+    sinFormula_(String(v[4] || "")),
+    ahora,
+    canal
+  ]);
+}
 
-    try {
-      GmailApp.sendEmail(email, subject, "Ver en HTML.", { htmlBody: html });
-      sh.getRange(r + 1, 6).setValue("SENT");
-      env.appendRow([rowWk, sinFormula_(sh.getRange(r + 1, 2).getValue()), sinFormula_(sh.getRange(r + 1, 3).getValue()), sinFormula_(email), sinFormula_(html), new Date().toISOString()]);
-      sent++;
-    } catch (e) {
-      sh.getRange(r + 1, 6).setValue("ERROR");
-      errors++;
-    }
+/** Suma un intento fallido: ERROR mientras queden intentos, FAILED al tercero. */
+function registrarFallo_(sh, row, intentos, msg) {
+  const n = intentos + 1;
+  marcarFila_(sh, row, n >= MAX_INTENTOS_ ? "FAILED" : "ERROR", {
+    intentos: n,
+    detalle: (n >= MAX_INTENTOS_ ? "Falló " + n + " veces: " : "Intento " + n + " de " + MAX_INTENTOS_ + " falló: ") + msg
+  });
+  return {};
+}
 
-    processed++;
-    if (sleepMs > 0) Utilities.sleep(sleepMs);
+/** Pide al Maestro que envíe la fila desde angelessecretos@chinopcmaster.com. */
+function llamarSistema_(row) {
+  try {
+    const resp = UrlFetchApp.fetch(maestroUrl_(), {
+      method: "post",
+      contentType: "text/plain;charset=utf-8",
+      payload: JSON.stringify({ action: "sistema_send", projectSecret: String(getProp_("PROJECT_SECRET") || ""), row_index: row }),
+      followRedirects: true,
+      muteHttpExceptions: true
+    });
+    const j = JSON.parse(String(resp.getContentText() || "").trim());
+    if (j && j.status === "SUCCESS") return { ok: true };
+    return { ok: false, code: String((j && j.code) || ""), message: String((j && j.message) || "Error del Maestro") };
+  } catch (err) {
+    return { ok: false, code: "RED", message: "No se pudo contactar al Maestro: " + String(err && err.message ? err.message : err) };
   }
+}
 
-  return { sent: sent, errors: errors, processed: processed, week: currentWkStr, backlog_through: currentWkStr };
+function enviarFilaPorSistema_(ss, row, v, intentos, motivo) {
+  const sh = ss.getSheetByName("Pendientes");
+  const res = llamarSistema_(row);
+  if (res.ok) {
+    marcarEnviado_(ss, row, v, "sistema", "Enviado por " + CORREO_SISTEMA_ + (motivo ? " · " + motivo : ""));
+    return {};
+  }
+  /* Tope diario del Sistema o límite de su cuenta: el mensaje espera, sin gastar intentos. */
+  if (res.code === "TOPE" || res.code === "LIMITE") {
+    marcarFila_(sh, row, String(v[5] || "PENDING") === "ERROR" ? "ERROR" : "PENDING", {
+      detalle: "En espera para salir por Sistema: " + res.message
+    });
+    return { esperarMs: 60 * 60 * 1000 };
+  }
+  return registrarFallo_(sh, row, intentos, "Sistema: " + res.message);
+}
+
+/** Envía una fila de Pendientes por Gmail o, si está en pausa o llegó al límite, por Sistema. */
+function enviarFila_(ss, row) {
+  const sh = ss.getSheetByName("Pendientes");
+  const v = sh.getRange(row, 1, 1, 12).getValues()[0];
+  const email = String(v[3] || "").trim();
+  const html = String(v[4] || "");
+  const intentos = Number(v[8] || 0);
+  if (!correoValido_(email)) {
+    marcarFila_(sh, row, "FAILED", { detalle: "La dirección de correo no es válida: " + email });
+    return {};
+  }
+  if (gmailEnPausa_()) {
+    return enviarFilaPorSistema_(ss, row, v, intentos, "Gmail del proyecto en pausa (" + (getProp_("GMAIL_PAUSA_MOTIVO") || "protección") + ")");
+  }
+  try {
+    GmailApp.sendEmail(email, asuntoDeMensaje_(html, v[0]), textoPlanoDeHtml_(html), {
+      htmlBody: html,
+      name: NOMBRE_REMITENTE_
+    });
+    marcarEnviado_(ss, row, v, "gmail", "");
+    return {};
+  } catch (err) {
+    const msg = String(err && err.message ? err.message : err);
+    if (esErrorLimite_(msg)) {
+      pausarGmail_("límite diario de Gmail");
+      return enviarFilaPorSistema_(ss, row, v, intentos, "límite diario de Gmail");
+    }
+    if (/invalid email|no es v[aá]lid|correo no v[aá]lido/i.test(msg)) {
+      marcarFila_(sh, row, "FAILED", { detalle: "Gmail rechazó la dirección: " + msg });
+      return {};
+    }
+    return registrarFallo_(sh, row, intentos, msg);
+  }
+}
+
+/**
+ * Activador de cada minuto mientras haya cola: lee rebotes y, si ya pasó la pausa al azar,
+ * envía UN correo. Se borra solo cuando la cola está vacía y pasaron 45 minutos sin envíos.
+ */
+function goteoAngeles() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(2000)) return { busy: true };
+  try {
+    initSheets_();
+    const ss = getSs_();
+    try {
+      revisarRebotes_();
+    } catch (errReb) {
+      Logger.log("[Emisor] rebotes: " + errReb);
+    }
+    const props = PropertiesService.getScriptProperties();
+    const cola = colaPendiente_(ss.getSheetByName("Pendientes"));
+    if (!cola.length) {
+      const ultimo = Number(props.getProperty("GOTEO_ULTIMO_ENVIO") || 0);
+      if (Date.now() - ultimo > GOTEO_COLA_REBOTES_MS_) detenerGoteo_();
+      return { queued: 0 };
+    }
+    const prox = Number(props.getProperty("GOTEO_PROXIMO") || 0);
+    if (Date.now() < prox) return { queued: cola.length, waiting: true };
+    const res = enviarFila_(ss, cola[0].row);
+    props.setProperty("GOTEO_ULTIMO_ENVIO", String(Date.now()));
+    props.setProperty("GOTEO_PROXIMO", String(Date.now() + (res.esperarMs || pausaGoteoMs_())));
+    return { queued: cola.length - 1, sent_row: cola[0].row };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Arranca el goteo: activador cada minuto y el primer correo de inmediato. */
+function processPendingQueue_() {
+  initSheets_();
+  const ss = getSs_();
+  const cola = colaPendiente_(ss.getSheetByName("Pendientes"));
+  const wk = computeWeekKey_();
+  if (!cola.length) {
+    try {
+      revisarRebotes_();
+    } catch (errReb) {}
+    return { started: false, queued: 0, week: wk };
+  }
+  instalarGoteo_();
+  PropertiesService.getScriptProperties().setProperty("GOTEO_PROXIMO", "0");
+  goteoAngeles();
+  return {
+    started: true,
+    queued: cola.length,
+    week: wk,
+    gmail_paused_until: gmailEnPausa_() ? new Date(gmailPausaHasta_()).toISOString() : ""
+  };
 }
 
 /**
  * Punto de entrada para el editor de Apps Script: menú **Ejecutar**, **Activadores** y pruebas manuales.
- * Realiza todo el flujo interno: lee Pendientes, envía Gmail, marca SENT/ERROR, copia a Enviados, respeta semanas y QUEUE_SLEEP_MS.
- * No está expuesta por la Web App. Configura el disparo semanal (miércoles) sobre esta función, no sobre la variante con sufijo _.
+ * Configura el disparo semanal (miércoles) sobre esta función, no sobre la variante con sufijo _.
+ * Arranca el goteo: los correos salen uno a uno, cada 1 a 3 minutos, con el activador «goteoAngeles».
  */
 function processPendingQueue() {
   const out = processPendingQueue_();
@@ -458,6 +730,190 @@ function handleAdminRunQueueNow_(data) {
   return { status: "SUCCESS", data: out };
 }
 
+/* ——— Rebotes («Delivery Status Notification») ——————————————————————————————————————— */
+
+var ETIQUETA_REBOTE_ = "angeles-rebote-leido";
+
+function hojaRebotes_() {
+  const ss = getSs_();
+  let sh = ss.getSheetByName("Rebotes");
+  if (!sh) {
+    sh = ss.insertSheet("Rebotes");
+    sh.appendRow(["fecha", "correo", "tipo", "semana", "nombre_angel", "nombre_angelado", "detalle"]);
+  }
+  return sh;
+}
+
+/** invalida | bloqueo | limite | otro | "" (aviso de demora, no es definitivo). */
+function tipoDeRebote_(asunto, cuerpo) {
+  const t = String(asunto || "") + "\n" + String(cuerpo || "");
+  if (/\(Delay\)|delayed|retrasad|demorad|todav[ií]a no se ha entregado|has not yet been delivered/i.test(String(asunto || "") + " " + t.slice(0, 600)) &&
+      !/\b5\.\d\.\d{1,3}\b/.test(t)) {
+    return "";
+  }
+  if (/limit for sending|sending limit|l[ií]mite de env[ií]o|has alcanzado (un|el) l[ií]mite|5\.4\.5/i.test(t)) return "limite";
+  if (/\b5\.1\.[0-3]\b|\b5\.2\.1\b|does ?n.t exist|no existe|address not found|direcci[oó]n no encontrada|user unknown|nosuchuser|unable to receive mail|no se encontr[oó] la direcci[oó]n/i.test(t)) {
+    return "invalida";
+  }
+  if (/\b5\.7\.\d{1,3}\b|block|bloque|spam|unsolicited|policy|pol[ií]tica|rechaz|rejected|blocked/i.test(t)) return "bloqueo";
+  return "otro";
+}
+
+/** Línea más útil del rebote: la que trae el código SMTP, o la primera con texto. */
+function detalleDeRebote_(cuerpo) {
+  const t = String(cuerpo || "");
+  const m = t.match(/[^\n]*\b[45]\.\d\.\d{1,3}\b[^\n]*/);
+  const linea = (m ? m[0] : t.split(/\n/).filter(function (l) {
+    return l.trim();
+  })[0]) || "";
+  return linea.replace(/\s+/g, " ").trim().slice(0, 300);
+}
+
+/**
+ * Lee los avisos de rebote nuevos de la bandeja, los liga al mensaje y actúa:
+ * dirección inválida → BOUNCED_INVALID; bloqueo o límite → pausa de Gmail y reenvío por Sistema.
+ * Cada aviso leído queda con la etiqueta «angeles-rebote-leido» y en la hoja «Rebotes».
+ */
+function revisarRebotes_() {
+  const threads = GmailApp.search(
+    "from:(mailer-daemon OR postmaster) newer_than:7d -label:" + ETIQUETA_REBOTE_,
+    0,
+    20
+  );
+  if (!threads.length) return 0;
+  const etiqueta = GmailApp.getUserLabelByName(ETIQUETA_REBOTE_) || GmailApp.createLabel(ETIQUETA_REBOTE_);
+  const ss = getSs_();
+  const sh = ss.getSheetByName("Pendientes");
+  const v = sh.getDataRange().getValues();
+  const porCorreo = {};
+  for (let r = 1; r < v.length; r++) {
+    const em = String(v[r][3] || "").trim().toLowerCase();
+    if (em) (porCorreo[em] = porCorreo[em] || []).push(r);
+  }
+  const yo = String(Session.getEffectiveUser().getEmail() || "").toLowerCase();
+  let n = 0;
+  let reencolar = false;
+
+  threads.forEach(function (th) {
+    th.getMessages().forEach(function (m) {
+      const from = String(m.getFrom() || "").toLowerCase();
+      if (!/mailer-daemon|postmaster/.test(from)) return;
+      const cuerpo = String(m.getPlainBody() || "");
+      const tipo = tipoDeRebote_(m.getSubject(), cuerpo);
+      if (!tipo) return;
+
+      let destino = "";
+      try {
+        destino = String(m.getHeader("X-Failed-Recipients") || "").split(",")[0].trim().toLowerCase();
+      } catch (errH) {}
+      if (!destino || !porCorreo[destino]) {
+        const halladas = (cuerpo.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || []).map(function (x) {
+          return x.toLowerCase();
+        });
+        destino = halladas.filter(function (x) {
+          return x !== yo && porCorreo[x];
+        })[0] || destino || halladas.filter(function (x) {
+          return x !== yo;
+        })[0] || "";
+      }
+
+      /* El mensaje rebotado: el último enviado por Gmail a ese correo antes del aviso. */
+      const fechaAviso = m.getDate().getTime();
+      let fila = -1;
+      let mejor = -1;
+      (porCorreo[destino] || []).forEach(function (r) {
+        const st = String(v[r][5] || "");
+        if (st !== "SENT") return;
+        if (String(v[r][9] || "gmail") === "sistema") return;
+        const t = new Date(v[r][11] || v[r][6] || 0).getTime() || 0;
+        if (t <= fechaAviso && t >= mejor) {
+          mejor = t;
+          fila = r;
+        }
+      });
+
+      const detalle = detalleDeRebote_(cuerpo);
+      const semana = fila > 0 ? String(v[fila][0] || "") : "";
+      hojaRebotes_().appendRow([
+        new Date(fechaAviso).toISOString(),
+        sinFormula_(destino),
+        tipo,
+        semana,
+        fila > 0 ? sinFormula_(String(v[fila][1] || "")) : "",
+        fila > 0 ? sinFormula_(String(v[fila][2] || "")) : "",
+        sinFormula_(detalle)
+      ]);
+      n++;
+
+      if (tipo === "bloqueo" || tipo === "limite") pausarGmail_(tipo === "limite" ? "límite diario de Gmail" : "Gmail bloqueó un correo");
+      if (fila < 0) return;
+      if (tipo === "invalida") {
+        marcarFila_(sh, fila + 1, "BOUNCED_INVALID", { detalle: "Rebotó: dirección inválida · " + detalle });
+        v[fila][5] = "BOUNCED_INVALID";
+      } else if (tipo === "bloqueo" || tipo === "limite") {
+        marcarFila_(sh, fila + 1, "PENDING", {
+          detalle: "Rebotó (" + (tipo === "limite" ? "límite de Gmail" : "bloqueado por Gmail") + "): se reenvía por Sistema · " + detalle
+        });
+        v[fila][5] = "PENDING";
+        reencolar = true;
+      } else {
+        marcarFila_(sh, fila + 1, "FAILED", { detalle: "Rebotó · " + detalle });
+        v[fila][5] = "FAILED";
+      }
+    });
+    th.addLabel(etiqueta);
+  });
+
+  if (reencolar) {
+    instalarGoteo_();
+    PropertiesService.getScriptProperties().setProperty("GOTEO_PROXIMO", "0");
+  }
+  return n;
+}
+
+/**
+ * action: "sistema_payload" — solo la pide el Maestro (con el secret) para enviar desde la cuenta
+ * corporativa. { row_index } o { week, nombre_angel, nombre_angelado? }. El destinatario debe estar
+ * en la tabla Ángeles.
+ */
+function handleSistemaPayload_(data) {
+  initSheets_();
+  const sh = getSs_().getSheetByName("Pendientes");
+  const v = sh.getDataRange().getValues();
+  let r = -1;
+  const ri = Number(data && data.row_index);
+  if (ri >= 2 && ri <= v.length) {
+    r = ri - 1;
+  } else {
+    const wk = String((data && data.week) || "").trim();
+    const angel = String((data && data.nombre_angel) || "").trim();
+    const angelado = String((data && data.nombre_angelado) || "").trim();
+    for (let i = v.length - 1; i >= 1 && r < 0; i--) {
+      if (String(v[i][0]) === wk && String(v[i][1]) === angel && (!angelado || String(v[i][2]) === angelado)) r = i;
+    }
+  }
+  if (r < 1) return { status: "ERROR", message: "No se encontró el mensaje en Pendientes." };
+  const to = String(v[r][3] || "").trim();
+  const enTabla = readAngelesRows_().some(function (a) {
+    return String(a.email_angelado || "").trim().toLowerCase() === to.toLowerCase();
+  });
+  if (!enTabla) return { status: "ERROR", message: "El correo del mensaje no está en la tabla Ángeles." };
+  const html = String(v[r][4] || "");
+  return {
+    status: "SUCCESS",
+    data: {
+      row_index: r + 1,
+      to: to,
+      subject: asuntoDeMensaje_(html, v[r][0]),
+      html: html,
+      text: textoPlanoDeHtml_(html),
+      week: String(v[r][0] || ""),
+      angel: String(v[r][1] || ""),
+      angelado: String(v[r][2] || "")
+    }
+  };
+}
+
 function readDesignObject_() {
   initSheets_();
   const sh = getSs_().getSheetByName("Diseno");
@@ -471,11 +927,6 @@ function readDesignObject_() {
   return design;
 }
 
-function getSubjectFromDesign_() {
-  const d = readDesignObject_();
-  return String(d.subject || "Ángel Secreto");
-}
-
 function handleListPendientes_() {
   initSheets_();
   const sh = getSs_().getSheetByName("Pendientes");
@@ -487,49 +938,14 @@ function handleListPendientes_() {
       week: String(v[r][0]),
       angel: String(v[r][1]),
       angelado: String(v[r][2]),
-      status: String(v[r][5] || "")
+      status: String(v[r][5] || ""),
+      intentos: Number(v[r][8] || 0),
+      canal: String(v[r][9] || ""),
+      detalle: String(v[r][10] || ""),
+      sent_at: String(v[r][11] || "")
     });
   }
   return { status: "SUCCESS", data: { rows: rows.reverse() } };
-}
-
-function handleForceSendPending_(data) {
-  initSheets_();
-  const sh = getSs_().getSheetByName("Pendientes");
-  const env = getSs_().getSheetByName("Enviados");
-  const v = sh.getDataRange().getValues();
-  const subject = getSubjectFromDesign_();
-  let sent = 0;
-  let errors = 0;
-
-  const targetRow = data && data.row_index ? Number(data.row_index) : null;
-  const currentWkStr = computeWeekKey_();
-  const currentNum = weekKeyToNum_(currentWkStr);
-
-  for (let r = 1; r < v.length; r++) {
-    if (targetRow && (r + 1) !== targetRow) continue;
-    if (!targetRow) {
-      const wn = weekKeyToNum_(String(v[r][0] || ""));
-      if (wn < 1 || currentNum < 1 || wn > currentNum) continue;
-    }
-    if (String(v[r][5]) !== "PENDING" && String(v[r][5]) !== "ERROR") continue;
-    
-    const email = String(v[r][3] || "");
-    const html = String(v[r][4] || "");
-    if (!email || !html) continue;
-    
-    try {
-      GmailApp.sendEmail(email, subject, "Ver en HTML.", { htmlBody: html });
-      sh.getRange(r + 1, 6).setValue("SENT");
-      env.appendRow([String(v[r][0]), sinFormula_(v[r][1]), sinFormula_(v[r][2]), sinFormula_(email), sinFormula_(html), new Date().toISOString()]);
-      sent++;
-    } catch (e) {
-      sh.getRange(r + 1, 6).setValue("ERROR");
-      errors++;
-    }
-    Utilities.sleep(2000);
-  }
-  return { status: "SUCCESS", data: { sent: sent, errors: errors } };
 }
 
 /**
@@ -568,7 +984,10 @@ function handleAdminGetMessage_(data) {
         msg_status: String(vP[r][5] || "PENDING"),
         html: String(vP[r][4] || ""),
         created_at: String(vP[r][6] || ""),
-        sent_at: ""
+        sent_at: String(vP[r][11] || ""),
+        canal: String(vP[r][9] || ""),
+        detalle: String(vP[r][10] || ""),
+        intentos: Number(vP[r][8] || 0)
       }
     };
   }
@@ -584,10 +1003,11 @@ function handleAdminGetMessage_(data) {
         week: wk,
         angel: String(vE[r][1] || ""),
         angelado: String(vE[r][2] || ""),
-        msg_status: "SENT",
+        msg_status: String(vE[r][6] || "") === "sistema" ? "SENT_SISTEMA" : "SENT",
         html: String(vE[r][4] || ""),
         created_at: "",
-        sent_at: String(vE[r][5] || "")
+        sent_at: String(vE[r][5] || ""),
+        canal: String(vE[r][6] || "")
       }
     };
   }
@@ -676,7 +1096,7 @@ function handleUserWeekStatus_(data) {
     for (let r = 1; r < vEnv.length; r++) {
       if (String(vEnv[r][0]) !== wk) continue;
       if (String(vEnv[r][1]) === a.nombre_angel && String(vEnv[r][2]) === a.nombre_angelado) {
-        st = "SENT";
+        st = String(vEnv[r][6] || "") === "sistema" ? "SENT_SISTEMA" : "SENT";
       }
     }
     
