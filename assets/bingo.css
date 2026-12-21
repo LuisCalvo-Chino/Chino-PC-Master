@@ -576,3 +576,50 @@ body.bn-screen-body .bn-app { max-width: none; padding: 0; }
 .bn-meter--rank { height: 5px; margin-top: 2px; }
 .bn-rank-row > .bn-medal, .bn-rank-row > .bn-rank-pos { align-self: flex-start; }
 .bn-rank-orden { margin: 2px 0 8px; }
+
+/* ==========================================================================
+   Identidad Chino PC Master (Manual, ed. 1.0) aplicada a la app del Bingo.
+   Solo títulos y tamaños de toque: colores, diseños de cartón y formularios
+   del organizador no cambian.
+   ========================================================================== */
+.bn-title,
+.bn-title--panel,
+.bn-shell-msg h1 {
+    font-family: "Orbitron", "Inter", sans-serif;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+}
+
+.bn-btn {
+    min-height: 44px;
+}
+
+.bn-tab {
+    min-height: 44px;
+}
+
+.bn-btn:active,
+.bn-tab:active {
+    transform: scale(0.97);
+    transition: transform 0.22s cubic-bezier(0.34, 1.36, 0.64, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bn-btn:active,
+    .bn-tab:active {
+        transform: none;
+        transition: none;
+    }
+}
+
+
+/* Campos y listas del panel: 44 px de alto para tocarlos con comodidad. */
+.bn-input,
+.bn-select {
+    min-height: 44px;
+}
+
+.bn-label,
+.bn-note {
+    font-size: 0.8rem;
+}

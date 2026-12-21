@@ -9910,3 +9910,1527 @@ body.cpm-no-footer .site-footer {
         width: 100%;
     }
 }
+
+/* ==========================================================================
+   INICIO · Dirección de marca (Manual Chino PC Master, ed. 1.0)
+   Orbitron 900 en títulos · Inter en lectura · Roboto Mono en datos y botones
+   Movimiento con las curvas del manual: encendido y clic.
+   ========================================================================== */
+:root {
+    --cpm-encendido: cubic-bezier(0.16, 1, 0.3, 1);
+    --cpm-clic: cubic-bezier(0.34, 1.36, 0.64, 1);
+}
+
+/* Titular principal: el pico de la portada */
+.home-hero .glitch-text {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: clamp(2.2rem, 6vw, 4.4rem);
+    letter-spacing: 0.06em;
+    line-height: 1.05;
+    text-shadow: 0 0 18px rgba(0, 255, 255, 0.32);
+}
+
+@media (max-width: 480px) {
+    .home-hero .glitch-text {
+        font-size: 1.85rem;
+        letter-spacing: 0.02em;
+    }
+}
+
+/* Títulos de sección: más peso y escala, misma barra cian */
+.home-block .section-title {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: clamp(1.45rem, 3vw, 2.3rem);
+    letter-spacing: 0.03em;
+    line-height: 1.15;
+    border-left-width: 6px;
+}
+
+/* Textos pequeños: mínimo 12.8 px (antes 11.2 px) */
+.home-hero .card-tag,
+.home-block .card-tag,
+.home-contact__label,
+.content-section .home-contact__label,
+.home-hero__scroll {
+    font-size: 0.8rem;
+}
+
+.home-block .svc-btn,
+.home-hero .svc-btn {
+    font-size: 0.84rem;
+    min-height: 44px;
+}
+
+/* Problemas: superficie sólida, sin degradado; respuesta breve al tocar */
+.home-problem {
+    position: relative;
+    overflow: hidden;
+    min-height: 64px;
+    background: #282828;
+    border-color: rgba(0, 255, 255, 0.28);
+    font-size: 1rem;
+    transition: transform 0.26s var(--cpm-clic), border-color 0.2s ease, background 0.2s ease;
+}
+
+.home-problem::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: var(--neon-cyan);
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 0.32s var(--cpm-encendido);
+}
+
+.home-problem:hover::after,
+.home-problem:focus-visible::after {
+    transform: scaleX(1);
+}
+
+.home-problem:hover,
+.home-problem:focus-visible {
+    background: #1e2c3d;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+
+.home-problem:active {
+    transform: scale(0.97);
+}
+
+/* Botones de contacto: 44 px de toque, elevación neutra */
+.home-contact__btn {
+    min-height: 44px;
+    transition: border-color 0.2s ease, background 0.2s ease, transform 0.26s var(--cpm-clic), box-shadow 0.2s ease;
+}
+
+.home-contact__btn:hover,
+.home-contact__btn:focus-visible {
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.35);
+}
+
+.home-contact__btn:active {
+    transform: scale(0.96);
+}
+
+/* Tarjetas de redes: sin franja superior, fondo sólido, elevación neutra */
+.home-social {
+    background: #282828;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
+}
+
+.home-social::before {
+    display: none;
+}
+
+.home-social:hover {
+    box-shadow: 0 16px 34px rgba(0, 0, 0, 0.4);
+}
+
+/* Botones de la página: el mismo respiro de toque en todas las redes */
+.home-social__actions .svc-btn,
+.home-spotlight__actions .svc-btn {
+    min-height: 44px;
+}
+
+.home-socials .svc-btn:active,
+.home-spotlight__actions .svc-btn:active,
+.home-block .svc-btn:active,
+.home-hero .svc-btn:active {
+    transform: scale(0.97);
+    transition: transform 0.22s var(--cpm-clic);
+}
+
+/* Movimiento reducido: se conservan los cambios de color, sin desplazamientos */
+@media (prefers-reduced-motion: reduce) {
+    .home-problem,
+    .home-problem::after,
+    .home-problem__arrow,
+    .home-contact__btn,
+    .home-social,
+    .home-socials .svc-btn,
+    .home-spotlight__actions .svc-btn,
+    .home-block .svc-btn,
+    .home-hero .svc-btn {
+        transition: none !important;
+    }
+
+    .home-problem:active,
+    .home-contact__btn:active,
+    .home-socials .svc-btn:active,
+    .home-spotlight__actions .svc-btn:active,
+    .home-block .svc-btn:active,
+    .home-hero .svc-btn:active,
+    .home-social:hover {
+        transform: none !important;
+    }
+}
+
+/* Toque cómodo en el pie y en el menú móvil (todas las páginas) */
+.site-footer__social a {
+    width: 44px;
+    height: 44px;
+}
+
+.mobile-sidebar__close {
+    width: 44px;
+    height: 44px;
+}
+
+/* ==========================================================================
+   SERVICIOS · Dirección de marca (Manual Chino PC Master, ed. 1.0)
+   Mismo lenguaje que Inicio. Solo cambia la presentación; textos y enlaces iguales.
+   ========================================================================== */
+
+/* Índice de categorías: toque cómodo y respuesta breve */
+.svc-page .svc-index__link {
+    min-height: 44px;
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.86rem;
+    transition: border-color 0.2s ease, background 0.2s ease, transform 0.26s var(--cpm-clic);
+}
+
+.svc-page .svc-index__link:active {
+    transform: scale(0.97);
+}
+
+/* Títulos de categoría: el pico de cada bloque */
+.svc-page .svc-category {
+    margin-top: 96px;
+}
+
+.svc-page .svc-category__head {
+    align-items: center;
+    padding-bottom: 22px;
+    margin-bottom: 32px;
+    border-bottom: 2px solid rgba(0, 255, 255, 0.28);
+}
+
+.svc-page .svc-category__title {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: clamp(1.55rem, 3.2vw, 2.4rem);
+    letter-spacing: 0.02em;
+    line-height: 1.15;
+}
+
+.svc-page .svc-category__lead {
+    font-size: 1.02rem;
+}
+
+/* Tarjetas: superficie sólida, sin degradado */
+.svc-page .svc-item {
+    background: #282828;
+    border-color: rgba(0, 255, 255, 0.2);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+    transition: transform 0.26s var(--cpm-encendido), border-color 0.2s ease, box-shadow 0.26s var(--cpm-encendido);
+}
+
+.svc-page .svc-item:hover,
+.svc-page .svc-item:focus-within {
+    border-color: rgba(0, 255, 255, 0.5);
+    box-shadow: 0 16px 34px rgba(0, 0, 0, 0.38);
+    transform: translateY(-3px);
+}
+
+/* Etiquetas pequeñas: 12.5 px como mínimo */
+.svc-page .svc-item__includes,
+.svc-page .card-tag {
+    font-size: 0.78rem;
+}
+
+/* Lista: la viñeta se enciende al pasar el cursor por la tarjeta */
+.svc-page .svc-item__list li::before {
+    transition: transform 0.3s var(--cpm-encendido), color 0.2s ease;
+}
+
+.svc-page .svc-item:hover .svc-item__list li::before {
+    transform: translateX(3px);
+    color: #ffffff;
+}
+
+/* Botón «Solicitar»: 44 px de toque, respuesta de clic */
+.svc-page .svc-item__cta {
+    min-height: 44px;
+    padding: 10px 18px;
+    font-size: 0.84rem;
+    transition: background 0.2s ease, color 0.2s ease, transform 0.26s var(--cpm-clic);
+}
+
+.svc-page .svc-item__cta:active {
+    transform: scale(0.96);
+}
+
+/* Movimiento reducido: sin desplazamientos */
+@media (prefers-reduced-motion: reduce) {
+    .svc-page .svc-index__link,
+    .svc-page .svc-item,
+    .svc-page .svc-item__list li::before,
+    .svc-page .svc-item__cta {
+        transition: none !important;
+    }
+
+    .svc-page .svc-item:hover,
+    .svc-page .svc-item:focus-within,
+    .svc-page .svc-index__link:active,
+    .svc-page .svc-item__cta:active {
+        transform: none !important;
+    }
+}
+
+/* Ajustes de Servicios: etiquetas a 12.8 px y botones de cierre a 44 px */
+.svc-page .service-card.svc-item .svc-item__includes,
+.svc-page .card-tag,
+.svc-page .svc-item__top .card-tag {
+    font-size: 0.8rem;
+}
+
+.svc-page .svc-hero__trust,
+.svc-page .svc-hero__trust span {
+    font-size: 0.8rem;
+}
+
+.svc-page .svc-final-cta__actions .svc-btn {
+    min-height: 44px;
+}
+
+.svc-page .svc-category__head {
+    align-items: flex-start;
+}
+
+/* ==========================================================================
+   RIFAS DIGITALES · Dirección de marca (Manual Chino PC Master, ed. 1.0)
+   Mismo lenguaje que Inicio y Servicios. Textos, precios y enlaces iguales.
+   ========================================================================== */
+
+/* Etiquetas y datos a 12.8 px como mínimo */
+#rifas-digitales .doc-eyebrow,
+#rifas-digitales .doc-facts li,
+#rifas-digitales .rd-offer__label,
+#rifas-digitales .rd-video__credit {
+    font-size: 0.8rem;
+}
+
+/* Títulos de bloque: Orbitron 900 */
+#rifas-digitales .doc-h2 {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: clamp(1.4rem, 2.8vw, 1.9rem);
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+}
+
+/* Oferta: el pico de la página. Precio grande, superficie sólida, sin degradado */
+#rifas-digitales .rd-offer {
+    background: #282828;
+    border-color: rgba(0, 255, 255, 0.5);
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.32);
+}
+
+#rifas-digitales .rd-offer__price {
+    padding: 22px 30px;
+    border-color: rgba(0, 255, 255, 0.6);
+    background: #1b1b1b;
+}
+
+#rifas-digitales .rd-offer__amount {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: clamp(2.4rem, 6.5vw, 3.4rem);
+    letter-spacing: 0.02em;
+}
+
+#rifas-digitales .rd-offer .svc-btn {
+    min-height: 44px;
+    font-size: 0.84rem;
+    transition: background 0.2s ease, color 0.2s ease, transform 0.26s var(--cpm-clic);
+}
+
+#rifas-digitales .rd-offer .svc-btn:active {
+    transform: scale(0.97);
+}
+
+/* Tarjetas «Quien organiza» / «Quienes compran»: se encienden al pasar el cursor */
+#rifas-digitales .doc-route {
+    transition: transform 0.26s var(--cpm-encendido), border-color 0.2s ease, box-shadow 0.26s var(--cpm-encendido);
+}
+
+#rifas-digitales .doc-route:hover,
+#rifas-digitales .doc-route:focus-within {
+    transform: translateY(-3px);
+    border-color: rgba(0, 255, 255, 0.5);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.32);
+}
+
+/* Movimiento reducido: sin desplazamientos */
+@media (prefers-reduced-motion: reduce) {
+    #rifas-digitales .doc-route,
+    #rifas-digitales .rd-offer .svc-btn {
+        transition: none !important;
+    }
+
+    #rifas-digitales .doc-route:hover,
+    #rifas-digitales .doc-route:focus-within,
+    #rifas-digitales .rd-offer .svc-btn:active {
+        transform: none !important;
+    }
+}
+
+#rifas-digitales .doc-callout__eyebrow,
+#rifas-digitales .rd-offer__phone-label {
+    font-size: 0.8rem;
+}
+
+/* ==========================================================================
+   BINGO DIGITAL · Dirección de marca (Manual Chino PC Master, ed. 1.0)
+   Guía por secciones desplegables (la página era de ~86 000 px). Textos iguales.
+   ========================================================================== */
+
+#bingo-digital .doc-eyebrow,
+#bingo-digital .doc-facts li,
+#bingo-digital .rd-offer__label,
+#bingo-digital .doc-callout__eyebrow,
+#bingo-digital .rd-offer__phone-label {
+    font-size: 0.8rem;
+}
+
+#bingo-digital .rd-offer {
+    background: #282828;
+    border-color: rgba(0, 255, 255, 0.5);
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.32);
+}
+
+#bingo-digital .rd-offer__price {
+    background: #1b1b1b;
+    border-color: rgba(0, 255, 255, 0.6);
+}
+
+#bingo-digital .rd-offer__amount {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: clamp(2.2rem, 6vw, 3.2rem);
+}
+
+#bingo-digital .rd-offer .svc-btn {
+    min-height: 44px;
+    font-size: 0.84rem;
+    transition: background 0.2s ease, color 0.2s ease, transform 0.26s var(--cpm-clic);
+}
+
+#bingo-digital .rd-offer .svc-btn:active {
+    transform: scale(0.97);
+}
+
+/* Secciones desplegables: cada guía se abre con un toque */
+#bingo-digital .doc-accordion {
+    margin-top: 16px;
+    border: 1px solid rgba(0, 255, 255, 0.2);
+    border-radius: 12px;
+    background: #262626;
+    overflow: hidden;
+    transition: border-color 0.2s ease, box-shadow 0.26s var(--cpm-encendido);
+}
+
+#bingo-digital .doc-accordion[open] {
+    border-color: rgba(0, 255, 255, 0.45);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.3);
+}
+
+#bingo-digital .doc-accordion > summary {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    min-height: 56px;
+    padding: 16px 56px 16px 20px;
+    cursor: pointer;
+    list-style: none;
+}
+
+#bingo-digital .doc-accordion > summary::-webkit-details-marker {
+    display: none;
+}
+
+#bingo-digital .doc-accordion > summary h3 {
+    margin: 0;
+    font-size: clamp(1.1rem, 2.2vw, 1.4rem);
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    color: var(--text-heading);
+}
+
+#bingo-digital .doc-accordion__hint {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+/* Chevron: se gira al abrir */
+#bingo-digital .doc-accordion > summary::after {
+    content: "";
+    position: absolute;
+    right: 22px;
+    top: 50%;
+    width: 10px;
+    height: 10px;
+    border-right: 2px solid var(--neon-cyan);
+    border-bottom: 2px solid var(--neon-cyan);
+    transform: translateY(-70%) rotate(45deg);
+    transition: transform 0.35s var(--cpm-encendido);
+}
+
+#bingo-digital .doc-accordion[open] > summary::after {
+    transform: translateY(-30%) rotate(-135deg);
+}
+
+#bingo-digital .doc-accordion > summary:hover h3,
+#bingo-digital .doc-accordion > summary:focus-visible h3 {
+    color: var(--neon-cyan);
+}
+
+#bingo-digital .doc-accordion > summary:focus-visible {
+    outline: 2px solid var(--neon-cyan);
+    outline-offset: -2px;
+}
+
+#bingo-digital .doc-accordion__body {
+    padding: 4px 20px 24px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+#bingo-digital .doc-accordion__body .doc-sub {
+    margin-top: 14px;
+}
+
+@media (max-width: 480px) {
+    #bingo-digital .doc-accordion__hint {
+        display: none;
+    }
+
+    #bingo-digital .doc-accordion > summary {
+        padding-right: 48px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #bingo-digital .doc-accordion,
+    #bingo-digital .doc-accordion > summary::after,
+    #bingo-digital .rd-offer .svc-btn {
+        transition: none !important;
+    }
+
+    #bingo-digital .rd-offer .svc-btn:active {
+        transform: none !important;
+    }
+}
+
+#bingo-digital .doc-note,
+#bingo-digital .doc-note--top,
+#bingo-digital .doc-tip,
+#bingo-digital .doc-toc a,
+#bingo-digital .doc-toc span {
+    font-size: 0.8rem;
+}
+
+/* ==========================================================================
+   TRAYECTORIA · Dirección de marca (Manual Chino PC Master, ed. 1.0)
+   Línea de tiempo con nodos cian; fechas en ámbar (color de la paleta).
+   ========================================================================== */
+#trayectoria .log-item {
+    position: relative;
+    margin-bottom: 48px;
+    border-left: 2px solid rgba(0, 173, 195, 0.55);
+    padding-left: 28px;
+}
+
+#trayectoria .log-item::before {
+    content: "";
+    position: absolute;
+    left: -7px;
+    top: 6px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #212121;
+    border: 2px solid var(--neon-cyan);
+    transition: background 0.3s var(--cpm-encendido), box-shadow 0.3s var(--cpm-encendido);
+}
+
+#trayectoria .date {
+    display: inline-block;
+    margin-bottom: 6px;
+    color: #FEC815;
+    font-size: 0.85rem;
+    letter-spacing: 0.08em;
+}
+
+#trayectoria .log-item h3 {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: clamp(1.1rem, 2.2vw, 1.35rem);
+    line-height: 1.3;
+    letter-spacing: 0.02em;
+    color: var(--text-heading);
+    margin-bottom: 10px;
+    transition: color 0.25s ease, transform 0.35s var(--cpm-encendido);
+}
+
+#trayectoria .log-item p {
+    font-size: 1rem;
+}
+
+#trayectoria .skill-tag {
+    font-size: 0.8rem;
+}
+
+#trayectoria .log-item:hover::before,
+#trayectoria .log-item:focus-within::before {
+    background: var(--neon-cyan);
+    box-shadow: 0 0 0 5px rgba(0, 255, 255, 0.14);
+}
+
+#trayectoria .log-item:hover h3 {
+    color: var(--neon-cyan);
+    transform: translateX(4px);
+}
+
+#trayectoria .linkedin-container {
+    background: #282828;
+}
+
+#trayectoria .linkedin-cta {
+    min-height: 44px;
+    background: rgba(0, 71, 171, 0.2);
+    transition: border-color 0.22s ease, background 0.22s ease, transform 0.26s var(--cpm-clic);
+}
+
+#trayectoria .linkedin-cta:hover {
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.35);
+}
+
+#trayectoria .linkedin-cta:active {
+    transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #trayectoria .log-item::before,
+    #trayectoria .log-item h3,
+    #trayectoria .linkedin-cta {
+        transition: none !important;
+    }
+
+    #trayectoria .log-item:hover h3 {
+        transform: none !important;
+    }
+
+    #trayectoria .linkedin-cta:active {
+        transform: none !important;
+    }
+}
+
+/* Etiquetas de habilidades: antes se leían como texto corrido */
+#trayectoria .skills-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+#trayectoria .skill-tag {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 6px 12px;
+    border: 1px solid rgba(0, 255, 255, 0.3);
+    border-radius: 999px;
+    background: rgba(0, 71, 171, 0.14);
+    color: var(--text-heading);
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.8rem;
+    letter-spacing: 0.02em;
+}
+
+/* ==========================================================================
+   CERTIFICADO (verificador público) · Dirección de marca (Manual, ed. 1.0)
+   El sello de «verificado» es el pico de la página.
+   ========================================================================== */
+#canje .canje-public-card.canje-glass {
+    background: #282828;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+#canje .canje-public-input {
+    min-height: 48px;
+}
+
+#canje .canje-public-btn {
+    min-height: 44px;
+    transition: background 0.2s ease, color 0.2s ease, transform 0.26s var(--cpm-clic);
+}
+
+#canje .canje-public-btn:active {
+    transform: scale(0.97);
+}
+
+#canje .canje-alert-invalid__title {
+    font-size: 0.8rem;
+}
+
+/* Sello verificado: más grande, con entrada breve al mostrarse */
+#canje .canje-sello-valid {
+    background: #1b2b33;
+    border-color: rgba(0, 255, 255, 0.55);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+#canje .canje-sello-valid__title {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: clamp(1.15rem, 2.6vw, 1.45rem);
+    letter-spacing: 0.06em;
+}
+
+#canje .canje-sello-valid__ring {
+    width: 72px;
+    height: 72px;
+}
+
+#canje .canje-sello-valid:not([hidden]) {
+    animation: canjeSello 0.5s var(--cpm-clic) both;
+}
+
+#canje .canje-sello-valid:not([hidden]) .canje-sello-valid__ring {
+    animation: canjeAnillo 0.9s var(--cpm-encendido) both;
+}
+
+@keyframes canjeSello {
+    from { opacity: 0; transform: scale(0.94); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes canjeAnillo {
+    from { transform: rotate(-200deg); }
+    to { transform: rotate(0deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #canje .canje-sello-valid:not([hidden]),
+    #canje .canje-sello-valid:not([hidden]) .canje-sello-valid__ring {
+        animation: none !important;
+    }
+
+    #canje .canje-public-btn {
+        transition: none !important;
+    }
+
+    #canje .canje-public-btn:active {
+        transform: none !important;
+    }
+}
+
+/* ==========================================================================
+   CONTACTO · Dirección de marca (Manual Chino PC Master, ed. 1.0)
+   Formulario claro: etiquetas en Roboto Mono, foco cian y botón con clic de marca.
+   ========================================================================== */
+#contacto .contact-form {
+    background: #282828;
+    border-color: rgba(0, 255, 255, 0.28);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.32);
+}
+
+#contacto .form-group label {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.82rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    transition: color 0.25s ease;
+}
+
+#contacto .form-group:focus-within label {
+    color: var(--neon-cyan);
+}
+
+#contacto .form-group input,
+#contacto .form-group textarea {
+    min-height: 48px;
+    background-color: #1b1b1b;
+    border-color: rgba(0, 71, 171, 0.9);
+}
+
+#contacto .form-group input:focus,
+#contacto .form-group textarea:focus {
+    box-shadow: 0 0 0 3px rgba(0, 255, 255, 0.18);
+}
+
+#contacto .btn-submit {
+    min-height: 48px;
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.9rem;
+    letter-spacing: 0.08em;
+    transition: background 0.2s ease, color 0.2s ease, transform 0.26s var(--cpm-clic);
+}
+
+#contacto .btn-submit:hover,
+#contacto .btn-submit:focus-visible {
+    background: var(--neon-cyan);
+    color: var(--dark-gray);
+}
+
+#contacto .btn-submit:active {
+    transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #contacto .form-group label,
+    #contacto .btn-submit {
+        transition: none !important;
+    }
+
+    #contacto .btn-submit:active {
+        transform: none !important;
+    }
+}
+
+/* ==========================================================================
+   ÁNGELES SECRETOS · Dirección de marca (Manual Chino PC Master, ed. 1.0)
+   Mismo sistema de guía que Rifas y Bingo. Textos y capturas iguales.
+   ========================================================================== */
+#angeles-secretos .doc-eyebrow,
+#angeles-secretos .doc-facts li,
+#angeles-secretos .doc-callout__eyebrow,
+#angeles-secretos .doc-note,
+#angeles-secretos .doc-figure figcaption {
+    font-size: 0.8rem;
+}
+
+#angeles-secretos .doc-h2 {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: clamp(1.4rem, 2.8vw, 1.9rem);
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+}
+
+#angeles-secretos .doc-h3 {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 700;
+}
+
+#angeles-secretos .doc-route {
+    background: #282828;
+    transition: transform 0.26s var(--cpm-encendido), border-color 0.2s ease, box-shadow 0.26s var(--cpm-encendido);
+}
+
+#angeles-secretos .doc-route:hover,
+#angeles-secretos .doc-route:focus-within {
+    transform: translateY(-3px);
+    border-color: rgba(0, 255, 255, 0.5);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.32);
+}
+
+#angeles-secretos .doc-callout__eyebrow {
+    font-size: 0.8rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #angeles-secretos .doc-route {
+        transition: none !important;
+    }
+
+    #angeles-secretos .doc-route:hover,
+    #angeles-secretos .doc-route:focus-within {
+        transform: none !important;
+    }
+}
+
+/* ==========================================================================
+   PARCHES Y NOTICIAS · Dirección de marca (Manual Chino PC Master, ed. 1.0)
+   Bitácora: títulos en Orbitron 900, filtros con toque de 44 px, tarjetas con respuesta suave.
+   ========================================================================== */
+#parches .doc-facts li,
+#parches .patch-count,
+#parches .patch-card__date,
+#parches .patch-card__hour,
+#parches .patch-tag,
+#parches .patch-change__label,
+#parches .patch-card__flag {
+    font-size: 0.8rem;
+}
+
+#parches .patch-chip {
+    min-height: 44px;
+    font-size: 0.86rem;
+    transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease, transform 0.26s var(--cpm-clic);
+}
+
+#parches .patch-chip:active {
+    transform: scale(0.96);
+}
+
+#parches .patch-copy {
+    min-height: 44px;
+    font-size: 0.8rem;
+    padding: 8px 14px;
+}
+
+#parches .patch-card {
+    background: #282828;
+    border-color: rgba(0, 255, 255, 0.16);
+    transition: transform 0.26s var(--cpm-encendido), border-color 0.2s ease, box-shadow 0.26s var(--cpm-encendido);
+}
+
+#parches .patch-card:hover,
+#parches .patch-card:focus-within {
+    transform: translateY(-3px);
+    border-color: rgba(0, 255, 255, 0.45);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.32);
+}
+
+#parches .patch-card__title {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: clamp(1.1rem, 2.2vw, 1.35rem);
+    letter-spacing: 0.02em;
+    line-height: 1.3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #parches .patch-chip,
+    #parches .patch-card,
+    #parches .patch-copy {
+        transition: none !important;
+    }
+
+    #parches .patch-card:hover,
+    #parches .patch-card:focus-within,
+    #parches .patch-chip:active {
+        transform: none !important;
+    }
+}
+
+/* ==========================================================================
+   POLÍTICA DE PRIVACIDAD · Dirección de marca (Manual Chino PC Master, ed. 1.0)
+   Texto legal: se prioriza la lectura. Sin adornos; títulos en Orbitron y datos en Roboto Mono.
+   ========================================================================== */
+#privacidad .doc-legal-meta,
+#privacidad .doc-note {
+    font-size: 0.8rem;
+    letter-spacing: 0.04em;
+}
+
+#privacidad .doc-legal-meta {
+    display: inline-block;
+    margin-bottom: 18px;
+    padding: 6px 12px;
+    border: 1px solid rgba(254, 200, 21, 0.45);
+    border-radius: 999px;
+    color: #FEC815;
+}
+
+#privacidad .doc-legal h3 {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 700;
+    font-size: clamp(1rem, 1.8vw, 1.15rem);
+    letter-spacing: 0.02em;
+    line-height: 1.3;
+    color: var(--neon-cyan);
+    transition: color 0.25s ease;
+}
+
+#privacidad .doc-legal > li:hover h3 {
+    color: #ffffff;
+}
+
+#privacidad .doc-legal p {
+    font-size: 1rem;
+    line-height: 1.8;
+    max-width: 72ch;
+}
+
+#privacidad .doc-legal a,
+#privacidad .doc-note a {
+    text-underline-offset: 3px;
+}
+
+#privacidad .doc-table th {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.8rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+#privacidad .doc-table td {
+    font-size: 0.95rem;
+}
+
+#privacidad .doc-table tbody tr {
+    transition: background 0.2s ease;
+}
+
+#privacidad .doc-table tbody tr:hover {
+    background: rgba(0, 255, 255, 0.05);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #privacidad .doc-legal h3,
+    #privacidad .doc-table tbody tr {
+        transition: none !important;
+    }
+}
+
+/* ==========================================================================
+   TÉRMINOS Y CONDICIONES · Dirección de marca (Manual Chino PC Master, ed. 1.0)
+   Texto legal: se prioriza la lectura. Sin adornos; títulos en Orbitron y datos en Roboto Mono.
+   ========================================================================== */
+#terminos .doc-legal-meta,
+#terminos .doc-note {
+    font-size: 0.8rem;
+    letter-spacing: 0.04em;
+}
+
+#terminos .doc-legal-meta {
+    display: inline-block;
+    margin-bottom: 18px;
+    padding: 6px 12px;
+    border: 1px solid rgba(254, 200, 21, 0.45);
+    border-radius: 999px;
+    color: #FEC815;
+}
+
+#terminos .doc-legal h3 {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 700;
+    font-size: clamp(1rem, 1.8vw, 1.15rem);
+    letter-spacing: 0.02em;
+    line-height: 1.3;
+    color: var(--neon-cyan);
+    transition: color 0.25s ease;
+}
+
+#terminos .doc-legal > li:hover h3 {
+    color: #ffffff;
+}
+
+#terminos .doc-legal p {
+    font-size: 1rem;
+    line-height: 1.8;
+    max-width: 72ch;
+}
+
+#terminos .doc-legal a,
+#terminos .doc-note a {
+    text-underline-offset: 3px;
+}
+
+#terminos .doc-table th {
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.8rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+#terminos .doc-table td {
+    font-size: 0.95rem;
+}
+
+#terminos .doc-table tbody tr {
+    transition: background 0.2s ease;
+}
+
+#terminos .doc-table tbody tr:hover {
+    background: rgba(0, 255, 255, 0.05);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #terminos .doc-legal h3,
+    #terminos .doc-table tbody tr {
+        transition: none !important;
+    }
+}
+
+/* ==========================================================================
+   LENGUAJE TRANSFORMACIONAL · Documento de autor
+   El ensayo conserva su diseño (Georgia, tarjeta del autor, tablas). Solo se
+   agregan respuestas suaves al pasar el cursor y foco visible. Sin cambiar textos.
+   ========================================================================== */
+.lt-doc a:focus-visible {
+    outline: 2px solid var(--neon-cyan);
+    outline-offset: 3px;
+}
+
+.lt-doc .lt-expr-table tbody tr {
+    transition: background 0.2s ease;
+}
+
+.lt-doc .lt-expr-table tbody tr:hover {
+    background: rgba(0, 255, 255, 0.05);
+}
+
+.lt-doc .doc-questions li {
+    transition: transform 0.26s var(--cpm-encendido), color 0.2s ease;
+}
+
+.lt-doc .doc-questions li:hover {
+    transform: translateX(4px);
+    color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lt-doc .lt-expr-table tbody tr,
+    .lt-doc .doc-questions li {
+        transition: none !important;
+    }
+
+    .lt-doc .doc-questions li:hover {
+        transform: none !important;
+    }
+}
+
+/* Ensayo en celular: el documento tenía 800 px fijos y cortaba el texto. */
+@media (max-width: 820px) {
+    .lt-doc {
+        width: auto !important;
+        max-width: 100% !important;
+        padding-left: 20px !important;
+        padding-right: 20px !important;
+        box-sizing: border-box;
+    }
+
+    .lt-doc h1.lt-doc-title {
+        font-size: clamp(1.6rem, 7vw, 2.2rem) !important;
+    }
+
+    .lt-doc .lt-expr-table,
+    .lt-doc table {
+        max-width: 100%;
+    }
+}
+
+/* ==========================================================================
+   WEBAPPS · Dirección de marca (Manual Chino PC Master, ed. 1.0)
+   Tarjetas de acceso: títulos en Orbitron 900, respuesta al pasar el cursor. Textos iguales.
+   ========================================================================== */
+#webapps .card-tag {
+    font-size: 0.8rem;
+}
+
+#webapps .card {
+    background: #282828;
+    border-color: rgba(0, 255, 255, 0.22);
+    transition: transform 0.26s var(--cpm-encendido), border-color 0.2s ease, box-shadow 0.26s var(--cpm-encendido);
+}
+
+#webapps .card h3 {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: clamp(1.1rem, 2.2vw, 1.3rem);
+    letter-spacing: 0.02em;
+    transition: color 0.2s ease;
+}
+
+#webapps .card:hover,
+#webapps .card:focus-visible {
+    transform: translateY(-4px);
+    border-color: rgba(0, 255, 255, 0.55);
+    box-shadow: 0 16px 34px rgba(0, 0, 0, 0.36);
+}
+
+#webapps .card:hover h3,
+#webapps .card:focus-visible h3 {
+    color: var(--neon-cyan);
+}
+
+#webapps .card:focus-visible {
+    outline: 2px solid var(--neon-cyan);
+    outline-offset: 3px;
+}
+
+#webapps .card:active {
+    transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #webapps .card,
+    #webapps .card h3 {
+        transition: none !important;
+    }
+
+    #webapps .card:hover,
+    #webapps .card:focus-visible,
+    #webapps .card:active {
+        transform: none !important;
+    }
+}
+
+/* ==========================================================================
+   CERTIFICADOS (admin) · Dirección de marca (Manual Chino PC Master, ed. 1.0)
+   Solo visual: pestañas y botones de 44 px, títulos en Orbitron 900, respuesta de clic.
+   ========================================================================== */
+#certificados .certificados-admin-lead,
+#certificados .cert-panel-hint {
+    font-size: 0.9rem;
+}
+
+#certificados .cert-tab-btn {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease, transform 0.26s var(--cpm-clic);
+}
+
+#certificados .cert-tab-btn:active {
+    transform: scale(0.97);
+}
+
+#certificados .cert-panel-title {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: clamp(1.05rem, 2vw, 1.25rem);
+    letter-spacing: 0.02em;
+}
+
+#certificados .cert-panel-inner.cert-glass {
+    background: #282828;
+    border-color: rgba(0, 255, 255, 0.22);
+}
+
+#certificados .cert-form .btn-submit,
+#certificados .cert-panel .btn-submit {
+    min-height: 44px;
+    transition: background 0.2s ease, color 0.2s ease, transform 0.26s var(--cpm-clic);
+}
+
+#certificados .cert-form .btn-submit:active,
+#certificados .cert-panel .btn-submit:active {
+    transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #certificados .cert-tab-btn,
+    #certificados .cert-form .btn-submit,
+    #certificados .cert-panel .btn-submit {
+        transition: none !important;
+    }
+
+    #certificados .cert-tab-btn:active,
+    #certificados .cert-form .btn-submit:active,
+    #certificados .cert-panel .btn-submit:active {
+        transform: none !important;
+    }
+}
+
+/* ==========================================================================
+   PANEL ADMIN · Dirección de marca (Manual Chino PC Master, ed. 1.0)
+   Solo visual: título en Orbitron 900, botones de 44 px y textos de 12.8 px como mínimo.
+   ========================================================================== */
+#admin .admin-users-lead,
+#admin .admin-users-hint {
+    font-size: 0.9rem;
+}
+
+#admin .admin-users-title {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: clamp(1.1rem, 2vw, 1.3rem);
+    letter-spacing: 0.02em;
+}
+
+#admin .admin-users-card {
+    background: #282828;
+    border-color: rgba(0, 255, 255, 0.22);
+}
+
+#admin .admin-users-btn-reload,
+#admin .admin-users-btn-save {
+    min-height: 44px;
+    transition: background 0.2s ease, color 0.2s ease, transform 0.26s var(--cpm-clic);
+}
+
+#admin .admin-users-btn-reload:active,
+#admin .admin-users-btn-save:active {
+    transform: scale(0.97);
+}
+
+#admin .admin-users-table tbody tr {
+    transition: background 0.2s ease;
+}
+
+#admin .admin-users-table tbody tr:hover {
+    background: rgba(0, 255, 255, 0.05);
+}
+
+#admin .admin-users-table th {
+    font-size: 0.8rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #admin .admin-users-btn-reload,
+    #admin .admin-users-btn-save,
+    #admin .admin-users-table tbody tr {
+        transition: none !important;
+    }
+
+    #admin .admin-users-btn-reload:active,
+    #admin .admin-users-btn-save:active {
+        transform: none !important;
+    }
+}
+
+/* ==========================================================================
+   ÁNGELES (plantilla compartida: Maestro y rutas públicas) · Manual Chino PC Master
+   Solo visual: títulos en Orbitron 900, controles de 44 px, textos de ayuda legibles.
+   No cambia textos, anonimato ni flujo de envío.
+   ========================================================================== */
+#angels-root .angels-title,
+#angels-root .angels-card-title,
+#angels-root .angels-design-section__title,
+#angels-root .angels-hub-title {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+}
+
+#angels-root .angels-hint,
+#angels-root .angels-guide__p {
+    font-size: 0.9rem;
+}
+
+#angels-root .angels-status-legend__badge,
+#angels-root .angels-typo-label {
+    font-size: 0.8rem;
+}
+
+#angels-root .angels-input {
+    min-height: 44px;
+}
+
+#angels-root .angels-btn {
+    min-height: 44px;
+    transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.26s var(--cpm-clic);
+}
+
+#angels-root .angels-btn:active,
+#angels-root .angels-tab:active {
+    transform: scale(0.97);
+}
+
+#angels-root .angels-tab {
+    min-height: 44px;
+}
+
+#angels-root .angels-glass {
+    background: #282828;
+    border-color: rgba(0, 255, 255, 0.2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #angels-root .angels-btn {
+        transition: none !important;
+    }
+
+    #angels-root .angels-btn:active,
+    #angels-root .angels-tab:active {
+        transform: none !important;
+    }
+}
+
+/* ==========================================================================
+   SISTEMA DE RIFA · Manual Chino PC Master (ed. 1.0)
+   Solo visual y de toque: no cambia colores de la rifa (los elige cada organizador),
+   ni textos, ni flujo. Títulos en Orbitron 900 y controles de 44 px.
+   ========================================================================== */
+#rifa-app .rifa-hub-title,
+#rifa-app .rifa-title {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+}
+
+#rifa-app .rifa-btn {
+    min-height: 44px;
+    transition: transform 0.26s var(--cpm-clic), background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+#rifa-app .rifa-btn:active {
+    transform: scale(0.97);
+}
+
+#rifa-app .rifa-input {
+    min-height: 44px;
+}
+
+#rifa-app .rifa-muted,
+#rifa-app .rf-step-num {
+    font-size: 0.8rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #rifa-app .rifa-btn {
+        transition: none !important;
+    }
+
+    #rifa-app .rifa-btn:active {
+        transform: none !important;
+    }
+}
+
+/* ==========================================================================
+   MENÚS Y PIE (compartidos por todas las páginas) · Manual Chino PC Master, ed. 1.0
+   Respuesta breve al pasar el cursor o tocar: una línea cian que se desliza bajo el texto.
+   Movimiento reducido: sin desplazamientos.
+   ========================================================================== */
+.nav-links a,
+.site-footer__list a,
+.site-footer__legal a {
+    position: relative;
+}
+
+.nav-links a:not(.btn-contacto)::after,
+.site-footer__list a::after,
+.site-footer__legal a::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -4px;
+    height: 2px;
+    background: var(--neon-cyan);
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 0.32s var(--cpm-encendido);
+}
+
+.nav-links a:not(.btn-contacto):hover::after,
+.nav-links a:not(.btn-contacto):focus-visible::after,
+.site-footer__list a:hover::after,
+.site-footer__list a:focus-visible::after,
+.site-footer__legal a:hover::after,
+.site-footer__legal a:focus-visible::after {
+    transform: scaleX(1);
+}
+
+.mobile-sidebar__link {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    transition: color 0.2s ease, transform 0.3s var(--cpm-encendido), background 0.2s ease;
+}
+
+.mobile-sidebar__link:hover,
+.mobile-sidebar__link:focus-visible {
+    transform: translateX(4px);
+}
+
+.mobile-sidebar__link:active {
+    transform: scale(0.98);
+}
+
+.site-footer__cta,
+.site-footer__login {
+    min-height: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nav-links a::after,
+    .site-footer__list a::after,
+    .site-footer__legal a::after,
+    .mobile-sidebar__link {
+        transition: none !important;
+    }
+
+    .mobile-sidebar__link:hover,
+    .mobile-sidebar__link:focus-visible,
+    .mobile-sidebar__link:active {
+        transform: none !important;
+    }
+}
+
+/* ==========================================================================
+   SISTEMA DE RIFA (panel del organizador) · toque en celular
+   Solo tamaños de toque: colores y temas de cada rifa no cambian.
+   ========================================================================== */
+#rifa-app .rf-chip,
+#rifa-app .rf-top__help {
+    min-height: 44px;
+    min-width: 44px;
+}
+
+#rifa-app .rf-tab {
+    min-height: 56px;
+}
+
+#rifa-app .rf-top__brand {
+    min-height: 44px;
+}
+
+#rifa-app [role="dialog"] button {
+    min-height: 44px;
+}
+
+/* Panel Admin: botón «Recargar» con el estilo del sitio y campos de la tabla más cómodos de tocar. */
+#admin .admin-users-btn-reload {
+    display: inline-flex;
+    align-items: center;
+    padding: 10px 18px;
+    border-radius: 8px;
+    border: 1px solid rgba(0, 255, 255, 0.45);
+    background: rgba(0, 71, 171, 0.25);
+    color: #ffffff;
+    font-family: 'Roboto Mono', monospace;
+    font-size: 0.84rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+
+#admin .admin-users-btn-reload:hover {
+    border-color: var(--neon-cyan);
+    color: var(--neon-cyan);
+}
+
+#admin .admin-users-input,
+#admin .admin-users-select {
+    min-height: 40px;
+    font-size: 0.9rem;
+}
+
+/* Menú de escritorio en pantallas medianas (769–1000 px): con sesión iniciada hay más opciones
+   y los enlaces chocaban con el logo y los botones. En este rango se usa el menú de tres rayas,
+   igual que en celular. */
+@media (min-width: 769px) and (max-width: 1000px) {
+    .nav-toggle#hamburger-menu,
+    #hamburger-menu.nav-toggle {
+        display: inline-flex !important;
+    }
+
+    .mobile-sidebar__logo-wrap {
+        display: block !important;
+    }
+
+    .nav-links--desktop {
+        display: none !important;
+    }
+}
+
+/* Ángeles: título y botón principal con la identidad del manual (sin degradado de texto ni morado). */
+#angels-root .angels-title {
+    background: none;
+    -webkit-background-clip: border-box;
+    background-clip: border-box;
+    color: var(--neon-cyan);
+}
+
+#angels-root .angels-btn--primary {
+    background: var(--cobalt-blue);
+    border-color: var(--neon-cyan);
+    color: #ffffff;
+}

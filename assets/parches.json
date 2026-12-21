@@ -1,6 +1,6 @@
 {
     "_comentario": "Bitácora pública de Chino PC Master. Un parche por día: si ya existe el parche del día, se le agregan los cambios y se actualiza su hora a la más reciente; si no, se agrega un objeto al INICIO del arreglo «parches» (el más reciente arriba). Campos: fecha (ISO con zona -06:00), producto (id de la lista «productos», o un arreglo de ids si ese día se tocaron varias áreas), titulo, resumen y cambios[] con tipo nuevo | mejorado | corregido | nota; en un parche de varias áreas, cada cambio lleva también su «producto». Escribe en lenguaje de usuario: qué cambia para quien usa la herramienta.",
-    "actualizado": "2026-12-18T16:42:00-06:00",
+    "actualizado": "2026-12-20T12:00:00-06:00",
     "productos": [
         {
             "id": "angeles",
@@ -46,6 +46,137 @@
         }
     ],
     "parches": [
+        {
+            "id": "2026-12-20-nueva-imagen",
+            "fecha": "2026-12-20T12:00:00-06:00",
+            "producto": [
+                "sitio",
+                "bingo",
+                "angeles",
+                "vive",
+                "rifa",
+                "certificados"
+            ],
+            "titulo": "Nueva imagen del sitio y lectura cómoda en el celular",
+            "resumen": "El sitio y sus aplicaciones se ven con títulos claros, botones y campos fáciles de tocar y textos legibles. La guía de Bingo Digital se organiza por secciones que se abren con un toque y ahora explica la pestaña Formulario, los cartones presenciales por sector y el reporte de ganadores.",
+            "cambios": [
+                {
+                    "tipo": "mejorado",
+                    "producto": "sitio",
+                    "texto": "Los títulos de cada página llevan una tipografía con presencia, y se leen con claridad en computadora y en celular."
+                },
+                {
+                    "tipo": "mejorado",
+                    "producto": "sitio",
+                    "texto": "Botones, campos y pestañas miden al menos 44 px de alto, para tocarlos con el pulgar sin errores."
+                },
+                {
+                    "tipo": "mejorado",
+                    "producto": "sitio",
+                    "texto": "Los textos pequeños se leen con facilidad, sin entrecerrar los ojos."
+                },
+                {
+                    "tipo": "nuevo",
+                    "producto": "sitio",
+                    "texto": "Al pasar el cursor o tocar un menú, un enlace o una tarjeta, aparece una respuesta breve que destaca lo que eligió. Si su celular tiene activada la opción de reducir el movimiento, esos efectos no aparecen."
+                },
+                {
+                    "tipo": "corregido",
+                    "producto": "sitio",
+                    "texto": "El ensayo «Del lenguaje automático al lenguaje elegido» se ajusta al ancho del celular. Antes el texto se cortaba a los lados."
+                },
+                {
+                    "tipo": "mejorado",
+                    "producto": "sitio",
+                    "texto": "En Servicios, las categorías y las tarjetas tienen un orden visual claro, con títulos destacados."
+                },
+                {
+                    "tipo": "mejorado",
+                    "producto": "sitio",
+                    "texto": "En Trayectoria, cada experiencia tiene su fecha destacada, y las habilidades se muestran como etiquetas separadas."
+                },
+                {
+                    "tipo": "mejorado",
+                    "producto": "sitio",
+                    "texto": "En Contacto, las etiquetas de cada campo se iluminan al escribir en él."
+                },
+                {
+                    "tipo": "nuevo",
+                    "producto": "bingo",
+                    "texto": "La guía de Bingo Digital explica la pestaña Formulario: cómo subir el logo, elegir su alineación, los colores y el tipo de letra del formulario de compra."
+                },
+                {
+                    "tipo": "nuevo",
+                    "producto": "bingo",
+                    "texto": "La guía también explica los cartones presenciales por sector (PDF de los nuevos, PDF de todos y reiniciar contador) y el reporte de ganadores, que se puede descargar y enviar a cada vendedor."
+                },
+                {
+                    "tipo": "mejorado",
+                    "producto": "bingo",
+                    "texto": "La guía se abre por secciones: cada una se despliega con un toque, y la página carga y se lee con orden."
+                },
+                {
+                    "tipo": "mejorado",
+                    "producto": "bingo",
+                    "texto": "En la app del Bingo, los títulos y los botones se ven y se tocan con claridad."
+                },
+                {
+                    "tipo": "mejorado",
+                    "producto": "angeles",
+                    "texto": "La guía de Ángeles Secretos tiene cada panel con su título destacado y las tarjetas responden al pasar el cursor."
+                },
+                {
+                    "tipo": "mejorado",
+                    "producto": "vive",
+                    "texto": "En Operaciones VIVE, botones, campos y filtros son fáciles de tocar en el celular, y las tarjetas de cada evento responden al pasar el cursor."
+                },
+                {
+                    "tipo": "mejorado",
+                    "producto": "rifa",
+                    "texto": "En el Sistema de Rifa, botones y campos son fáciles de tocar en el celular."
+                },
+                {
+                    "tipo": "mejorado",
+                    "producto": "certificados",
+                    "texto": "Al verificar un certificado válido, el sello aparece con una animación breve y el anillo termina de girar."
+                },
+                {
+                    "tipo": "corregido",
+                    "producto": "sitio",
+                    "texto": "La portada indica 8 diseños de cartón listos para el Bingo Digital, igual que la guía."
+                },
+                {
+                    "tipo": "mejorado",
+                    "producto": "angeles",
+                    "texto": "La página de Ángeles Secretos aclara que los pagos del proyecto se hacen únicamente previo acuerdo con el Capi del equipo, con un acuerdo de pago por persona y un monto que el Capi y el creador definen juntos."
+                },
+                {
+                    "tipo": "mejorado",
+                    "producto": "sitio",
+                    "texto": "En pantallas medianas, el menú se abre con las tres rayas, para que los enlaces no se encimen con el logo ni con los botones."
+                },
+                {
+                    "tipo": "mejorado",
+                    "producto": "bingo",
+                    "texto": "En el panel del Bingo, los campos, las listas y las etiquetas se leen y se tocan con facilidad en el celular."
+                },
+                {
+                    "tipo": "mejorado",
+                    "producto": "vive",
+                    "texto": "En Operaciones VIVE, los botones de «Quitar» en la lista de inscritos se tocan con facilidad."
+                },
+                {
+                    "tipo": "mejorado",
+                    "producto": "angeles",
+                    "texto": "El título de Ángeles y el botón principal del panel usan los colores de la marca."
+                },
+                {
+                    "tipo": "mejorado",
+                    "producto": "rifa",
+                    "texto": "En el Sistema de Rifa, los filtros de números, la barra de secciones y el botón de ayuda se tocan con facilidad en el celular."
+                }
+            ]
+        },
         {
             "id": "2026-12-18-angeles-entrega",
             "fecha": "2026-12-18T16:42:00-06:00",

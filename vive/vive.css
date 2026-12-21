@@ -507,3 +507,72 @@ body.opv-lock { overflow: hidden; }
     font-weight: 800; font-size: 0.88rem; padding: 8px 6px;
 }
 .opv-admnav__salir:hover { text-decoration: underline; }
+
+/* ==========================================================================
+   Jerarquía y toque (patrones propios de VIVE: Nunito, cian y rojo sobre blanco)
+   Sin tipografía ni colores de Chino PC Master.
+   ========================================================================== */
+.opv-admin-title h1 {
+    font-size: clamp(1.9rem, 4.6vw, 2.4rem);
+    letter-spacing: -0.01em;
+}
+
+.opv-card h2 {
+    font-size: clamp(1.2rem, 2.4vw, 1.4rem);
+    letter-spacing: -0.005em;
+}
+
+.opv-hint {
+    font-size: 0.92rem;
+}
+
+.opv-btn {
+    min-height: 44px;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.26s cubic-bezier(0.34, 1.36, 0.64, 1), box-shadow 0.2s ease;
+}
+
+.opv-btn:hover {
+    box-shadow: 0 6px 16px rgba(16, 24, 32, 0.12);
+}
+
+.opv-btn:active {
+    transform: scale(0.97);
+}
+
+.opv-input,
+.opv-select,
+.opv-textarea {
+    min-height: 48px;
+}
+
+.opv-tabs button[role="tab"] {
+    min-height: 44px;
+    transition: background 0.2s ease, color 0.2s ease, transform 0.26s cubic-bezier(0.34, 1.36, 0.64, 1);
+}
+
+.opv-tabs button[role="tab"]:active {
+    transform: scale(0.96);
+}
+
+.opv-ev {
+    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.opv-ev:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 30px rgba(16, 24, 32, 0.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .opv-btn,
+    .opv-tabs button[role="tab"],
+    .opv-ev {
+        transition: none !important;
+    }
+
+    .opv-btn:active,
+    .opv-tabs button[role="tab"]:active,
+    .opv-ev:hover {
+        transform: none !important;
+    }
+}

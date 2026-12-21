@@ -367,3 +367,18 @@ body {
   .destello { opacity: .9; transform: translate(-50%, -50%) scale(.85); }
   .logo-luz { transition-duration: .6s; }
 }
+
+/* ==========================================================================
+   Ajustes de legibilidad y toque (patrones propios de Renacer 40)
+   Sin cambios de color, tipografía ni de la escena.
+   ========================================================================== */
+.sobre {
+  font-size: 12.5px;
+}
+
+.pie a {
+  display: inline-block;
+  padding: 12px 6px;
+  margin: -12px -6px;
+  min-height: 44px;
+}
