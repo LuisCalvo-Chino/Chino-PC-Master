@@ -286,6 +286,7 @@
                 <button type="button" class="angels-tab is-active" data-adtab="design">Diseño email</button>
                 <button type="button" class="angels-tab" data-adtab="angeles">Ángeles</button>
                 <button type="button" class="angels-tab" data-adtab="messages">Mensajes</button>
+                <button type="button" class="angels-tab" data-adtab="schedule">Envío automático</button>
                 <button type="button" class="angels-tab" data-adtab="maint">Mantenimiento</button>
             </nav>
             <div class="angels-tab-panels">
@@ -519,7 +520,7 @@
                         </table>
                     </div>
                     <p class="angels-hint angels-mt" id="adm-sender-hint">
-                        Semanas jueves→miércoles (W1 desde fecha de inicio). Envío automático: activador semanal los <strong>miércoles</strong> en Apps Script (editor → Activadores). Carga estado…
+                        Semanas jueves→miércoles (W1 desde fecha de inicio). Carga estado…
                     </p>
                 </div>
                 <div class="angels-tab-panel" data-adpanel="messages">
@@ -535,7 +536,7 @@
                                 <p class="angels-status-legend__title">Estados del mensaje</p>
                                 <ul class="angels-status-legend__list">
                                     <li><span class="angels-status-legend__badge">⚠️ Por redactar</span> — El Ángel aún no ha guardado mensaje para esa semana.</li>
-                                    <li><span class="angels-status-legend__badge">📧 Envío pendiente</span> — El mensaje está en cola; los correos salen uno a uno, cada 1 a 3 minutos.</li>
+                                    <li><span class="angels-status-legend__badge">📧 Envío pendiente</span> — El mensaje está en cola; los correos salen uno a uno, con unos minutos entre cada uno.</li>
                                     <li><span class="angels-status-legend__badge">✅ Enviado</span> — El correo ya salió hacia el Angelado desde el Gmail del proyecto.</li>
                                     <li><span class="angels-status-legend__badge">✅ Enviado por Sistema</span> — Salió desde angelessecretos@chinopcmaster.com porque el Gmail del proyecto llegó a su límite o Gmail bloqueó un envío.</li>
                                     <li><span class="angels-status-legend__badge">🔁 Reintentando envío</span> — Falló un intento; se vuelve a intentar solo, hasta 3 veces.</li>
@@ -575,14 +576,41 @@
                         </div>
                     </div>
                 </div>
+                <div class="angels-tab-panel" data-adpanel="schedule">
+                    <section class="angels-design-section angels-glass angels-sched">
+                        <h4 class="angels-design-section__title">Envío automático</h4>
+                        <p class="angels-hint" id="adm-sch-intro">En cada horario se envían los mensajes que estén listos, uno por minuto. Si alguien escribe después, su mensaje sale en el siguiente horario. El jueves a las 12:00 a. m., al cerrar la semana, sale lo que haya quedado pendiente.</p>
+                        <div id="adm-sch-status" class="angels-sched__status" aria-live="polite"></div>
+                        <p class="angels-hint" id="adm-sch-own" hidden>Este juego usa un Emisor propio: su horario se configura en Apps Script.</p>
+                        <fieldset id="adm-sch-form" class="angels-sched__form" hidden>
+                            <label class="angels-design-check"><input type="checkbox" id="adm-sch-active" /> Envío automático encendido</label>
+                            <label class="angels-design-label">Día de envío
+                                <select id="adm-sch-day" class="angels-input">
+                                    <option value="1">Lunes</option>
+                                    <option value="2">Martes</option>
+                                    <option value="3">Miércoles</option>
+                                    <option value="4">Jueves</option>
+                                    <option value="5">Viernes</option>
+                                    <option value="6">Sábado</option>
+                                    <option value="0">Domingo</option>
+                                </select>
+                            </label>
+                            <span class="angels-design-label">Horarios</span>
+                            <div id="adm-sch-times" class="angels-sched__times"></div>
+                            <button type="button" class="angels-btn" id="adm-sch-add">+ Horario</button>
+                            <p class="angels-error" id="adm-sch-error" role="alert" hidden></p>
+                            <button type="button" class="angels-btn angels-btn--primary angels-mt" id="adm-sch-save">Guardar horarios</button>
+                        </fieldset>
+                    </section>
+                </div>
                 <div class="angels-tab-panel" data-adpanel="maint">
                     <section class="angels-glass angels-maint-about" aria-label="Acerca de Mantenimiento">
                         <h4 class="angels-design-section__title">Acerca de esta sección</h4>
                         <p class="angels-hint">
                             Aquí ves cada mensaje de la cola con su semana, Ángel, angelado, estado y el motivo si algo falló.
                             Usa los filtros para encontrar uno, <strong>Refrescar</strong> para ver el estado al día y
-                            <strong>Ejecutar cola ahora</strong> para empezar a mandar los pendientes sin esperar al miércoles:
-                            salen uno a uno, cada 1 a 3 minutos. Si el Gmail del proyecto llega a su límite o Gmail bloquea un
+                            <strong>Ejecutar cola ahora</strong> para empezar a mandar los pendientes sin esperar al siguiente horario:
+                            salen uno a uno, con unos minutos entre cada uno. Si el Gmail del proyecto llega a su límite o Gmail bloquea un
                             correo, los mensajes siguen saliendo solos desde angelessecretos@chinopcmaster.com («Enviado por Sistema»).
                         </p>
                         <p class="angels-hint" id="adm-emerg-hint">

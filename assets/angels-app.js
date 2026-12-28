@@ -254,6 +254,17 @@
         return isNaN(d.getTime()) ? t : d.toLocaleString();
     }
 
+    /** «yyyy-MM-ddTHH:mm» ya viene en hora de Costa Rica: se arma el texto sin convertir zona horaria. */
+    function formatScheduleNext(raw) {
+        const m = String(raw || "").match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+        if (!m) return String(raw || "");
+        const days = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+        const months = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+        const weekday = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).getUTCDay();
+        const h = Number(m[4]);
+        return `${days[weekday]} ${Number(m[3])} ${months[Number(m[2]) - 1]}, ${h % 12 || 12}:${m[5]} ${h < 12 ? "a. m." : "p. m."}`;
+    }
+
     /** Mismo lenguaje de estados en «Status semanal» (participante) y «Mensajes» (organizador). */
     function weekStatusHtml(status) {
         const st = String(status || "").toUpperCase();
@@ -3199,7 +3210,7 @@
                     const nowLocal = String(d.now_local || "");
                     const trig = Boolean(d.trigger_installed);
                     const ritmo = d.send_mode
-                        ? ` · Ritmo: un correo cada 1 a 3 minutos${d.goteo_activo ? " (envío en curso)" : ""}`
+                        ? ` · Ritmo: uno a uno, con unos minutos entre cada uno${d.goteo_activo ? " (envío en curso)" : ""}`
                         : d.queue_sleep_ms != null
                           ? ` · Pausa cola: ${esc(String(d.queue_sleep_ms))} ms`
                           : "";
@@ -3208,7 +3219,18 @@
                               d.gmail_pause_reason ? ` (${esc(d.gmail_pause_reason)})` : ""
                           }: mientras tanto los mensajes salen por Sistema desde ${esc(d.system_sender || SYSTEM_SENDER)}.`
                         : "";
-                    hint.innerHTML = `Semanas jueves→miércoles (W1 desde fecha de inicio). Envío automático: activador semanal los <strong>miércoles</strong> en Apps Script. Zona: ${esc(tz || "—")} · Semana actual: ${esc(wk || "—")} · Reloj: ${esc(nowLocal || "—")} · Trigger: ${trig ? "instalado" : "no instalado"}${ritmo}${pausa}`;
+                    const plan = d.schedule;
+                    const envio = plan
+                        ? `El envío automático se configura en la pestaña «Envío automático». ${
+                              !plan.activo
+                                  ? "Ahora está apagado."
+                                  : plan.proxima
+                                    ? `Próximo envío: ${esc(formatScheduleNext(plan.proxima))}`
+                                    : ""
+                          }`
+                        : "Envío automático: activador semanal los <strong>miércoles</strong> en Apps Script.";
+                    const trigTxt = plan ? "" : ` · Trigger: ${trig ? "instalado" : "no instalado"}`;
+                    hint.innerHTML = `Semanas jueves→miércoles (W1 desde fecha de inicio). ${envio}${plan ? " ·" : ""} Zona: ${esc(tz || "—")} · Semana actual: ${esc(wk || "—")} · Reloj: ${esc(nowLocal || "—")}${trigTxt}${ritmo}${pausa}`;
                 }
             } catch (e) {
                 const hint = document.getElementById("adm-sender-hint");
@@ -3218,6 +3240,156 @@
                 }
             }
         }
+
+        /* ——— Pestaña «Envío automático»: día y horarios en que el Emisor manda los mensajes listos ——— */
+        const SCHEDULE_MAX_TIMES = 8;
+        let admSchSaving = false;
+
+        function setScheduleError(text) {
+            const el = document.getElementById("adm-sch-error");
+            if (!el) return;
+            el.textContent = text || "";
+            el.hidden = !text;
+        }
+
+        function setScheduleStatus(lines) {
+            const box = document.getElementById("adm-sch-status");
+            if (box) box.innerHTML = lines.map((t) => `<p>${esc(t)}</p>`).join("");
+        }
+
+        function syncScheduleAddButton() {
+            const add = document.getElementById("adm-sch-add");
+            const list = document.getElementById("adm-sch-times");
+            if (add && list) add.disabled = list.children.length >= SCHEDULE_MAX_TIMES;
+        }
+
+        function addScheduleTimeRow(value) {
+            const list = document.getElementById("adm-sch-times");
+            if (!list || list.children.length >= SCHEDULE_MAX_TIMES) return null;
+            const row = document.createElement("div");
+            row.className = "angels-row";
+            row.innerHTML =
+                `<input type="time" class="angels-input" value="${escAttr(value || "")}" />` +
+                '<button type="button" class="angels-btn angels-btn--sm">✕</button>';
+            row.querySelector("button").addEventListener("click", () => {
+                row.remove();
+                labelScheduleRows();
+                syncScheduleAddButton();
+                document.getElementById("adm-sch-add")?.focus();
+            });
+            list.appendChild(row);
+            labelScheduleRows();
+            syncScheduleAddButton();
+            return row;
+        }
+
+        function labelScheduleRows() {
+            document.querySelectorAll("#adm-sch-times > div").forEach((row, i) => {
+                row.querySelector("input")?.setAttribute("aria-label", `Horario ${i + 1}`);
+                row.querySelector("button")?.setAttribute("aria-label", `Quitar horario ${i + 1}`);
+            });
+        }
+
+        function scheduleStatusLines(plan) {
+            const lines = [];
+            if (!plan.activo) {
+                lines.push("El envío automático está apagado: los mensajes solo salen con Ejecutar cola ahora.");
+            } else if (plan.proxima) {
+                lines.push(`Próximo envío: ${formatScheduleNext(plan.proxima)}`);
+            }
+            const ready = Number(plan.listos) || 0;
+            const sent = Number(plan.enviados) || 0;
+            const total = Number(plan.total) || 0;
+            lines.push(
+                `Esta semana: ${ready} ${ready === 1 ? "listo" : "listos"} para enviar, ${sent} ${
+                    sent === 1 ? "enviado" : "enviados"
+                }, de ${total} ${total === 1 ? "Ángel" : "Ángeles"}`
+            );
+            return lines;
+        }
+
+        function renderSchedule(plan) {
+            const form = document.getElementById("adm-sch-form");
+            const list = document.getElementById("adm-sch-times");
+            if (!form || !list) return;
+            document.getElementById("adm-sch-active").checked = Boolean(plan.activo);
+            document.getElementById("adm-sch-day").value = String(plan.dia ?? 3);
+            list.innerHTML = "";
+            (Array.isArray(plan.horas) ? plan.horas : []).forEach((h) => addScheduleTimeRow(String(h)));
+            syncScheduleAddButton();
+            setScheduleStatus(scheduleStatusLines(plan));
+            form.hidden = false;
+        }
+
+        async function loadSchedule() {
+            if (!resolved || admSchSaving) return;
+            const form = document.getElementById("adm-sch-form");
+            const own = document.getElementById("adm-sch-own");
+            const intro = document.getElementById("adm-sch-intro");
+            if (form) form.hidden = true;
+            if (own) own.hidden = true;
+            if (intro) intro.hidden = false;
+            setScheduleError("");
+            setScheduleStatus([]);
+            try {
+                const res = await api.postSender(resolved.sender_exec_url, resolved.secret, { action: "get_sender_info" });
+                const plan = (res.data || res).schedule;
+                if (!plan) {
+                    if (own) own.hidden = false;
+                    if (intro) intro.hidden = true;
+                    return;
+                }
+                renderSchedule(plan);
+            } catch (e) {
+                setScheduleStatus([`No se pudo cargar el horario: ${e.message || "error de conexión"}`]);
+            }
+        }
+
+        document.getElementById("adm-sch-add")?.addEventListener("click", () => {
+            addScheduleTimeRow("")?.querySelector("input")?.focus();
+        });
+
+        document.getElementById("adm-sch-save")?.addEventListener("click", async () => {
+            if (!resolved || admSchSaving) return;
+            const form = document.getElementById("adm-sch-form");
+            const btn = document.getElementById("adm-sch-save");
+            const activo = document.getElementById("adm-sch-active").checked;
+            const dia = Number(document.getElementById("adm-sch-day").value);
+            const horas = Array.from(document.querySelectorAll("#adm-sch-times input"), (inp) => inp.value);
+            if (horas.some((h) => !h)) {
+                setScheduleError("Completa cada horario o quítalo con ✕.");
+                return;
+            }
+            if (new Set(horas).size !== horas.length) {
+                setScheduleError("Hay horarios repetidos: deja solo uno de cada uno.");
+                return;
+            }
+            if (activo && !horas.length) {
+                setScheduleError("Para encender el envío automático se requiere al menos un horario.");
+                return;
+            }
+            horas.sort();
+            setScheduleError("");
+            admSchSaving = true;
+            form.disabled = true;
+            btn.textContent = "Guardando…";
+            try {
+                const res = await api.postSender(resolved.sender_exec_url, resolved.secret, {
+                    action: "save_schedule",
+                    schedule: { activo, dia, horas }
+                });
+                const plan = (res.data || res).schedule;
+                if (!plan) throw new Error("El Emisor no confirmó el horario guardado.");
+                renderSchedule(plan);
+                showMessage("Horarios guardados.", "success");
+            } catch (e) {
+                setScheduleError(`No se pudo guardar: ${e.message || "revisa la conexión y vuelve a intentarlo."}`);
+            } finally {
+                admSchSaving = false;
+                form.disabled = false;
+                btn.textContent = "Guardar horarios";
+            }
+        });
 
         /* ——— Pestaña «Mensajes»: Ángeles + estado semanal + vista previa del correo redactado ——— */
         let admMsgWeek = "";
@@ -3520,6 +3692,7 @@
                 const adPanel = document.querySelector(`[data-adpanel="${id}"]`);
                 if (id === "angeles" && resolved) await withLocalPanelLoading(adPanel, () => loadAngelesTable());
                 if (id === "messages" && resolved) await withLocalPanelLoading(adPanel, () => loadAdminMessages());
+                if (id === "schedule" && resolved) await withLocalPanelLoading(adPanel, () => loadSchedule());
                 if (id === "maint" && resolved) await withLocalPanelLoading(adPanel, () => loadPendientes());
             });
         });
@@ -3591,7 +3764,7 @@
                 if (d.started != null) {
                     showMessage(
                         d.started
-                            ? `Envío en curso: ${d.queued || 0} mensaje(s) en cola. Salen uno a uno, cada 1 a 3 minutos; refresca la tabla para ver el avance.`
+                            ? `Envío en curso: ${d.queued || 0} mensaje(s) en cola. Salen uno a uno, con unos minutos entre cada uno; refresca la tabla para ver el avance.`
                             : "No hay mensajes en cola para enviar.",
                         "success",
                         11000

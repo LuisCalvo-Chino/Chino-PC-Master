@@ -4652,6 +4652,42 @@ main {
     font-size: 0.82rem;
 }
 
+/* Pestaña «Envío automático» (panel organizador). */
+.angels-sched {
+    max-width: 34rem;
+}
+
+.angels-sched__status p {
+    margin: 0.35rem 0;
+    font-size: 0.9rem;
+}
+
+.angels-sched__form {
+    border: 0;
+    margin: 0.75rem 0 0;
+    padding: 0;
+    min-width: 0;
+}
+
+.angels-sched__form[hidden] {
+    display: none;
+}
+
+.angels-sched__form .angels-input {
+    color-scheme: dark;
+}
+
+.angels-sched__form select {
+    display: block;
+    margin-top: 0.35rem;
+}
+
+.angels-sched__times {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0.35rem 0 0.5rem;
+}
+
 .angels-grad-fields {
     display: flex;
     flex-wrap: wrap;
