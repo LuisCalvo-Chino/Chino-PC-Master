@@ -1,8 +1,46 @@
 <section class="angels-root content-section" id="angels-root" aria-label="Ángeles Secreto">
+    <svg style="display:none" aria-hidden="true">
+        <symbol id="ang-i-color" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.5 0 2-1 1.5-2.2-.6-1.4.3-2.8 1.8-2.8H18c1.5 0 2.5-1.2 2.5-3A8.7 8.7 0 0 0 12 3.5z"/><path d="M7.5 12h.01M9.5 8h.01M14.5 8h.01"/></symbol>
+        <symbol id="ang-i-gente" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5c2.1.8 3.5 2.8 3.5 5.5"/></symbol>
+        <symbol id="ang-i-correo" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6.5L20.5 7"/></symbol>
+        <symbol id="ang-i-agenda" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14.5h3"/></symbol>
+        <symbol id="ang-i-llave" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 1 5-1l-2.7 2.7 1 2 2 .3 1-1a4 4 0 0 1-5.6 4L8 20.5a2 2 0 0 1-3-3l7.2-7.2a4 4 0 0 1 2.3-3.8z" transform="translate(-.5 0)"/></symbol>
+        <symbol id="ang-i-pluma" viewBox="0 0 24 24"><path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 2.8 0l.7.7a2 2 0 0 1 0 2.8L8.5 19z"/><path d="M14.5 6l3.5 3.5"/></symbol>
+        <symbol id="ang-i-chat" viewBox="0 0 24 24"><path d="M4 20l1.3-4A8 8 0 1 1 8.3 18.8z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/></symbol>
+        <symbol id="ang-i-reporte" viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/></symbol>
+        <symbol id="ang-i-seguridad" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.5-3 7.8-7.5 9.5-4.5-1.7-7.5-5-7.5-9.5V6z"/><path d="M8.8 12l2.3 2.3 4.2-4.4"/></symbol>
+        <symbol id="ang-i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.2l2.5 2.5 5-5.2"/></symbol>
+        <symbol id="ang-i-reloj" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+        <symbol id="ang-i-aviso" viewBox="0 0 24 24"><path d="M12 4l9 15.5H3z"/><path d="M12 10v4M12 16.8v.01"/></symbol>
+        <symbol id="ang-i-falla" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.3 9.3l5.4 5.4M14.7 9.3l-5.4 5.4"/></symbol>
+        <symbol id="ang-i-otra" viewBox="0 0 24 24"><path d="M20 8.5A8.5 8.5 0 0 0 4.5 8M4 15.5A8.5 8.5 0 0 0 19.5 16"/><path d="M4 4v4.2h4.2M20 20v-4.2h-4.2"/></symbol>
+        <symbol id="ang-i-vuelve" viewBox="0 0 24 24"><path d="M9 5L4 10l5 5"/><path d="M4 10h10.5a5 5 0 0 1 0 10H12"/></symbol>
+        <symbol id="ang-i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+        <symbol id="ang-i-hora" viewBox="0 0 24 24"><path d="M12 5.5V12l4 2.5"/></symbol>
+        <symbol id="ang-i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></symbol>
+        <symbol id="ang-i-giro" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 1-8.5 8.5"/></symbol>
+        <symbol id="ang-i-pausa" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+        <symbol id="ang-i-buzon" viewBox="0 0 24 24"><path d="M4 19v-8a4 4 0 0 1 8 0v8H4zM8 7h8a4 4 0 0 1 4 4v8h-8"/><path d="M15 7V4h3"/></symbol>
+        <symbol id="ang-i-comp" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/></symbol>
+        <symbol id="ang-i-baja" viewBox="0 0 24 24"><path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M4.5 20h15"/></symbol>
+        <symbol id="ang-i-ojo" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+        <symbol id="ang-i-liga" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3.1-3.1a4 4 0 0 0-5.7-5.7L12 6.3"/><path d="M14 10a4 4 0 0 0-5.7 0l-3.1 3.1a4 4 0 0 0 5.7 5.7l1.1-1.1"/></symbol>
+        <symbol id="ang-i-img" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="8.7" cy="9.5" r="1.5"/><path d="M4 17l5-4.5 3.5 3 3-2.5 5 4"/></symbol>
+        <symbol id="ang-i-b" viewBox="0 0 24 24"><path d="M7.5 5h5.3a3.4 3.4 0 0 1 0 7H7.5zM7.5 12h6.3a3.5 3.5 0 0 1 0 7H7.5z"/></symbol>
+        <symbol id="ang-i-it" viewBox="0 0 24 24"><path d="M10 5h7M7 19h7M14 5l-4 14"/></symbol>
+        <symbol id="ang-i-su" viewBox="0 0 24 24"><path d="M7 4.5V11a5 5 0 0 0 10 0V4.5M6 20h12"/></symbol>
+        <symbol id="ang-i-iz" viewBox="0 0 24 24"><path d="M4 6h16M4 10h10M4 14h16M4 18h10"/></symbol>
+        <symbol id="ang-i-ce" viewBox="0 0 24 24"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></symbol>
+        <symbol id="ang-i-de" viewBox="0 0 24 24"><path d="M4 6h16M10 10h10M4 14h16M10 18h10"/></symbol>
+        <symbol id="ang-i-ju" viewBox="0 0 24 24"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></symbol>
+        <symbol id="ang-i-envia" viewBox="0 0 24 24"><path d="M20.5 3.5L10 14M20.5 3.5L14 20.5l-4-6.5-6.5-4z"/></symbol>
+        <symbol id="ang-i-duda" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.7a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2.9-1.2 1.7M12 16.4v.01"/></symbol>
+    </svg>
     <div id="angels-public-bar" class="angels-public-bar" hidden>
-        <a href="#" class="angels-public-bar__brand" id="angels-public-home-link">Chino PC Master</a>
+        <img class="angels-public-bar__brand" src="imagenes/angeles/logo-angeles-secretos.webp" alt="Ángeles Secretos" width="480" height="325" decoding="async" />
         <span class="angels-public-bar__sep">·</span>
         <span class="angels-public-bar__tag" id="angels-public-bar-mode">Ángeles</span>
+        <a href="https://chinopcmaster.com/#angeles-secretos" class="angels-public-bar__duda" target="_blank" rel="noopener noreferrer" title="Qué es Ángeles Secretos" aria-label="Qué es Ángeles Secretos (se abre en otra pestaña)"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-duda"></use></svg></a>
     </div>
 
     <div class="angels-hero" id="angels-hero-block">
@@ -283,11 +321,11 @@
         </div>
         <div id="angels-admin-app" class="angels-app" hidden>
             <nav class="angels-tabs" role="tablist" aria-label="Admin">
-                <button type="button" class="angels-tab is-active" data-adtab="design">Diseño email</button>
-                <button type="button" class="angels-tab" data-adtab="angeles">Ángeles</button>
-                <button type="button" class="angels-tab" data-adtab="messages">Mensajes</button>
-                <button type="button" class="angels-tab" data-adtab="schedule">Envío automático</button>
-                <button type="button" class="angels-tab" data-adtab="maint">Mantenimiento</button>
+                <button type="button" class="angels-tab is-active" data-adtab="design"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-color"></use></svg><span class="ang-tab__l">Diseño email</span><span class="ang-tab__s">Diseño</span></button>
+                <button type="button" class="angels-tab" data-adtab="angeles"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-gente"></use></svg><span class="ang-tab__l">Ángeles</span><span class="ang-tab__s">Ángeles</span></button>
+                <button type="button" class="angels-tab" data-adtab="messages"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-correo"></use></svg><span class="ang-tab__l">Mensajes</span><span class="ang-tab__s">Mensajes</span></button>
+                <button type="button" class="angels-tab" data-adtab="schedule"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-agenda"></use></svg><span class="ang-tab__l">Envío automático</span><span class="ang-tab__s">Envío</span></button>
+                <button type="button" class="angels-tab" data-adtab="maint"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-llave"></use></svg><span class="ang-tab__l">Mantenimiento</span><span class="ang-tab__s">Ajustes</span></button>
             </nav>
             <div class="angels-tab-panels">
                 <div class="angels-tab-panel is-active" data-adpanel="design">
@@ -482,10 +520,10 @@
                                 <p class="angels-hint">Mantiene fondos y textos tal como los diseñaste en Gmail y en las apps compatibles. Revísalo con el selector de simulación de la vista previa y, antes de usarlo en el evento, envíate un correo de prueba.</p>
                                 <p class="angels-dark-warn" id="adm-dark-warn" hidden></p>
                             </section>
-                            <button type="button" class="angels-btn angels-btn--primary angels-mt" id="adm-save-design">Guardar diseño</button>
+                            <div class="ang-guardar"><button type="button" class="angels-btn angels-btn--primary angels-mt" id="adm-save-design">Guardar diseño</button></div>
                         </div>
                         <div class="angels-preview-col">
-                            <button type="button" class="angels-preview-toggle angels-btn" id="adm-preview-toggle">Vista previa</button>
+                            <button type="button" class="angels-preview-toggle angels-btn" id="adm-preview-toggle"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-ojo"></use></svg>Vista previa</button>
                             <div class="angels-preview-box angels-glass" id="adm-preview-box">
                                 <div class="angels-preview-header">
                                     <span class="angels-preview-title">Vista Previa</span>
@@ -494,7 +532,7 @@
                                         <option value="full">Modo oscuro · Gmail iPhone</option>
                                         <option value="partial">Modo oscuro · Gmail Android / Outlook</option>
                                     </select>
-                                    <button type="button" class="angels-btn angels-btn--sm" id="adm-download-html">Descarga HTML</button>
+                                    <button type="button" class="angels-btn angels-btn--sm" id="adm-download-html"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-baja"></use></svg>Descarga HTML</button>
                                 </div>
                                 <iframe class="angels-preview-frame" sandbox="allow-same-origin" id="adm-preview-frame" title="Vista previa email"></iframe>
                             </div>
@@ -524,27 +562,21 @@
                     </p>
                 </div>
                 <div class="angels-tab-panel" data-adpanel="messages">
-                    <div class="angels-split angels-split--preview-tall">
-                        <div class="angels-editor-col">
-                            <div class="angels-row angels-mb">
-                                <label>Semana
+                    <header class="ang-semana">
+                        <div class="ang-semana__cab">
+                            <h2 class="ang-semana__titulo" id="ang-msg-titulo"></h2>
+                            <p class="ang-semana__proximo" id="ang-msg-proximo" hidden></p>
+                            <div class="ang-semana__ctl">
+                                <label><span class="ang-sr">Semana</span>
                                     <select id="adm-msg-week" class="angels-input"></select>
                                 </label>
-                                <button type="button" class="angels-btn" id="adm-msg-reload">Refrescar</button>
+                                <button type="button" class="angels-btn" id="adm-msg-reload"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-otra"></use></svg>Refrescar</button>
                             </div>
-                            <div class="angels-status-legend angels-glass" role="note" aria-label="Significado de los estados">
-                                <p class="angels-status-legend__title">Estados del mensaje</p>
-                                <ul class="angels-status-legend__list">
-                                    <li><span class="angels-status-legend__badge">⚠️ Por redactar</span> — El Ángel aún no ha guardado mensaje para esa semana.</li>
-                                    <li><span class="angels-status-legend__badge">📧 Envío pendiente</span> — El mensaje está en cola; los correos salen uno a uno, con unos minutos entre cada uno.</li>
-                                    <li><span class="angels-status-legend__badge">✅ Enviado</span> — El correo ya salió hacia el Angelado desde el Gmail del proyecto.</li>
-                                    <li><span class="angels-status-legend__badge">✅ Enviado por Sistema</span> — Salió desde angelessecretos@chinopcmaster.com porque el Gmail del proyecto llegó a su límite o Gmail bloqueó un envío.</li>
-                                    <li><span class="angels-status-legend__badge">🔁 Reintentando envío</span> — Falló un intento; se vuelve a intentar solo, hasta 3 veces.</li>
-                                    <li><span class="angels-status-legend__badge">❌ Falló — revisar</span> — No salió después de 3 intentos; el motivo está en Mantenimiento.</li>
-                                    <li><span class="angels-status-legend__badge">↩️ Rebotó — dirección inválida</span> — El correo del Angelado no existe; corrígelo en la tabla Ángeles.</li>
-                                </ul>
-                            </div>
-                            <p class="angels-hint" id="adm-msg-hint">Pulsa ✉️ en un Ángel para ver en la Vista Previa el mensaje que tiene preparado o que ya se envió.</p>
+                        </div>
+                        <div class="ang-mapa" id="ang-msg-mapa" aria-hidden="true" hidden></div>
+                    </header>
+                    <div class="angels-split angels-split--preview-tall">
+                        <div class="angels-editor-col">
                             <div class="angels-table-wrap">
                                 <table class="angels-table angels-table--messages" id="adm-msg-table">
                                     <thead>
@@ -558,14 +590,15 @@
                                     <tbody></tbody>
                                 </table>
                             </div>
+                            <p class="angels-hint" id="adm-msg-hint">Pulsa <svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-correo"></use></svg><span class="ang-sr">el sobre</span> en un Ángel para ver en la Vista Previa el mensaje que tiene preparado o que ya se envió.</p>
                         </div>
                         <div class="angels-preview-col">
-                            <button type="button" class="angels-preview-toggle angels-btn" id="adm-msg-preview-toggle">Vista previa</button>
+                            <button type="button" class="angels-preview-toggle angels-btn" id="adm-msg-preview-toggle"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-ojo"></use></svg>Vista previa</button>
                             <div class="angels-preview-box angels-glass" id="adm-msg-preview-box">
                                 <div class="angels-preview-header">
                                     <span class="angels-preview-title">Vista Previa</span>
-                                    <button type="button" class="angels-btn angels-btn--sm" id="adm-msg-share" disabled title="Compartir este mensaje por WhatsApp como imagen">Compartir</button>
-                                    <button type="button" class="angels-btn angels-btn--sm" id="adm-msg-download-html" disabled>Descarga HTML</button>
+                                    <button type="button" class="angels-btn angels-btn--sm" id="adm-msg-share" disabled title="Compartir este mensaje por WhatsApp como imagen"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-comp"></use></svg>Compartir</button>
+                                    <button type="button" class="angels-btn angels-btn--sm" id="adm-msg-download-html" disabled><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-baja"></use></svg>Descarga HTML</button>
                                 </div>
                                 <p class="angels-preview-meta" id="adm-msg-preview-meta">Selecciona un Ángel de la lista.</p>
                                 <div class="angels-preview-empty" id="adm-msg-preview-empty">
@@ -574,6 +607,18 @@
                                 <iframe class="angels-preview-frame" sandbox="allow-same-origin" id="adm-msg-preview-frame" title="Vista previa del mensaje del Ángel" hidden></iframe>
                             </div>
                         </div>
+                    </div>
+                    <div class="angels-status-legend angels-glass" role="note" aria-label="Significado de los estados">
+                        <p class="angels-status-legend__title">Estados del mensaje</p>
+                        <ul class="angels-status-legend__list">
+                            <li><span class="angels-status-legend__badge ang-st ang-st--falta"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-pluma"></use></svg><span>Por redactar</span></span> — El Ángel aún no ha guardado mensaje para esa semana.</li>
+                            <li><span class="angels-status-legend__badge ang-st ang-st--espera"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-reloj"></use></svg><span>Envío pendiente</span></span> — El mensaje está en cola; los correos salen uno a uno, con unos minutos entre cada uno.</li>
+                            <li><span class="angels-status-legend__badge ang-st ang-st--ok"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-ok"></use></svg><span>Enviado</span></span> — El correo ya salió hacia el Angelado desde el Gmail del proyecto.</li>
+                            <li><span class="angels-status-legend__badge ang-st ang-st--ok"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-ok"></use></svg><span>Enviado por Sistema</span></span> — Salió desde angelessecretos@chinopcmaster.com porque el Gmail del proyecto llegó a su límite o Gmail bloqueó un envío.</li>
+                            <li><span class="angels-status-legend__badge ang-st ang-st--reintento"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-otra"></use></svg><span>Reintentando envío</span></span> — Falló un intento; se vuelve a intentar solo, hasta 3 veces.</li>
+                            <li><span class="angels-status-legend__badge ang-st ang-st--falla"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-falla"></use></svg><span>Falló — revisar</span></span> — No salió después de 3 intentos; el motivo está en Mantenimiento.</li>
+                            <li><span class="angels-status-legend__badge ang-st ang-st--rebote"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-vuelve"></use></svg><span>Rebotó — dirección inválida</span></span> — El correo del Angelado no existe; corrígelo en la tabla Ángeles.</li>
+                        </ul>
                     </div>
                 </div>
                 <div class="angels-tab-panel" data-adpanel="schedule">
@@ -621,7 +666,7 @@
                         </p>
                     </section>
                     <div class="angels-row angels-row--end">
-                        <button type="button" class="angels-btn" id="adm-reload-pend">Refrescar</button>
+                        <button type="button" class="angels-btn" id="adm-reload-pend"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-otra"></use></svg>Refrescar</button>
                         <button type="button" class="angels-btn angels-btn--danger" id="adm-run-queue-now">Ejecutar cola ahora</button>
                     </div>
                     <div class="angels-form-grid angels-glass">
@@ -653,10 +698,10 @@
     <div id="angels-user-wrap" class="angels-panel" hidden>
         <div class="angels-user-head" id="angels-user-head">
             <nav class="angels-tabs" role="tablist">
-                <button type="button" class="angels-tab is-active" data-utab="write">Redactar</button>
-                <button type="button" class="angels-tab" data-utab="replies">Respuestas</button>
-                <button type="button" class="angels-tab" data-utab="buddies">Asignaciones</button>
-                <button type="button" class="angels-tab" data-utab="status">Status semanal</button>
+                <button type="button" class="angels-tab is-active" data-utab="write"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-pluma"></use></svg><span class="ang-tab__l">Redactar</span><span class="ang-tab__s">Redactar</span></button>
+                <button type="button" class="angels-tab" data-utab="replies"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-chat"></use></svg><span class="ang-tab__l">Respuestas</span><span class="ang-tab__s">Respuestas</span></button>
+                <button type="button" class="angels-tab" data-utab="buddies"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-gente"></use></svg><span class="ang-tab__l">Asignaciones</span><span class="ang-tab__s">Asignaciones</span></button>
+                <button type="button" class="angels-tab" data-utab="status"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-reporte"></use></svg><span class="ang-tab__l">Status semanal</span><span class="ang-tab__s">Status</span></button>
             </nav>
         </div>
         <button
@@ -666,71 +711,91 @@
             aria-expanded="false"
             aria-controls="usr-preview-box"
         >
-            Vista Previa
+            <svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-ojo"></use></svg>Vista Previa
         </button>
         <div class="angels-tab-panels">
             <div class="angels-tab-panel is-active" data-upanel="write">
                 <div class="angels-split angels-split--user angels-split--preview-tall">
                     <div class="angels-editor-col">
-                        <label>Ángel
-                            <select id="usr-angel-select" class="angels-input" required>
-                                <option value="" disabled selected>Selecciona un Ángel</option>
-                            </select>
-                        </label>
-                        <p class="angels-angel-done-note" id="usr-angel-done-note" hidden></p>
-                        <p><strong>Angelado:</strong> <span id="usr-angelado-lbl">—</span></p>
-                        <label class="angels-design-label" for="usr-greeting">Saludo</label>
-                        <input
-                            type="text"
-                            id="usr-greeting"
-                            class="angels-input angels-input--greeting-short"
-                            maxlength="120"
-                            spellcheck="true"
-                            autocomplete="off"
-                            placeholder="Ej. Hola, un abrazo para ti."
-                        />
-                        <p class="angels-hint">Acá puedes colocar el saludo para tu Angelado. Recuerda que siempre podrás verificar el estado de tu mensaje en el menú de Vista Previa.</p>
-                        <div class="angels-rt-toolbar">
-                            <button type="button" class="angels-icon-btn" data-cmd="bold" title="Negrita"><b>B</b></button>
-                            <button type="button" class="angels-icon-btn" data-cmd="italic" title="Cursiva"><i>I</i></button>
-                            <button type="button" class="angels-icon-btn" data-cmd="underline" title="Subrayado"><u>U</u></button>
-                            <button type="button" class="angels-icon-btn angels-icon-btn--align" data-cmd="justifyLeft" title="Alinear a la izquierda" aria-label="Alinear a la izquierda">
-                                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12M2 6.33h8M2 9.67h12M2 13h8" /></svg>
-                            </button>
-                            <button type="button" class="angels-icon-btn angels-icon-btn--align" data-cmd="justifyCenter" title="Centrar" aria-label="Centrar">
-                                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12M4 6.33h8M2 9.67h12M4 13h8" /></svg>
-                            </button>
-                            <button type="button" class="angels-icon-btn angels-icon-btn--align" data-cmd="justifyRight" title="Alinear a la derecha" aria-label="Alinear a la derecha">
-                                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12M6 6.33h8M2 9.67h12M6 13h8" /></svg>
-                            </button>
-                            <button type="button" class="angels-icon-btn angels-icon-btn--align" data-cmd="justifyFull" title="Justificar (márgenes rectos)" aria-label="Justificar">
-                                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12M2 6.33h12M2 9.67h12M2 13h8" /></svg>
-                            </button>
-                            <button type="button" class="angels-icon-btn" id="usr-link-btn" title="Hipervínculo">🔗</button>
-                            <button type="button" class="angels-icon-btn" id="usr-img-btn" title="Subir imagen (ImgBB)" aria-label="Subir imagen (ImgBB)">🖼</button>
-                            <input type="file" id="usr-img-file" accept="image/*" hidden aria-hidden="true" tabindex="-1" />
-                        </div>
-                        <div id="usr-link-dialog" class="angels-rt-dialog angels-glass" hidden>
-                            <div class="angels-form-grid">
-                                <label>Texto visible <input type="text" id="usr-link-text" class="angels-input" placeholder="Ej. Google" /></label>
-                                <label>URL <input type="url" id="usr-link-url" class="angels-input" placeholder="https://..." /></label>
-                            </div>
-                            <div class="angels-row angels-row--end angels-mt">
-                                <button type="button" class="angels-btn angels-btn--sm" id="usr-link-cancel">Cancelar</button>
-                                <button type="button" class="angels-btn angels-btn--primary angels-btn--sm" id="usr-link-insert">Insertar</button>
+                        <div class="ang-paso ang-paso--angel">
+                            <span class="ang-paso__nodo" aria-hidden="true"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-gente"></use></svg></span>
+                            <div class="ang-paso__cuerpo">
+                                <label>Ángel
+                                    <select id="usr-angel-select" class="angels-input" required>
+                                        <option value="" disabled selected>Selecciona un Ángel</option>
+                                    </select>
+                                </label>
+                                <p class="angels-angel-done-note" id="usr-angel-done-note" hidden></p>
                             </div>
                         </div>
-                        <div id="usr-editor" class="angels-rich" contenteditable="true" aria-label="Cuerpo del mensaje"></div>
-                        <p id="usr-emoji-note" class="angels-emoji-note" role="status" aria-live="polite" hidden></p>
-                        <p class="angels-disclaimer">Tu Ángel Secreto — mensaje anónimo; no incluyas datos que te identifiquen si deseas mantener el anonimato.</p>
-                        <button type="button" class="angels-btn angels-btn--primary" id="usr-save-msg" disabled>Enviar a cola</button>
+                        <div class="ang-paso ang-paso--angelado">
+                            <span class="ang-paso__nodo" aria-hidden="true"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-correo"></use></svg></span>
+                            <div class="ang-paso__cuerpo">
+                                <p><strong>Angelado:</strong> <span id="usr-angelado-lbl">—</span></p>
+                            </div>
+                        </div>
+                        <div class="ang-paso ang-paso--mensaje">
+                            <span class="ang-paso__nodo" aria-hidden="true"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-pluma"></use></svg></span>
+                            <div class="ang-paso__cuerpo">
+                                <label class="angels-design-label" for="usr-greeting">Saludo</label>
+                                <input
+                                    type="text"
+                                    id="usr-greeting"
+                                    class="angels-input angels-input--greeting-short"
+                                    maxlength="120"
+                                    spellcheck="true"
+                                    autocomplete="off"
+                                    placeholder="Ej. Hola, un abrazo para ti."
+                                />
+                                <p class="angels-hint">Acá puedes colocar el saludo para tu Angelado. Recuerda que siempre podrás verificar el estado de tu mensaje en el menú de Vista Previa.</p>
+                                <div class="angels-rt-toolbar">
+                                    <button type="button" class="angels-icon-btn" data-cmd="bold" title="Negrita" aria-label="Negrita"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-b"></use></svg></button>
+                                    <button type="button" class="angels-icon-btn" data-cmd="italic" title="Cursiva" aria-label="Cursiva"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-it"></use></svg></button>
+                                    <button type="button" class="angels-icon-btn" data-cmd="underline" title="Subrayado" aria-label="Subrayado"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-su"></use></svg></button>
+                                    <button type="button" class="angels-icon-btn angels-icon-btn--align" data-cmd="justifyLeft" title="Alinear a la izquierda" aria-label="Alinear a la izquierda">
+                                        <svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-iz"></use></svg>
+                                    </button>
+                                    <button type="button" class="angels-icon-btn angels-icon-btn--align" data-cmd="justifyCenter" title="Centrar" aria-label="Centrar">
+                                        <svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-ce"></use></svg>
+                                    </button>
+                                    <button type="button" class="angels-icon-btn angels-icon-btn--align" data-cmd="justifyRight" title="Alinear a la derecha" aria-label="Alinear a la derecha">
+                                        <svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-de"></use></svg>
+                                    </button>
+                                    <button type="button" class="angels-icon-btn angels-icon-btn--align" data-cmd="justifyFull" title="Justificar (márgenes rectos)" aria-label="Justificar">
+                                        <svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-ju"></use></svg>
+                                    </button>
+                                    <button type="button" class="angels-icon-btn" id="usr-link-btn" title="Hipervínculo" aria-label="Hipervínculo"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-liga"></use></svg></button>
+                                    <button type="button" class="angels-icon-btn" id="usr-img-btn" title="Subir imagen (ImgBB)" aria-label="Subir imagen (ImgBB)"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-img"></use></svg></button>
+                                    <input type="file" id="usr-img-file" accept="image/*" hidden aria-hidden="true" tabindex="-1" />
+                                </div>
+                                <div id="usr-link-dialog" class="angels-rt-dialog angels-glass" hidden>
+                                    <div class="angels-form-grid">
+                                        <label>Texto visible <input type="text" id="usr-link-text" class="angels-input" placeholder="Ej. Google" /></label>
+                                        <label>URL <input type="url" id="usr-link-url" class="angels-input" placeholder="https://..." /></label>
+                                    </div>
+                                    <div class="angels-row angels-row--end angels-mt">
+                                        <button type="button" class="angels-btn angels-btn--sm" id="usr-link-cancel">Cancelar</button>
+                                        <button type="button" class="angels-btn angels-btn--primary angels-btn--sm" id="usr-link-insert">Insertar</button>
+                                    </div>
+                                </div>
+                                <div id="usr-editor" class="angels-rich" contenteditable="true" aria-label="Cuerpo del mensaje"></div>
+                                <p id="usr-emoji-note" class="angels-emoji-note" role="status" aria-live="polite" hidden></p>
+                            </div>
+                        </div>
+                        <div class="ang-paso ang-paso--envio">
+                            <span class="ang-paso__nodo" aria-hidden="true"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-envia"></use></svg></span>
+                            <div class="ang-paso__cuerpo">
+                                <p class="angels-disclaimer"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-seguridad"></use></svg><span>Tu Ángel Secreto — mensaje anónimo; no incluyas datos que te identifiquen si deseas mantener el anonimato.</span></p>
+                                <button type="button" class="angels-btn angels-btn--primary" id="usr-save-msg" disabled>Enviar a cola</button>
+                            </div>
+                        </div>
                     </div>
                     <div class="angels-preview-col">
                         <button type="button" class="angels-preview-toggle angels-btn" id="usr-preview-toggle">Vista previa</button>
                         <div class="angels-preview-box angels-glass" id="usr-preview-box">
                             <div class="angels-preview-header">
                                 <span class="angels-preview-title">Vista Previa</span>
-                                <button type="button" class="angels-btn angels-btn--sm" id="usr-download-html">Descarga HTML</button>
+                                <button type="button" class="angels-btn angels-btn--sm" id="usr-download-html"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-baja"></use></svg>Descarga HTML</button>
                             </div>
                             <iframe class="angels-preview-frame" sandbox="allow-same-origin" id="usr-preview-frame" title="Vista previa"></iframe>
                         </div>
@@ -744,18 +809,24 @@
                 <ul id="usr-buddies-list" class="angels-simple-list"></ul>
             </div>
             <div class="angels-tab-panel" data-upanel="status">
-                <div class="angels-row angels-mb">
-                    <label>Semana: 
-                        <select id="usr-status-week" class="angels-input"></select>
-                    </label>
-                </div>
+                <header class="ang-semana">
+                    <div class="ang-semana__cab">
+                        <h2 class="ang-semana__titulo" id="ang-st-titulo"></h2>
+                        <div class="ang-semana__ctl">
+                            <label><span class="ang-sr">Semana: </span>
+                                <select id="usr-status-week" class="angels-input"></select>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="ang-mapa" id="ang-st-mapa" aria-hidden="true" hidden></div>
+                </header>
                 <div class="angels-status-legend angels-glass" role="note" aria-label="Significado de los estados">
                     <p class="angels-status-legend__title">Estados del mensaje</p>
                     <ul class="angels-status-legend__list">
-                        <li><span class="angels-status-legend__badge">⚠️ Por redactar</span> — Aún no hay mensaje en cola para ese Ángel en la semana seleccionada.</li>
-                        <li><span class="angels-status-legend__badge">📧 Envío pendiente</span> — El mensaje ya está guardado y espera el envío programado (cola / horario del evento).</li>
-                        <li><span class="angels-status-legend__badge">✅ Enviado</span> — El correo ya fue enviado al Angelado.</li>
-                        <li><span class="angels-status-legend__badge">❌ Error</span> — Hubo un fallo al enviar; contacta al organizador.</li>
+                        <li><span class="angels-status-legend__badge ang-st ang-st--falta"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-pluma"></use></svg><span>Por redactar</span></span> — Aún no hay mensaje en cola para ese Ángel en la semana seleccionada.</li>
+                        <li><span class="angels-status-legend__badge ang-st ang-st--espera"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-reloj"></use></svg><span>Envío pendiente</span></span> — El mensaje ya está guardado y espera el envío programado (cola / horario del evento).</li>
+                        <li><span class="angels-status-legend__badge ang-st ang-st--ok"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-ok"></use></svg><span>Enviado</span></span> — El correo ya fue enviado al Angelado.</li>
+                        <li><span class="angels-status-legend__badge ang-st ang-st--falla"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-falla"></use></svg><span>Error</span></span> — Hubo un fallo al enviar; contacta al organizador.</li>
                     </ul>
                 </div>
                 <div class="angels-table-wrap">
@@ -770,6 +841,13 @@
                     </table>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <div id="ang-carga" class="ang-carga" role="status" aria-live="polite">
+        <div class="cpm-app-loader__inner">
+            <div class="cpm-app-loader__spinner" aria-hidden="true"></div>
+            <p class="cpm-app-loader__text tech-font">Cargando…</p>
         </div>
     </div>
 
@@ -799,7 +877,7 @@
     <div id="angels-notice" class="angels-modal angels-notice" hidden role="dialog" aria-modal="true" aria-labelledby="angels-notice-title">
         <div class="angels-modal__backdrop"></div>
         <div class="angels-modal__card angels-glass">
-            <p class="angels-notice__icon" id="angels-notice-icon" aria-hidden="true">✅</p>
+            <p class="angels-notice__icon" id="angels-notice-icon" aria-hidden="true"><svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-ok"></use></svg></p>
             <h3 id="angels-notice-title">Listo</h3>
             <p class="angels-notice__text" id="angels-notice-text"></p>
             <p class="angels-notice__detail tech-font" id="angels-notice-detail" hidden></p>

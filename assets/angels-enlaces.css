@@ -1,0 +1,2615 @@
+/* ==========================================================================
+   ÁNGELES SECRETOS · vistas #a/ (organizador) y #u/ (participante)
+   Diseño «Circuito · Petróleo · menú lateral». Solo visual.
+   Todo selector empieza por body.cpm-angels-standalone: el panel Maestro no cambia.
+   ========================================================================== */
+body.cpm-angels-standalone {
+    --ang-cyan: #00ffff;
+    --ang-carbon: #212121;
+    --ang-g1: #21303a;
+    --ang-g2: #18242b;
+    --ang-g3: #2f424d;
+    --ang-field: #1a1a1a;
+    --ang-control: rgba(255, 255, 255, 0.38);
+    --ang-line: rgba(255, 255, 255, 0.1);
+    --ang-text: #e0e0e0;
+    --ang-soft: #a8a8a8;
+    --ang-soft2: #b8b8b8;
+    --ang-ok: #8cc7a8;
+    --ang-falta: #e3be62;
+    --ang-aviso: #d9b871;
+    --ang-falla: #ee9a90;
+    --ang-espera: #a9c3cb;
+    --ang-trazo: #6f8d93;
+    --ang-mono: "Roboto Mono", ui-monospace, monospace;
+    --ang-ease: 133ms cubic-bezier(0.65, 0, 0.35, 1);
+    --ang-rail: 116px;
+    --ang-px: 36px;
+    --ang-bar: calc(76px + env(safe-area-inset-bottom, 0px));
+    color-scheme: dark;
+    background: var(--ang-carbon);
+    scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+}
+
+/* <main> con overflow propio anularía position: sticky (franja «Vista Previa», columnas de vista previa). */
+body.cpm-angels-standalone main {
+    overflow: visible;
+}
+
+body.cpm-angels-standalone #main-content {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+}
+
+/* Sin animación ni transform en la raíz: los elementos fijos se anclan a la pantalla. */
+body.cpm-angels-standalone #angels-root {
+    max-width: none;
+    min-height: 100vh;
+    margin: 0;
+    padding: 0 0 0 var(--ang-rail);
+    border: 0;
+    animation: none;
+    transform: none;
+    color: var(--ang-text);
+    line-height: 1.5;
+    text-align: left;
+}
+
+body.cpm-angels-standalone #angels-root section {
+    padding: 0;
+}
+
+body.cpm-angels-standalone #angels-root [hidden] {
+    display: none !important;
+}
+
+body.cpm-angels-standalone #angels-root * {
+    scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+}
+
+body.cpm-angels-standalone #angels-root ::selection {
+    background: var(--ang-g3);
+    color: #ffffff;
+}
+
+body.cpm-angels-standalone #angels-root .ang-ic {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+body.cpm-angels-standalone #angels-root .ang-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* ---------- Tipografía ---------- */
+body.cpm-angels-standalone #angels-root p {
+    max-width: 65ch;
+    line-height: 1.5;
+    text-wrap: pretty;
+}
+
+body.cpm-angels-standalone #angels-root .angels-card-title,
+body.cpm-angels-standalone #angels-root .angels-modal__card h3,
+body.cpm-angels-standalone #angels-root .angels-busy__title {
+    margin: 0;
+    font-family: "Orbitron", sans-serif;
+    font-weight: 800;
+    font-size: 1.5rem;
+    line-height: 1.15;
+    letter-spacing: 0.02em;
+    color: #ffffff;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+}
+
+body.cpm-angels-standalone #angels-root .angels-design-section__title,
+body.cpm-angels-standalone #angels-root .angels-status-legend__title,
+body.cpm-angels-standalone #angels-root .angels-preview-title {
+    margin: 0 0 12px;
+    font-family: "Inter", sans-serif;
+    font-weight: 700;
+    font-size: 1.125rem;
+    line-height: 1.25;
+    letter-spacing: 0;
+    text-transform: none;
+    color: #ffffff;
+    text-wrap: balance;
+}
+
+body.cpm-angels-standalone #angels-root .angels-hint {
+    margin: 8px 0 0;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    color: var(--ang-soft2);
+}
+
+body.cpm-angels-standalone #angels-root .angels-hint strong {
+    color: var(--ang-text);
+}
+
+body.cpm-angels-standalone #angels-root .angels-hint code {
+    font-family: var(--ang-mono);
+    font-size: 0.8125rem;
+    color: var(--ang-text);
+    overflow-wrap: anywhere;
+}
+
+body.cpm-angels-standalone #angels-root .angels-hint .ang-ic {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    vertical-align: -3px;
+}
+
+body.cpm-angels-standalone #angels-root small {
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: var(--ang-soft2);
+}
+
+body.cpm-angels-standalone #angels-root .angels-error {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--ang-falla);
+}
+
+body.cpm-angels-standalone #angels-root .angels-glass {
+    background: var(--ang-g1);
+    border: 1px solid var(--ang-line);
+    border-radius: 12px;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+/* ---------- Botones: borde por defecto, cian solo en el principal ---------- */
+body.cpm-angels-standalone #angels-root .angels-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 48px;
+    margin-left: 0;
+    padding: 0 20px;
+    border: 1px solid var(--ang-control);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ang-text);
+    box-shadow: none;
+    font-family: var(--ang-mono);
+    font-weight: 700;
+    font-size: 0.875rem;
+    line-height: 1.2;
+    text-align: center;
+    cursor: pointer;
+    transition: background-color var(--ang-ease), color var(--ang-ease), border-color var(--ang-ease), transform var(--ang-ease);
+}
+
+body.cpm-angels-standalone #angels-root .angels-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+body.cpm-angels-standalone #angels-root .angels-btn--primary {
+    background: var(--ang-cyan);
+    border-color: var(--ang-cyan);
+    color: var(--ang-carbon);
+}
+
+body.cpm-angels-standalone #angels-root .angels-btn--primary:hover {
+    background: #8affff;
+    border-color: #8affff;
+}
+
+body.cpm-angels-standalone #angels-root .angels-table .angels-btn--danger {
+    border-color: var(--ang-falla);
+    color: var(--ang-falla);
+}
+
+body.cpm-angels-standalone #angels-root .angels-table .angels-btn--danger:hover {
+    background: rgba(238, 154, 144, 0.12);
+}
+
+body.cpm-angels-standalone #angels-root .angels-btn:active,
+body.cpm-angels-standalone #angels-root .angels-icon-btn:active,
+body.cpm-angels-standalone #angels-root .angels-tab:active {
+    transform: scale(0.97);
+}
+
+body.cpm-angels-standalone #angels-root .angels-btn:disabled {
+    opacity: 1;
+    background: #2b2b2b;
+    border-color: var(--ang-line);
+    color: var(--ang-soft);
+}
+
+body.cpm-angels-standalone #angels-root :is(button, summary, a, input, select, textarea, iframe, [contenteditable]):focus-visible {
+    outline: 2px solid var(--ang-cyan);
+    outline-offset: 2px;
+}
+
+body.cpm-angels-standalone #angels-root iframe:focus {
+    outline: 2px solid var(--ang-cyan);
+    outline-offset: 2px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-btn--primary:focus-visible {
+    outline-offset: 3px;
+}
+
+/* ---------- Campos ---------- */
+body.cpm-angels-standalone #angels-root :is(.angels-input, select, .angels-rich) {
+    background-color: var(--ang-field);
+    border: 1px solid var(--ang-control);
+    border-radius: 10px;
+    caret-color: var(--ang-cyan);
+}
+
+body.cpm-angels-standalone #angels-root select {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c4c4' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    background-size: 20px;
+}
+
+body.cpm-angels-standalone #angels-root :is(.angels-input, select) {
+    color: var(--ang-text);
+    max-width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    padding: 8px 14px;
+    font-family: "Inter", sans-serif;
+    font-size: 1rem;
+    line-height: 1.5;
+}
+
+body.cpm-angels-standalone #angels-root .angels-input::placeholder {
+    color: var(--ang-soft);
+    opacity: 1;
+}
+
+body.cpm-angels-standalone #angels-root label {
+    color: var(--ang-text);
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.45;
+}
+
+body.cpm-angels-standalone #angels-root :is(.angels-form-grid, .angels-design-label, .angels-grad-fields, .ang-paso) label > :is(input.angels-input, select),
+body.cpm-angels-standalone #angels-root label.angels-design-label > :is(input.angels-input, select) {
+    display: block;
+    width: 100%;
+    margin-top: 6px;
+    font-weight: 400;
+}
+
+body.cpm-angels-standalone #angels-root .angels-row {
+    gap: 8px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-row > label:not(.angels-design-check) {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-mt {
+    margin-top: 16px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-design-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    font-size: 0.875rem;
+    font-weight: 400;
+}
+
+body.cpm-angels-standalone #angels-root input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 auto;
+    accent-color: var(--ang-cyan);
+    cursor: pointer;
+}
+
+body.cpm-angels-standalone #angels-root input[type="color"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 56px;
+    height: 44px;
+    flex: 0 0 auto;
+    padding: 4px;
+    border: 1px solid var(--ang-control);
+    border-radius: 8px;
+    background: var(--ang-field);
+    cursor: pointer;
+}
+
+body.cpm-angels-standalone #angels-root input[type="color"]::-webkit-color-swatch-wrapper {
+    padding: 0;
+}
+
+body.cpm-angels-standalone #angels-root input[type="color"]::-webkit-color-swatch {
+    border: 0;
+    border-radius: 4px;
+}
+
+body.cpm-angels-standalone #angels-root input[type="color"]::-moz-color-swatch {
+    border: 0;
+    border-radius: 4px;
+}
+
+/* El campo de hora mueve el foco a sus partes internas: el contorno se mantiene en el campo. */
+body.cpm-angels-standalone #angels-root input[type="time"]:is(:focus, :focus-within) {
+    outline: 2px solid var(--ang-cyan);
+    outline-offset: 2px;
+}
+
+/* ---------- Menú: riel lateral (PC) ---------- */
+body.cpm-angels-standalone #angels-root .angels-public-bar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: var(--ang-rail);
+    margin: 0;
+    padding: 24px 6px 20px;
+    background: var(--ang-g2);
+    border: 0;
+    border-radius: 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-public-bar__brand {
+    display: block;
+    width: 96px;
+    height: auto;
+    flex: 0 0 auto;
+}
+
+body.cpm-angels-standalone #angels-root .angels-public-bar__duda {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    border-radius: 50%;
+    color: var(--ang-soft);
+    text-decoration: none;
+}
+
+body.cpm-angels-standalone #angels-root .angels-public-bar__duda:is(:hover, :focus-visible) {
+    color: #ffffff;
+}
+
+body.cpm-angels-standalone #angels-root .angels-public-bar__duda .ang-ic {
+    width: 20px;
+    height: 20px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-public-bar__sep {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+body.cpm-angels-standalone #angels-root .angels-public-bar__tag {
+    margin-top: auto;
+    font-family: var(--ang-mono);
+    font-size: 0.78125rem;
+    color: var(--ang-soft);
+}
+
+body.cpm-angels-standalone #angels-root .angels-panel {
+    gap: 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-user-head {
+    position: static;
+    margin: 0;
+    padding: 0;
+    background: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+body.cpm-angels-standalone #angels-root .angels-tabs {
+    position: fixed;
+    top: 98px;
+    bottom: 88px;
+    left: 0;
+    z-index: 41;
+    display: flex;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 8px;
+    width: var(--ang-rail);
+    margin: 0;
+    padding: 4px 8px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    box-shadow: none;
+    border: 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-tab {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-width: 0;
+    min-height: 72px;
+    padding: 11px 2px;
+    background: none;
+    border: 0;
+    border-radius: 12px;
+    color: var(--ang-soft2);
+    font-family: "Inter", sans-serif;
+    font-weight: 600;
+    font-size: 0.8125rem;
+    line-height: 1.2;
+    text-align: center;
+    cursor: pointer;
+    transition: background-color var(--ang-ease), color var(--ang-ease), transform var(--ang-ease);
+}
+
+body.cpm-angels-standalone #angels-root .angels-tab .ang-ic {
+    width: 25px;
+    height: 25px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-tab:hover {
+    color: #ffffff;
+}
+
+body.cpm-angels-standalone #angels-root .angels-tab.is-active {
+    background: var(--ang-g3);
+    color: #ffffff;
+}
+
+body.cpm-angels-standalone #angels-root .angels-tab.is-active .ang-ic {
+    color: var(--ang-cyan);
+}
+
+body.cpm-angels-standalone #angels-root .angels-tab:focus-visible {
+    outline-offset: -2px;
+}
+
+body.cpm-angels-standalone #angels-root .ang-tab__s {
+    display: none;
+}
+
+body.cpm-angels-standalone #angels-root .angels-panel--data-loading .angels-tabs {
+    pointer-events: none;
+}
+
+/* ---------- Paneles ---------- */
+body.cpm-angels-standalone #angels-root .angels-tab-panel:is(.is-active, .ang-sale) {
+    --ang-side: max(var(--ang-px), calc((100% - 1500px) / 2));
+    padding: 30px var(--ang-px) 48px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-split {
+    gap: 36px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-split > * {
+    min-width: 0;
+}
+
+/* ---------- Vista previa ---------- */
+body.cpm-angels-standalone #angels-root .angels-btn.angels-preview-toggle {
+    display: none;
+}
+
+body.cpm-angels-standalone #angels-root .angels-preview-box {
+    background: none;
+    border: 0;
+    border-radius: 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-preview-header {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding: 0;
+    background: none;
+    border: 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-preview-title {
+    margin: 0 auto 0 0;
+    white-space: nowrap;
+}
+
+body.cpm-angels-standalone #angels-root .angels-preview-header .angels-btn {
+    min-height: 48px;
+    padding: 0 16px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-preview-mode {
+    order: 1;
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    font-size: 0.875rem;
+}
+
+body.cpm-angels-standalone #angels-root .angels-preview-meta {
+    max-width: none;
+    margin: 0 0 14px;
+    padding: 0;
+    background: none;
+    border: 0;
+    font-family: var(--ang-mono);
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--ang-soft);
+    overflow-wrap: anywhere;
+}
+
+body.cpm-angels-standalone #angels-root .angels-preview-empty {
+    padding: 24px 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-preview-empty p {
+    font-size: 0.875rem;
+    color: var(--ang-soft);
+}
+
+body.cpm-angels-standalone #angels-root .angels-preview-frame {
+    border-radius: 12px;
+}
+
+@media (min-width: 901px) {
+    body.cpm-angels-standalone #angels-root :is([data-upanel="write"], [data-adpanel="design"]):is(.is-active, .ang-sale) {
+        padding: 0 0 0 var(--ang-px);
+    }
+
+    body.cpm-angels-standalone #angels-root :is([data-upanel="write"], [data-adpanel="design"]) > .angels-split {
+        grid-template-columns: minmax(0, 1fr) clamp(340px, 38%, 470px);
+        align-items: stretch;
+        gap: 40px;
+        min-height: 100vh;
+    }
+
+    body.cpm-angels-standalone #angels-root :is([data-upanel="write"], [data-adpanel="design"]) .angels-editor-col {
+        padding: 34px 0 48px;
+    }
+
+    /* La columna llega al borde y el fondo cubre toda la altura; la caja queda fija al desplazar. */
+    body.cpm-angels-standalone #angels-root :is([data-upanel="write"], [data-adpanel="design"]) .angels-preview-col {
+        position: static;
+        display: block;
+        align-self: stretch;
+        height: auto;
+        background: var(--ang-g1);
+    }
+
+    body.cpm-angels-standalone #angels-root :is([data-upanel="write"], [data-adpanel="design"]) .angels-preview-box {
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        min-height: 0;
+        padding: 34px 36px;
+    }
+
+    body.cpm-angels-standalone #angels-root [data-adpanel="messages"] .angels-split {
+        grid-template-columns: minmax(0, 1fr) clamp(340px, 38%, 470px);
+    }
+
+    body.cpm-angels-standalone #angels-root [data-adpanel="messages"] .angels-preview-col {
+        top: 16px;
+        height: calc(100vh - 32px);
+    }
+}
+
+/* ---------- Cabecera de la semana y mapa en circuito ---------- */
+body.cpm-angels-standalone #angels-root :is([data-adpanel="messages"], [data-upanel="status"]):is(.is-active, .ang-sale) {
+    padding: 0 0 48px;
+}
+
+body.cpm-angels-standalone #angels-root .ang-semana {
+    padding: 30px var(--ang-side) 18px;
+    background: var(--ang-g1);
+}
+
+body.cpm-angels-standalone #angels-root .ang-semana__cab {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 28px;
+}
+
+body.cpm-angels-standalone #angels-root .ang-semana__titulo {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-family: "Orbitron", sans-serif;
+    font-weight: 900;
+    font-size: 2.375rem;
+    line-height: 1.1;
+    letter-spacing: 0;
+    text-transform: none;
+    color: #ffffff;
+}
+
+body.cpm-angels-standalone #angels-root .ang-semana__titulo:empty {
+    display: none;
+}
+
+body.cpm-angels-standalone #angels-root .ang-semana__proximo {
+    margin: 0;
+    font-size: 1.125rem;
+    color: var(--ang-soft2);
+}
+
+body.cpm-angels-standalone #angels-root .ang-semana__proximo strong {
+    color: #ffffff;
+}
+
+body.cpm-angels-standalone #angels-root .ang-semana__ctl {
+    display: flex;
+    gap: 10px;
+    margin-left: auto;
+}
+
+body.cpm-angels-standalone #angels-root .ang-semana__ctl select {
+    display: block;
+    width: 13rem;
+    background-color: var(--ang-g2);
+}
+
+body.cpm-angels-standalone #angels-root .ang-mapa {
+    position: relative;
+    width: 100%;
+    margin-top: 22px;
+}
+
+body.cpm-angels-standalone #angels-root .ang-mapa svg:not(.ang-ic) {
+    display: block;
+    overflow: visible;
+}
+
+body.cpm-angels-standalone #angels-root .ang-trazo {
+    fill: none;
+    stroke: var(--ang-trazo);
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+}
+
+body.cpm-angels-standalone #angels-root .ang-trazo--cortado {
+    stroke: #777777;
+    stroke-dasharray: 3 6;
+}
+
+body.cpm-angels-standalone #angels-root .ang-mapa__revela {
+    fill: none;
+    stroke: #ffffff;
+    stroke-width: 14;
+}
+
+body.cpm-angels-standalone #angels-root .ang-nodo {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 0;
+    transform: translateX(-50%);
+}
+
+body.cpm-angels-standalone #angels-root .ang-nodo__p {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    margin-top: -15px;
+    box-sizing: border-box;
+    border: 2px solid var(--ang-espera);
+    border-radius: 50%;
+    background: var(--ang-g2);
+    box-shadow: 0 0 0 4px var(--ang-g1);
+    color: var(--ang-espera);
+}
+
+body.cpm-angels-standalone #angels-root .ang-nodo__p .ang-ic {
+    width: 16px;
+    height: 16px;
+    stroke-width: 2;
+}
+
+body.cpm-angels-standalone #angels-root .ang-nodo--ok .ang-nodo__p {
+    border-color: #3b5347;
+    background: #3b5347;
+    color: #b5dcc7;
+}
+
+body.cpm-angels-standalone #angels-root .ang-nodo--falta .ang-nodo__p {
+    border-color: var(--ang-falta);
+    color: var(--ang-falta);
+}
+
+body.cpm-angels-standalone #angels-root :is(.ang-nodo--falla, .ang-nodo--rebote) .ang-nodo__p {
+    border-color: var(--ang-falla);
+    color: var(--ang-falla);
+}
+
+body.cpm-angels-standalone #angels-root .ang-nodo.is-selected .ang-nodo__p {
+    outline: 2px solid #ffffff;
+    outline-offset: 4px;
+}
+
+body.cpm-angels-standalone #angels-root .ang-nodo__n {
+    flex: 0 0 auto;
+    max-width: 100%;
+    margin-top: 7px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.8125rem;
+    line-height: 1.3;
+    color: #bdbdbd;
+}
+
+body.cpm-angels-standalone #angels-root :is(.ang-nodo--falta, .ang-nodo--falla, .ang-nodo--rebote) .ang-nodo__n {
+    font-weight: 700;
+    color: #ffffff;
+}
+
+body.cpm-angels-standalone #angels-root .ang-mapa--clic .ang-nodo {
+    cursor: pointer;
+}
+
+body.cpm-angels-standalone #angels-root .ang-mapa--clic .ang-nodo__p::after {
+    content: "";
+    position: absolute;
+    top: -22px;
+    width: 44px;
+    height: 44px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    body.cpm-angels-standalone #angels-root .ang-mapa--anim .ang-mapa__revela {
+        stroke-dasharray: 1;
+        animation: ang-trazar 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-mapa--anim .ang-nodo {
+        animation: ang-entrar 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+}
+
+@keyframes ang-trazar {
+    from { stroke-dashoffset: 1; }
+    to { stroke-dashoffset: 0; }
+}
+
+@keyframes ang-entrar {
+    from { opacity: 0; transform: translateX(-50%) translateY(6px); }
+    to { opacity: 1; transform: translateX(-50%); }
+}
+
+@keyframes ang-girar {
+    to { transform: rotate(360deg); }
+}
+
+/* ---------- Estados ---------- */
+body.cpm-angels-standalone #angels-root .ang-st {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-align: left;
+}
+
+body.cpm-angels-standalone #angels-root .ang-st .ang-ic {
+    width: 18px;
+    height: 18px;
+}
+
+body.cpm-angels-standalone #angels-root .ang-st small {
+    display: block;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+}
+
+body.cpm-angels-standalone #angels-root .ang-st--ok { color: var(--ang-ok); }
+body.cpm-angels-standalone #angels-root :is(.ang-st--espera, .ang-st--reintento) { color: var(--ang-espera); }
+body.cpm-angels-standalone #angels-root .ang-st--falta { color: var(--ang-aviso); }
+body.cpm-angels-standalone #angels-root :is(.ang-st--falla, .ang-st--rebote) { color: var(--ang-falla); }
+
+body.cpm-angels-standalone #angels-root .ang-st ~ small {
+    display: block;
+    margin-top: 4px;
+}
+
+body.cpm-angels-standalone #angels-root small .ang-ic {
+    display: inline-block;
+    width: 15px;
+    height: 15px;
+    vertical-align: -3px;
+}
+
+/* ---------- Tablas ---------- */
+body.cpm-angels-standalone #angels-root .angels-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+}
+
+body.cpm-angels-standalone #angels-root .angels-table th,
+body.cpm-angels-standalone #angels-root .angels-table td {
+    height: 54px;
+    padding: 6px 12px;
+    border: 0;
+    border-bottom: 1px solid var(--ang-line);
+    background: none;
+    text-align: left;
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+}
+
+body.cpm-angels-standalone #angels-root .angels-table th {
+    height: 36px;
+    font-family: var(--ang-mono);
+    font-weight: 400;
+    font-size: 0.8125rem;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--ang-soft);
+    overflow-wrap: normal;
+}
+
+body.cpm-angels-standalone #angels-root :is(#adm-msg-table, #usr-status-table) td:first-child {
+    font-weight: 700;
+    color: #ffffff;
+}
+
+body.cpm-angels-standalone #angels-root .angels-table--messages tr.is-selected td {
+    background: var(--ang-g3);
+    border-bottom-color: transparent;
+}
+
+body.cpm-angels-standalone #angels-root .angels-table--messages tr.is-selected td:first-child {
+    border-radius: 10px 0 0 10px;
+    box-shadow: none;
+}
+
+body.cpm-angels-standalone #angels-root .angels-table--messages tr.is-selected td:last-child {
+    border-radius: 0 10px 10px 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-table td > div {
+    flex-wrap: wrap;
+}
+
+body.cpm-angels-standalone #angels-root .angels-table .angels-btn {
+    min-height: 44px;
+    overflow-wrap: normal;
+    white-space: nowrap;
+}
+
+body.cpm-angels-standalone #angels-root .angels-table--messages td > div {
+    flex-wrap: nowrap;
+}
+
+body.cpm-angels-standalone #angels-root .angels-table--messages td:last-child {
+    width: 1%;
+    white-space: nowrap;
+}
+
+body.cpm-angels-standalone #angels-root .angels-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: var(--ang-text);
+    cursor: pointer;
+    transition: background-color var(--ang-ease), transform var(--ang-ease);
+}
+
+body.cpm-angels-standalone #angels-root .angels-icon-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+body.cpm-angels-standalone #angels-root .angels-icon-btn[aria-busy="true"] .ang-ic {
+    animation: ang-girar 1s linear infinite;
+}
+
+@media (min-width: 1101px) {
+    body.cpm-angels-standalone #angels-root :is(#adm-msg-table th:nth-child(3), #adm-msg-table td:nth-child(3)) {
+        text-align: right;
+    }
+
+    body.cpm-angels-standalone #angels-root #adm-msg-table th:nth-child(3) {
+        width: 17rem;
+    }
+
+    body.cpm-angels-standalone #angels-root #adm-pend-table td > div {
+        flex-wrap: nowrap;
+    }
+}
+
+body.cpm-angels-standalone #angels-root #adm-angeles-table .angels-input {
+    width: 100%;
+}
+
+body.cpm-angels-standalone #angels-root #adm-angeles-table th:nth-child(3) {
+    width: 40%;
+}
+
+body.cpm-angels-standalone #angels-root #adm-angeles-table td:last-child {
+    width: 1%;
+}
+
+body.cpm-angels-standalone #angels-root #adm-angeles-table .angels-btn,
+body.cpm-angels-standalone #angels-root .angels-sched__times .angels-btn {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+}
+
+body.cpm-angels-standalone #angels-root #adm-pend-table td:first-child {
+    white-space: nowrap;
+}
+
+/* ---------- Leyenda ---------- */
+body.cpm-angels-standalone #angels-root .angels-status-legend {
+    margin: 32px 0 0;
+    padding: 20px 0 0;
+    background: none;
+    border: 0;
+    border-top: 1px solid var(--ang-line);
+    border-radius: 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-status-legend__title {
+    font-size: 1rem;
+}
+
+body.cpm-angels-standalone #angels-root .angels-status-legend__list {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: 10px 24px;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    color: var(--ang-soft2);
+}
+
+body.cpm-angels-standalone #angels-root .angels-status-legend__badge {
+    margin-right: 4px;
+    font-size: 0.875rem;
+    vertical-align: top;
+}
+
+body.cpm-angels-standalone #angels-root [data-adpanel="messages"] > :is(.angels-split, .angels-status-legend) {
+    margin-left: var(--ang-side);
+    margin-right: var(--ang-side);
+}
+
+body.cpm-angels-standalone #angels-root [data-adpanel="messages"] > .angels-split {
+    margin-top: 26px;
+}
+
+body.cpm-angels-standalone #angels-root [data-upanel="status"] > :is(.angels-status-legend, .angels-table-wrap) {
+    margin-left: var(--ang-side);
+    margin-right: var(--ang-side);
+}
+
+body.cpm-angels-standalone #angels-root [data-upanel="status"] > .angels-table-wrap {
+    max-width: 760px;
+    margin-top: 26px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-tab-panel:is(.is-active, .ang-sale)[data-upanel="status"] {
+    display: flex;
+    flex-direction: column;
+}
+
+body.cpm-angels-standalone #angels-root [data-upanel="status"] > .angels-status-legend {
+    order: 2;
+}
+
+body.cpm-angels-standalone #angels-root #adm-msg-hint {
+    margin-top: 14px;
+}
+
+/* ---------- Redactar: cuatro pasos unidos por un trazo ---------- */
+body.cpm-angels-standalone #angels-root .ang-paso {
+    position: relative;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 24px;
+    max-width: 900px;
+    padding-bottom: 26px;
+}
+
+body.cpm-angels-standalone #angels-root .ang-paso__nodo {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    box-sizing: border-box;
+    border: 2px solid var(--ang-trazo);
+    border-radius: 50%;
+    background: var(--ang-g3);
+    color: #ffffff;
+}
+
+body.cpm-angels-standalone #angels-root .ang-paso:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    top: 42px;
+    bottom: -2px;
+    left: 21px;
+    width: 2.5px;
+    background: #5c6f73;
+}
+
+body.cpm-angels-standalone #angels-root .ang-paso--mensaje::before {
+    background: repeating-linear-gradient(#8a8a8a 0 5px, transparent 5px 11px) !important;
+}
+
+body.cpm-angels-standalone #angels-root .ang-paso--mensaje .ang-paso__nodo {
+    border-color: var(--ang-cyan);
+    background: var(--ang-carbon);
+    color: var(--ang-cyan);
+}
+
+body.cpm-angels-standalone #angels-root .ang-paso--envio {
+    padding-bottom: 0;
+}
+
+body.cpm-angels-standalone #angels-root .ang-paso--envio .ang-paso__nodo {
+    border-color: #8a8a8a;
+    background: var(--ang-carbon);
+    color: #dddddd;
+}
+
+/* Sin Ángel elegido: el primer paso es el activo y el Angelado no se muestra (el JS pone un nombre que no corresponde). */
+body.cpm-angels-standalone #angels-root .ang-paso--angel:has(option[value=""]:checked) .ang-paso__nodo {
+    border-color: var(--ang-cyan);
+    background: var(--ang-carbon);
+    color: var(--ang-cyan);
+}
+
+body.cpm-angels-standalone #angels-root .ang-paso--angel:has(option[value=""]:checked)::before {
+    background: repeating-linear-gradient(#8a8a8a 0 5px, transparent 5px 11px);
+}
+
+body.cpm-angels-standalone #angels-root .ang-paso--angel:has(option[value=""]:checked) + .ang-paso--angelado {
+    display: none;
+}
+
+body.cpm-angels-standalone #angels-root .ang-paso--angel:has(option[value=""]:checked) ~ .ang-paso--mensaje .ang-paso__nodo {
+    border-color: #8a8a8a;
+    color: #dddddd;
+}
+
+body.cpm-angels-standalone #angels-root .ang-paso__cuerpo {
+    min-width: 0;
+}
+
+/* Sin font-size en el editor ni en sus contenedores: el navegador lo copiaría como estilo dentro
+   del mensaje y cambiaría el correo que recibe el Angelado. Hereda los 16 px de la página. */
+body.cpm-angels-standalone #angels-root .ang-paso--mensaje .ang-paso__cuerpo {
+    line-height: 1.6;
+    color: #ffffff;
+}
+
+body.cpm-angels-standalone #angels-root .ang-paso__cuerpo > label:not(.angels-design-label) {
+    display: block;
+}
+
+body.cpm-angels-standalone #angels-root .angels-angel-done-note {
+    margin: 10px 0 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    color: var(--ang-soft2);
+}
+
+/* Placa: el dato clave de la pantalla. */
+body.cpm-angels-standalone #angels-root .ang-paso--angelado p {
+    max-width: none;
+    margin: 0;
+    padding: 16px 22px;
+    background: var(--ang-g1);
+    border: 1px solid #38505c;
+    border-radius: 12px;
+}
+
+body.cpm-angels-standalone #angels-root .ang-paso--angelado strong {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 0.875rem;
+    font-weight: 400;
+    color: var(--ang-soft2);
+}
+
+body.cpm-angels-standalone #angels-root #usr-angelado-lbl {
+    display: block;
+    font-family: "Orbitron", sans-serif;
+    font-weight: 800;
+    font-size: 1.75rem;
+    line-height: 1.2;
+    color: #ffffff;
+    overflow-wrap: anywhere;
+}
+
+body.cpm-angels-standalone #angels-root .ang-paso .angels-design-label {
+    display: block;
+    margin: 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-input--greeting-short {
+    display: block;
+    width: 100%;
+    max-width: none;
+    margin-top: 6px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-input--greeting-short + .angels-hint {
+    margin-bottom: 16px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-rt-toolbar {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 2px;
+    margin: 0;
+    padding: 4px;
+    background: var(--ang-field);
+    border: 1px solid var(--ang-control);
+    border-radius: 12px 12px 0 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-rt-toolbar .angels-icon-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 44px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-rt-dialog {
+    margin: 0;
+    padding: 16px;
+    background: var(--ang-g1);
+    border: solid var(--ang-control);
+    border-width: 0 1px;
+    border-radius: 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-rich {
+    min-height: 270px;
+    margin: 0;
+    padding: 18px;
+    border-top-color: var(--ang-line);
+    border-radius: 0 0 12px 12px;
+    overflow-wrap: anywhere;
+}
+
+body.cpm-angels-standalone #angels-root .angels-rich:focus-visible {
+    outline-offset: -2px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-emoji-note,
+body.cpm-angels-standalone #angels-root .angels-disclaimer,
+body.cpm-angels-standalone #angels-root .angels-dark-warn {
+    margin: 10px 0 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    color: var(--ang-aviso);
+}
+
+body.cpm-angels-standalone #angels-root .angels-disclaimer {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    margin: 2px 0 16px;
+}
+
+body.cpm-angels-standalone #angels-root #usr-save-msg {
+    min-width: 190px;
+    min-height: 52px;
+}
+
+/* ---------- Respuestas y asignaciones ---------- */
+body.cpm-angels-standalone #angels-root .angels-accordion {
+    max-width: 760px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-accordion details {
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    border-bottom: 1px solid var(--ang-line);
+    border-radius: 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-accordion summary {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 60px;
+    padding: 10px 4px;
+    font-weight: 600;
+    color: #ffffff;
+    list-style: none;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+body.cpm-angels-standalone #angels-root .angels-accordion summary > span {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-accordion summary > .ang-ic {
+    color: var(--ang-espera);
+}
+
+body.cpm-angels-standalone #angels-root .angels-accordion summary::-webkit-details-marker {
+    display: none;
+}
+
+body.cpm-angels-standalone #angels-root .angels-accordion summary::after {
+    content: "";
+    flex: 0 0 auto;
+    width: 8px;
+    height: 8px;
+    margin-right: 4px;
+    border-right: 2px solid var(--ang-soft2);
+    border-bottom: 2px solid var(--ang-soft2);
+    transform: rotate(45deg);
+    transition: transform var(--ang-ease);
+}
+
+body.cpm-angels-standalone #angels-root .angels-accordion details[open] summary::after {
+    transform: rotate(225deg);
+}
+
+body.cpm-angels-standalone #angels-root .angels-acc-body {
+    margin: 0;
+    padding: 0 4px 24px 38px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-reply-meta {
+    margin: 0 0 8px;
+    font-family: var(--ang-mono);
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--ang-soft);
+}
+
+body.cpm-angels-standalone #angels-root .angels-reply-text {
+    max-width: 65ch;
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    font-size: 1.0625rem;
+    line-height: 1.65;
+    color: var(--ang-text);
+}
+
+body.cpm-angels-standalone #angels-root .angels-simple-list {
+    max-width: 760px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+body.cpm-angels-standalone #angels-root .angels-simple-list li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(40px, 12%, 88px) minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+    min-height: 54px;
+    padding: 8px 4px;
+    border-bottom: 1px solid var(--ang-line);
+    overflow-wrap: anywhere;
+}
+
+body.cpm-angels-standalone #angels-root .angels-simple-list li > span:first-child {
+    font-weight: 700;
+    color: #ffffff;
+}
+
+body.cpm-angels-standalone #angels-root .ang-par {
+    position: relative;
+    height: 2px;
+    background: var(--ang-trazo);
+}
+
+body.cpm-angels-standalone #angels-root .ang-par::before,
+body.cpm-angels-standalone #angels-root .ang-par::after {
+    content: "";
+    position: absolute;
+    top: -4px;
+    width: 6px;
+    height: 6px;
+    border: 2px solid var(--ang-trazo);
+    border-radius: 50%;
+    background: var(--ang-carbon);
+}
+
+body.cpm-angels-standalone #angels-root .ang-par::before { left: 0; }
+body.cpm-angels-standalone #angels-root .ang-par::after { right: 0; }
+
+/* ---------- Organizador: acceso ---------- */
+body.cpm-angels-standalone #angels-root:has(#angels-admin-wrap:not([hidden]) #angels-admin-gate:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+    padding: 48px 20px;
+}
+
+body.cpm-angels-standalone #angels-root:has(#angels-admin-wrap:not([hidden]) #angels-admin-gate:not([hidden])) .angels-public-bar {
+    position: static;
+    justify-content: center;
+    width: auto;
+    padding: 0;
+    background: none;
+}
+
+body.cpm-angels-standalone #angels-root:has(#angels-admin-wrap:not([hidden]) #angels-admin-gate:not([hidden])) .angels-public-bar__brand {
+    display: block;
+    width: 208px;
+    height: auto;
+}
+
+body.cpm-angels-standalone #angels-root:has(#angels-admin-wrap:not([hidden]) #angels-admin-gate:not([hidden])) .angels-public-bar__duda {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+}
+
+body.cpm-angels-standalone #angels-root:has(#angels-admin-wrap:not([hidden]) #angels-admin-gate:not([hidden])) .angels-public-bar__tag {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+body.cpm-angels-standalone #angels-root #angels-admin-gate {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    width: 100%;
+    max-width: 26rem;
+    margin: 24px auto 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    text-align: center;
+}
+
+body.cpm-angels-standalone #angels-root #angels-admin-gate p {
+    margin: 0;
+    color: var(--ang-soft2);
+}
+
+body.cpm-angels-standalone #angels-root #angels-admin-gate .angels-error {
+    color: var(--ang-falla);
+}
+
+body.cpm-angels-standalone #angels-root #angels-admin-gate .angels-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+}
+
+body.cpm-angels-standalone #angels-root #angels-admin-gate :is(.angels-input, .angels-btn) {
+    width: 100%;
+    flex: 0 0 auto;
+}
+
+/* Circuito tenue solo en los bordes, nunca detrás del texto. */
+@media (min-width: 1100px) {
+    body.cpm-angels-standalone #angels-root:has(#angels-admin-wrap:not([hidden]) #angels-admin-gate:not([hidden])) {
+        background:
+            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 320' width='320' height='320'%3E%3Cg opacity='.1' fill='none' stroke='%2300FFFF' stroke-width='5' stroke-linejoin='round'%3E%3Cpath d='M0 40H111M0 120H60L90 90H171M0 200H71M0 280H91'/%3E%3Ccircle cx='120' cy='40' r='9' stroke='%23FEC815'/%3E%3Ccircle cx='180' cy='90' r='9'/%3E%3Ccircle cx='80' cy='200' r='9'/%3E%3Ccircle cx='100' cy='280' r='9' stroke='%23FEC815'/%3E%3C/g%3E%3C/svg%3E") left top / 320px no-repeat,
+            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 320' width='320' height='320'%3E%3Cg opacity='.1' fill='none' stroke='%2300FFFF' stroke-width='5' stroke-linejoin='round'%3E%3Cpath d='M320 40H249M320 120H270L240 150H149M320 200H230L205 225H139M320 280H209'/%3E%3Ccircle cx='240' cy='40' r='9'/%3E%3Ccircle cx='140' cy='150' r='9' stroke='%23FEC815'/%3E%3Ccircle cx='130' cy='225' r='9'/%3E%3Ccircle cx='200' cy='280' r='9'/%3E%3C/g%3E%3C/svg%3E") right bottom / 320px no-repeat;
+    }
+}
+
+@media (max-width: 1099px) and (min-height: 760px) {
+    body.cpm-angels-standalone #angels-root:has(#angels-admin-wrap:not([hidden]) #angels-admin-gate:not([hidden])) {
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 90' width='320' height='90'%3E%3Cg opacity='.1' fill='none' stroke='%2300FFFF' stroke-width='4' stroke-linejoin='round'%3E%3Cpath d='M0 30H60L90 60H141M320 60H240L215 35H169M0 75H91M320 20H260'/%3E%3Ccircle cx='150' cy='60' r='8'/%3E%3Ccircle cx='160' cy='35' r='8' stroke='%23FEC815'/%3E%3Ccircle cx='100' cy='75' r='8'/%3E%3Ccircle cx='251' cy='20' r='8'/%3E%3C/g%3E%3C/svg%3E") center bottom / 390px no-repeat;
+    }
+}
+
+/* ---------- Organizador: diseño del correo ---------- */
+body.cpm-angels-standalone #angels-root .angels-design-form-scroll {
+    max-height: none;
+    overflow: visible;
+}
+
+body.cpm-angels-standalone #angels-root [data-adpanel="design"] .angels-design-section {
+    margin: 0 0 24px;
+    padding: 0 0 24px;
+    background: none;
+    border: 0;
+    border-bottom: 1px solid var(--ang-line);
+    border-radius: 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-design-row {
+    gap: 8px 24px;
+    margin: 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-design-row > label,
+body.cpm-angels-standalone #angels-root .angels-grad-fields > label {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-grad-fields {
+    gap: 12px 24px;
+    margin: 12px 0 0;
+    padding: 12px 0 0;
+    border-top: 1px solid var(--ang-line);
+}
+
+body.cpm-angels-standalone #angels-root .angels-grad-fields > label > select {
+    display: inline-block;
+    width: auto;
+    margin: 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-design-label {
+    margin-top: 16px;
+}
+
+body.cpm-angels-standalone #angels-root label.angels-design-label:has(#adm-h-height) {
+    font-weight: 400;
+}
+
+body.cpm-angels-standalone #angels-root label.angels-design-label > input.angels-input[type="number"] {
+    width: 8rem;
+    margin-bottom: 4px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-fieldset {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-fieldset legend {
+    margin-bottom: 12px;
+    padding: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+body.cpm-angels-standalone #angels-root .angels-typo-group {
+    gap: 8px;
+    margin-bottom: 24px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-typo-group:last-child {
+    margin-bottom: 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-typo-label {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--ang-text);
+}
+
+body.cpm-angels-standalone #angels-root .angels-typo-group .angels-row > select {
+    flex: 1 1 10rem;
+}
+
+body.cpm-angels-standalone #angels-root .angels-input--narrow {
+    width: 5rem;
+}
+
+body.cpm-angels-standalone #angels-root .angels-textarea {
+    margin-top: 6px;
+    font-family: var(--ang-mono);
+    font-size: 0.875rem;
+}
+
+body.cpm-angels-standalone #angels-root .angels-dropzone {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 8px;
+    border: 1px dashed var(--ang-control);
+    background: var(--ang-field);
+}
+
+body.cpm-angels-standalone #angels-root .angels-dropzone--active {
+    border-color: var(--ang-cyan);
+}
+
+body.cpm-angels-standalone #angels-root .angels-dropzone:focus-within {
+    outline: 2px solid var(--ang-cyan);
+    outline-offset: 2px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-dropzone__text {
+    font-size: 0.875rem;
+    font-weight: 400;
+    color: var(--ang-soft);
+}
+
+body.cpm-angels-standalone #angels-root #adm-save-design {
+    position: sticky;
+    bottom: 12px;
+    z-index: 5;
+    width: 100%;
+    margin: 0;
+    box-shadow: 0 0 0 12px var(--ang-carbon);
+}
+
+/* ---------- Organizador: tabla Ángeles y envío automático ---------- */
+body.cpm-angels-standalone #angels-root [data-adpanel="angeles"] > .angels-row--end {
+    justify-content: flex-end;
+    margin-bottom: 16px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-sched {
+    max-width: 40rem;
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-sched__status:not(:empty) {
+    margin: 24px 0 0;
+    padding: 22px 24px;
+    background: var(--ang-g1);
+    border: 1px solid #38505c;
+    border-radius: 12px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-sched__status:empty {
+    display: none;
+}
+
+body.cpm-angels-standalone #angels-root .angels-sched__status p {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--ang-soft2);
+    font-variant-numeric: tabular-nums;
+}
+
+body.cpm-angels-standalone #angels-root .angels-sched__status p:first-child {
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.3;
+    color: #ffffff;
+}
+
+body.cpm-angels-standalone #angels-root .angels-sched__status p + p {
+    margin-top: 8px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-sched__form {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+    margin-top: 24px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-sched__form > * {
+    margin: 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-sched__form label.angels-design-label {
+    width: 100%;
+    max-width: 16rem;
+}
+
+body.cpm-angels-standalone #angels-root .angels-sched__form span.angels-design-label {
+    margin-bottom: -8px;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+/* Cada horario es un nodo del trazo vertical. */
+body.cpm-angels-standalone #angels-root .angels-sched__times {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin: 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-sched__times > .angels-row {
+    position: relative;
+    flex-wrap: nowrap;
+    padding: 4px 0 4px 32px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-sched__times > .angels-row::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 2px;
+    z-index: 1;
+    width: 14px;
+    height: 14px;
+    margin-top: -7px;
+    box-sizing: border-box;
+    border: 2px solid var(--ang-espera);
+    border-radius: 50%;
+    background: var(--ang-carbon);
+}
+
+body.cpm-angels-standalone #angels-root .angels-sched__times > .angels-row::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 8px;
+    width: 2px;
+    background: var(--ang-trazo);
+}
+
+body.cpm-angels-standalone #angels-root .angels-sched__times > .angels-row:first-child::after { top: 50%; }
+body.cpm-angels-standalone #angels-root .angels-sched__times > .angels-row:last-child::after { bottom: 50%; }
+
+body.cpm-angels-standalone #angels-root .angels-sched__times .angels-input {
+    width: 11rem;
+    font-family: var(--ang-mono);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Organizador: mantenimiento ---------- */
+body.cpm-angels-standalone #angels-root .angels-tab-panel:is(.is-active, .ang-sale)[data-adpanel="maint"] {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+body.cpm-angels-standalone #angels-root [data-adpanel="maint"] > * {
+    margin: 0;
+}
+
+body.cpm-angels-standalone #angels-root [data-adpanel="maint"] > .angels-row--end { order: 1; }
+body.cpm-angels-standalone #angels-root [data-adpanel="maint"] > .angels-form-grid { order: 2; }
+body.cpm-angels-standalone #angels-root [data-adpanel="maint"] > .angels-table-wrap { order: 3; }
+body.cpm-angels-standalone #angels-root [data-adpanel="maint"] > .angels-maint-about { order: 4; }
+
+body.cpm-angels-standalone #angels-root [data-adpanel="maint"] .angels-form-grid {
+    padding: 0;
+    background: none;
+    border: 0;
+}
+
+body.cpm-angels-standalone #angels-root [data-adpanel="maint"] .angels-form-grid .angels-row {
+    align-items: stretch;
+    gap: 12px;
+}
+
+body.cpm-angels-standalone #angels-root [data-adpanel="maint"] .angels-form-grid .angels-row > label {
+    flex: 1 1 0;
+}
+
+body.cpm-angels-standalone #angels-root .angels-maint-about {
+    padding: 24px 0 0;
+    background: none;
+    border: 0;
+    border-top: 1px solid var(--ang-line);
+    border-radius: 0;
+}
+
+/* ---------- Modales, aviso, compartir, procesando y velos ---------- */
+body.cpm-angels-standalone #angels-root .angels-modal__backdrop,
+body.cpm-angels-standalone #angels-root .angels-busy__backdrop {
+    background: rgba(33, 33, 33, 0.86);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+body.cpm-angels-standalone #angels-root .angels-modal__card,
+body.cpm-angels-standalone #angels-root .angels-busy__card {
+    padding: 24px;
+    border-radius: 14px;
+    text-align: center;
+}
+
+body.cpm-angels-standalone #angels-root .angels-modal__card h3 {
+    margin-bottom: 12px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-busy__title {
+    margin-bottom: 8px;
+}
+
+body.cpm-angels-standalone #angels-root :is(.angels-busy__text, .angels-notice__text) {
+    margin-left: auto;
+    margin-right: auto;
+    font-size: 1rem;
+    color: var(--ang-text);
+}
+
+body.cpm-angels-standalone #angels-root :is(.angels-share__hint, .angels-share__status, .angels-notice__detail) {
+    font-size: 0.875rem;
+    color: var(--ang-soft2);
+}
+
+body.cpm-angels-standalone #angels-root .angels-notice__icon {
+    display: flex;
+    justify-content: center;
+    margin: 0 auto 12px;
+    color: var(--ang-ok);
+}
+
+body.cpm-angels-standalone #angels-root .angels-notice__icon .ang-ic {
+    width: 44px;
+    height: 44px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-notice--error :is(.angels-notice__icon, h3) {
+    color: var(--ang-falla);
+}
+
+body.cpm-angels-standalone #angels-root .angels-share__status a {
+    color: var(--ang-cyan);
+}
+
+/* ---------- Tablet y celular: cabecera y barra inferior ---------- */
+@media (max-width: 900px) {
+    body.cpm-angels-standalone {
+        --ang-px: 16px;
+        --ang-rail: 0px;
+    }
+
+    body.cpm-angels-standalone #angels-root {
+        padding-bottom: var(--ang-bar);
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-public-bar {
+        position: static;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        width: auto;
+        gap: 10px;
+        padding: calc(6px + env(safe-area-inset-top, 0px)) 16px 6px;
+        background: var(--ang-carbon);
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-public-bar__brand {
+        width: 65px;
+        height: 44px;
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-public-bar__duda {
+        margin-right: -12px;
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-public-bar__tag {
+        margin: 0 0 0 auto;
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-tabs {
+        top: auto;
+        bottom: 0;
+        right: 0;
+        flex-direction: row;
+        gap: 2px;
+        width: auto;
+        height: var(--ang-bar);
+        padding: 6px 4px calc(10px + env(safe-area-inset-bottom, 0px));
+        overflow: hidden;
+        background: var(--ang-g2);
+        border-top: 1px solid var(--ang-line);
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-tab {
+        flex: 1 1 auto;
+        gap: 4px;
+        min-width: 44px;
+        min-height: 0;
+        padding: 4px 0;
+        border-radius: 8px;
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-tab .ang-ic {
+        width: 23px;
+        height: 23px;
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-tab.is-active {
+        background: none;
+        color: var(--ang-cyan);
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-tab__l {
+        display: none;
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-tab__s {
+        display: block;
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-tab-panel:is(.is-active, .ang-sale) {
+        padding: 16px 16px 24px;
+    }
+
+    body.cpm-angels-standalone #angels-root :is([data-adpanel="messages"], [data-upanel="status"]):is(.is-active, .ang-sale) {
+        padding: 0 0 24px;
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-split {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-btn.angels-preview-toggle {
+        display: flex;
+        width: 100%;
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-btn#usr-preview-toggle {
+        display: none;
+    }
+
+    body.cpm-angels-standalone #angels-root [data-adpanel="design"] .angels-preview-col {
+        order: -1;
+    }
+
+    body.cpm-angels-standalone #angels-root [data-adpanel="design"] .angels-preview-box.is-open,
+    body.cpm-angels-standalone #angels-root [data-adpanel="messages"] .angels-preview-box.is-open {
+        margin-top: 12px;
+    }
+
+    body.cpm-angels-standalone #angels-root #adm-save-design {
+        bottom: calc(var(--ang-bar) + 8px);
+        width: 100%;
+    }
+
+    /* Franja «Vista Previa» bajo la cabecera */
+    body.cpm-angels-standalone #angels-root #angels-user-wrap {
+        padding-top: 0;
+    }
+
+    body.cpm-angels-standalone #angels-root #angels-user-wrap .angels-user-preview-fab:is(.is-visible, .ang-sale) {
+        position: sticky;
+        top: var(--angels-vv-top, 0px);
+        z-index: 96;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        width: 100%;
+        min-height: 46px;
+        padding: 0 16px;
+        transform: none;
+        background: var(--ang-g1);
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+        color: var(--ang-cyan);
+        font-family: var(--ang-mono);
+        font-weight: 700;
+        font-size: 0.875rem;
+        line-height: 1;
+        letter-spacing: 0;
+        text-transform: none;
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-user-preview-fab::after {
+        content: "";
+        width: 7px;
+        height: 7px;
+        border-right: 2px solid currentColor;
+        border-bottom: 2px solid currentColor;
+        transform: translateY(-2px) rotate(45deg);
+        transition: transform var(--ang-ease);
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-user-preview-fab[aria-expanded="true"]::after {
+        transform: translateY(2px) rotate(225deg);
+    }
+
+    /* Abierta: fija arriba (el JS fija el body y mide el borde inferior de la franja). */
+    body.cpm-angels-standalone #angels-root #angels-user-wrap .angels-user-preview-fab.is-visible[aria-expanded="true"] {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        min-height: calc(46px + env(safe-area-inset-top, 0px));
+        padding-top: env(safe-area-inset-top, 0px);
+        border-bottom: 1px solid var(--ang-line);
+    }
+
+    body.cpm-angels-standalone #angels-root #angels-user-wrap:has(#usr-preview-fab.is-visible[aria-expanded="true"]) {
+        padding-top: 46px;
+    }
+
+    body.cpm-angels-standalone #angels-root [data-upanel="write"] .angels-preview-col.angels-preview-col--floating-open {
+        bottom: 0;
+        z-index: 95;
+        padding: 14px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+        background: var(--ang-g1);
+    }
+
+    body.cpm-angels-standalone #angels-root [data-upanel="write"] .angels-preview-col--floating-open .angels-preview-box {
+        box-shadow: none;
+    }
+
+    body.cpm-angels-standalone .auth-message {
+        bottom: calc(var(--ang-bar) + 10px);
+    }
+}
+
+@media (max-width: 700px) {
+    body.cpm-angels-standalone #angels-root .ang-semana {
+        padding: 18px 16px 8px;
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-semana__titulo {
+        font-size: 1.875rem;
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-semana__cab {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-semana__proximo {
+        font-size: 0.9375rem;
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-semana__ctl {
+        flex-wrap: wrap;
+        margin: 8px 0 0;
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-semana__ctl label {
+        flex: 1 1 11rem;
+        min-width: 0;
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-semana__ctl select {
+        width: 100%;
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-semana__ctl .angels-btn {
+        flex: 1 0 auto;
+        padding: 0 14px;
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-mapa {
+        margin-top: 14px;
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-nodo__p {
+        width: 28px;
+        height: 28px;
+        flex-basis: 28px;
+        margin-top: -14px;
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-paso {
+        grid-template-columns: 34px minmax(0, 1fr);
+        gap: 14px;
+        padding-bottom: 14px;
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-paso__nodo {
+        width: 34px;
+        height: 34px;
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-paso__nodo .ang-ic {
+        width: 17px;
+        height: 17px;
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-paso:not(:last-child)::before {
+        top: 32px;
+        left: 16px;
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-paso--angelado p {
+        padding: 13px 16px;
+    }
+
+    body.cpm-angels-standalone #angels-root #usr-angelado-lbl {
+        font-size: 1.3125rem;
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-rt-toolbar {
+        justify-content: space-between;
+        gap: 0;
+        padding: 2px;
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-rich {
+        min-height: 206px;
+        padding: 12px 14px;
+    }
+
+    body.cpm-angels-standalone #angels-root #usr-save-msg {
+        width: 100%;
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-table-wrap {
+        overflow-x: visible;
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-table,
+    body.cpm-angels-standalone #angels-root .angels-table tbody,
+    body.cpm-angels-standalone #angels-root .angels-table tr,
+    body.cpm-angels-standalone #angels-root .angels-table td {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-table tr {
+        padding: 12px 0;
+        border-bottom: 1px solid var(--ang-line);
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-table td,
+    body.cpm-angels-standalone #angels-root #adm-angeles-table td:last-child,
+    body.cpm-angels-standalone #angels-root .angels-table--messages td:last-child {
+        width: 100%;
+        height: auto;
+        padding: 4px 0;
+        border: 0;
+        white-space: normal;
+    }
+
+    body.cpm-angels-standalone #angels-root :is(#adm-angeles-table, #adm-pend-table) td:not([colspan]):not(:empty)::before {
+        display: block;
+        margin-bottom: 2px;
+        font-family: var(--ang-mono);
+        font-size: 0.8125rem;
+        color: var(--ang-soft);
+    }
+
+    body.cpm-angels-standalone #angels-root #adm-angeles-table td:nth-child(1):not([colspan])::before { content: "Nombre Ángel"; }
+    body.cpm-angels-standalone #angels-root #adm-angeles-table td:nth-child(2):not([colspan])::before { content: "Nombre Angelado"; }
+    body.cpm-angels-standalone #angels-root #adm-angeles-table td:nth-child(3):not([colspan])::before { content: "Email Angelado"; }
+    body.cpm-angels-standalone #angels-root #adm-angeles-table td:nth-child(4)::before { content: none; }
+
+    body.cpm-angels-standalone #angels-root #adm-pend-table td:nth-child(1):not([colspan])::before { content: "Semana"; }
+    body.cpm-angels-standalone #angels-root #adm-pend-table td:nth-child(2):not([colspan])::before { content: "Ángel"; }
+    body.cpm-angels-standalone #angels-root #adm-pend-table td:nth-child(3):not([colspan])::before { content: "Angelado"; }
+    body.cpm-angels-standalone #angels-root #adm-pend-table td:nth-child(4):not([colspan])::before { content: "Estado"; }
+    body.cpm-angels-standalone #angels-root #adm-pend-table td:nth-child(5):not([colspan])::before { content: none; }
+
+    /* Ángeles y Mantenimiento: dos columnas para que la lista no se alargue. */
+    body.cpm-angels-standalone #angels-root #adm-angeles-table tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 48px;
+        gap: 6px 8px;
+        align-items: end;
+    }
+
+    body.cpm-angels-standalone #angels-root #adm-angeles-table tbody td:nth-child(3) {
+        grid-area: 2 / 1 / 3 / 3;
+    }
+
+    body.cpm-angels-standalone #angels-root #adm-angeles-table tbody td:nth-child(4) {
+        grid-area: 2 / 3;
+    }
+
+    body.cpm-angels-standalone #angels-root #adm-angeles-table tbody td:nth-child(2) {
+        grid-area: 1 / 2 / 2 / 4;
+    }
+
+    body.cpm-angels-standalone #angels-root #adm-pend-table tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 6px 12px;
+    }
+
+    body.cpm-angels-standalone #angels-root #adm-pend-table tbody td:is(:nth-child(5), [colspan]) {
+        grid-column: 1 / -1;
+    }
+
+    body.cpm-angels-standalone #angels-root #adm-pend-table tbody td:nth-child(5) .angels-btn {
+        flex: 1 1 0;
+    }
+
+    /* Status y Mensajes en filas compactas; el nombre y el estado se explican solos. */
+    body.cpm-angels-standalone #angels-root :is(#usr-status-table, #adm-msg-table) tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        column-gap: 12px;
+        row-gap: 2px;
+        align-items: center;
+        padding: 10px;
+    }
+
+    body.cpm-angels-standalone #angels-root :is(#usr-status-table, #adm-msg-table) tbody td {
+        width: auto;
+        margin: 0;
+        padding: 0;
+    }
+
+    body.cpm-angels-standalone #angels-root :is(#usr-status-table, #adm-msg-table) tbody td[colspan] {
+        grid-column: 1 / -1;
+    }
+
+    body.cpm-angels-standalone #angels-root :is(#usr-status-table, #adm-msg-table) tbody td:nth-child(2) {
+        justify-self: end;
+    }
+
+    body.cpm-angels-standalone #angels-root #adm-msg-table tbody td:nth-child(2) {
+        grid-area: 2 / 1;
+        justify-self: start;
+        font-size: 0.875rem;
+        color: var(--ang-soft2);
+    }
+
+    body.cpm-angels-standalone #angels-root #adm-msg-table tbody td:nth-child(3) {
+        grid-area: 1 / 2;
+        justify-self: end;
+    }
+
+    body.cpm-angels-standalone #angels-root #adm-msg-table tbody td:nth-child(4) {
+        grid-area: 2 / 2;
+        justify-self: end;
+    }
+
+    body.cpm-angels-standalone #angels-root #adm-msg-table tbody tr.is-selected {
+        background: var(--ang-g3);
+        border-radius: 10px;
+    }
+
+    body.cpm-angels-standalone #angels-root #adm-msg-table tbody tr.is-selected td {
+        background: none;
+        border-radius: 0;
+    }
+
+    body.cpm-angels-standalone #angels-root [data-adpanel="messages"] > :is(.angels-split, .angels-status-legend),
+    body.cpm-angels-standalone #angels-root [data-upanel="status"] > :is(.angels-status-legend, .angels-table-wrap) {
+        margin-left: 16px;
+        margin-right: 16px;
+    }
+
+    body.cpm-angels-standalone #angels-root [data-adpanel="messages"] > .angels-split {
+        margin-top: 12px;
+    }
+
+    body.cpm-angels-standalone #angels-root [data-adpanel="maint"] .angels-form-grid .angels-row {
+        flex-direction: column;
+    }
+
+    body.cpm-angels-standalone #angels-root [data-adpanel="maint"] .angels-form-grid .angels-row > label {
+        flex: 0 0 auto;
+    }
+
+    body.cpm-angels-standalone #angels-root :is([data-adpanel="maint"], [data-adpanel="angeles"]) > .angels-row--end .angels-btn {
+        flex: 1 1 0;
+    }
+}
+
+@media (max-width: 360px) {
+    body.cpm-angels-standalone #angels-root .angels-public-bar {
+        gap: 6px;
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-public-bar__duda {
+        margin-right: -8px;
+    }
+}
+
+/* ---------- Carga: logo de Ángeles Secretos en lugar del logo del sitio ---------- */
+body.cpm-angels-standalone .cpm-app-loader__logo {
+    display: none;
+}
+
+/* El sobre aletea despacio mientras la app carga. El movimiento vive dentro del SVG (ciclo de 4,4 s). */
+body.cpm-angels-standalone .cpm-app-loader__spinner,
+body.cpm-angels-standalone #angels-root .angels-busy__spinner {
+    box-sizing: border-box;
+    width: 176px;
+    height: 114px;
+    border: 0;
+    border-radius: 0;
+    background: url("../imagenes/angeles/logo-angeles-aleteo.svg") center / contain no-repeat;
+    animation: none;
+}
+
+/* Un solo cuadro de carga para toda la app: al abrirla, al cambiar de sección y al enviar o guardar. */
+body.cpm-angels-standalone .cpm-app-loader__inner {
+    box-sizing: border-box;
+    width: 264px;
+    max-width: calc(100% - 32px);
+    gap: 16px;
+    padding: 28px 24px;
+    background: var(--ang-g1);
+    border: 1px solid var(--ang-line);
+    border-radius: 14px;
+    box-shadow: none;
+}
+
+body.cpm-angels-standalone .cpm-app-loader__text {
+    color: var(--ang-text);
+}
+
+body.cpm-angels-standalone .cpm-app-loader {
+    background: var(--ang-carbon);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    transition: opacity 0.5s ease, visibility 0.5s ease;
+}
+
+/* La carga inicial deja dibujada la franja del menú: el cuadro queda en el mismo punto que en las secciones. */
+body.cpm-angels-standalone.ang-con-menu .cpm-app-loader {
+    box-sizing: border-box;
+    padding-left: var(--ang-rail);
+    background: linear-gradient(90deg, var(--ang-g2) var(--ang-rail), var(--ang-carbon) var(--ang-rail));
+}
+
+body.cpm-angels-standalone.cpm-app-loading #main-content {
+    opacity: 1;
+}
+
+body.cpm-angels-standalone #angels-root .ang-carga {
+    position: fixed;
+    inset: 0 0 0 var(--ang-rail);
+    z-index: 97;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--ang-carbon);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.5s ease, visibility 0.5s ease;
+}
+
+body.cpm-angels-standalone #angels-root .ang-carga.is-on {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition-duration: 0.28s;
+}
+
+body.cpm-angels-standalone #angels-root .angels-panel--data-loading:is(*)::before,
+body.cpm-angels-standalone #angels-root .angels-panel--data-loading:is(*)::after {
+    content: none;
+}
+
+/* Cambio de pestaña: la sección anterior se desvanece en su sitio y la nueva espera, medible pero invisible. */
+body.cpm-angels-standalone #angels-root .angels-tab-panels {
+    position: relative;
+}
+
+body.cpm-angels-standalone #angels-root .angels-tab-panel.ang-sale {
+    display: block;
+    pointer-events: none;
+    animation: ang-se-va 0.28s ease both;
+}
+
+body.cpm-angels-standalone #angels-root .angels-tab-panels.ang-cambia > .angels-tab-panel.is-active:not(.ang-sale) {
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 100%;
+    overflow: hidden;
+    visibility: hidden;
+}
+
+body.cpm-angels-standalone #angels-root .angels-tab-panels.ang-entra > .angels-tab-panel.is-active {
+    animation: ang-llega 0.32s ease both;
+}
+
+@keyframes ang-se-va {
+    to { opacity: 0; }
+}
+
+@keyframes ang-llega {
+    from { opacity: 0; }
+}
+
+/* Enviar o guardar: los menús quedan a la vista, pero la pantalla sigue bloqueada hasta terminar. */
+body.cpm-angels-standalone #angels-root .angels-busy {
+    padding: 16px 16px 16px calc(var(--ang-rail) + 16px);
+    transition: opacity 0.28s ease;
+}
+
+body.cpm-angels-standalone #angels-root .angels-busy__backdrop {
+    left: var(--ang-rail);
+}
+
+body.cpm-angels-standalone #angels-root .angels-busy[hidden] {
+    display: flex !important;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.4s ease, visibility 0.4s ease;
+}
+
+@media (max-width: 900px) {
+    body.cpm-angels-standalone.ang-con-menu .cpm-app-loader {
+        padding: 0 0 var(--ang-bar);
+        background: linear-gradient(0deg, var(--ang-g2) var(--ang-bar), var(--ang-carbon) var(--ang-bar));
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-carga {
+        bottom: var(--ang-bar);
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-busy {
+        padding: 16px 16px calc(var(--ang-bar) + 16px);
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-busy__backdrop {
+        bottom: var(--ang-bar);
+    }
+
+    body.cpm-angels-standalone #angels-root #angels-user-wrap .angels-user-preview-fab.ang-sale {
+        display: flex;
+        pointer-events: none;
+        animation: ang-se-va 0.28s ease both;
+    }
+
+    body.cpm-angels-standalone #angels-root #angels-user-wrap:has(.ang-cambia) .angels-user-preview-fab.is-visible:not(.ang-sale) {
+        position: absolute;
+        visibility: hidden;
+    }
+
+    /* La cabecera se mantiene a la vista mientras carga una sección. */
+    body.cpm-angels-standalone #angels-root .angels-public-bar {
+        position: relative;
+        z-index: 0;
+        transition: z-index 0s 0.5s;
+    }
+
+    body.cpm-angels-standalone #angels-root:has(.ang-carga.is-on) .angels-public-bar {
+        z-index: 98;
+        transition: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body.cpm-angels-standalone .cpm-app-loader__spinner,
+    body.cpm-angels-standalone #angels-root .angels-busy__spinner {
+        background-image: url("../imagenes/angeles/logo-angeles-secretos.webp");
+    }
+
+    body.cpm-angels-standalone .cpm-app-loader {
+        transition: none;
+    }
+}
+
+/* ---------- Ajustes de la revisión final ---------- */
+body.cpm-angels-standalone #angels-root .angels-card-title,
+body.cpm-angels-standalone #angels-root .angels-modal__card h3 {
+    text-transform: none;
+}
+
+body.cpm-angels-standalone #angels-root .angels-preview-meta .ang-st {
+    margin-left: 8px;
+    font-size: inherit;
+    vertical-align: middle;
+}
+
+body.cpm-angels-standalone #angels-root #adm-msg-table .ang-st small {
+    width: min-content;
+    overflow-wrap: normal;
+}
+
+body.cpm-angels-standalone #angels-root :is([data-adpanel="angeles"],[data-adpanel="maint"]) > .angels-row--end,
+body.cpm-angels-standalone #angels-root [data-adpanel="maint"] > .angels-form-grid {
+    background: var(--ang-g1);
+    margin-inline: calc(var(--ang-px) * -1);
+    padding-inline: var(--ang-px);
+}
+
+body.cpm-angels-standalone #angels-root :is([data-adpanel="angeles"],[data-adpanel="maint"]) > .angels-row--end {
+    margin-top: -30px;
+    padding-top: 30px;
+    padding-bottom: 18px;
+}
+
+body.cpm-angels-standalone #angels-root [data-adpanel="maint"] > .angels-form-grid {
+    margin-top: -24px;
+    border: 0;
+    border-radius: 0;
+    padding-bottom: 22px;
+}
+
+body.cpm-angels-standalone #angels-root .angels-share .angels-modal__actions {
+    justify-content: center;
+}
+
+body.cpm-angels-standalone #angels-root .angels-table .angels-btn--danger {
+    border-color: var(--ang-control);
+}
+
+body.cpm-angels-standalone #angels-root .angels-table .angels-btn--danger:is(:hover,:focus-visible) {
+    border-color: var(--ang-falla);
+}
+
+body.cpm-angels-standalone #angels-root .ang-guardar {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    padding: 12px 0;
+    background: var(--ang-carbon);
+    border-top: 1px solid var(--ang-line);
+}
+
+body.cpm-angels-standalone #angels-root #adm-save-design {
+    position: static;
+    width: auto;
+    min-width: 190px;
+    box-shadow: none;
+}
+
+body.cpm-angels-standalone .auth-message {
+    background: var(--ang-g3);
+    color: #fff;
+}
+
+body.cpm-angels-standalone .auth-message.success {
+    border-color: var(--ang-ok);
+}
+
+body.cpm-angels-standalone .auth-message.error {
+    border-color: var(--ang-falla);
+}
+
+body.cpm-angels-standalone .auth-message.info {
+    border-color: var(--ang-espera);
+}
+
+@media (max-width: 900px) {
+    body.cpm-angels-standalone #angels-root :is([data-adpanel="angeles"],[data-adpanel="maint"]) > .angels-row--end {
+        margin-top: -16px;
+        padding-top: 16px;
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-guardar {
+        bottom: var(--ang-bar);
+    }
+
+    body.cpm-angels-standalone #angels-root #adm-save-design {
+        width: 100%;
+    }
+
+}
+
+@media (max-width: 700px) {
+    body.cpm-angels-standalone #angels-root #adm-msg-table tbody td:nth-child(4) {
+        margin: -6px -12px -6px 0;
+    }
+
+    body.cpm-angels-standalone #angels-root #adm-msg-table tbody td:nth-child(4) > div {
+        min-width: 94px;
+    }
+
+    body.cpm-angels-standalone #angels-root #usr-status-table .ang-st small {
+        width: min-content;
+        overflow-wrap: normal;
+    }
+
+    body.cpm-angels-standalone #angels-root [data-adpanel="messages"] .angels-preview-title {
+        flex: 1 0 100%;
+    }
+
+    body.cpm-angels-standalone #angels-root [data-adpanel="messages"] .angels-preview-header .angels-btn {
+        flex: 1 1 0;
+        padding: 0 10px;
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-share .angels-modal__actions .angels-btn {
+        flex: 1 1 auto;
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-share .angels-modal__actions .angels-btn--primary {
+        flex-basis: 100%;
+    }
+
+}
+
+@media (min-width: 361px) and (max-width: 700px) {
+    body.cpm-angels-standalone #angels-root .ang-semana__cab {
+        flex-wrap: nowrap;
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-semana__ctl {
+        flex-wrap: nowrap;
+        align-items: flex-start;
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-semana__ctl label {
+        flex: 1 1 0;
+    }
+
+    body.cpm-angels-standalone #angels-root .ang-semana__ctl .angels-btn {
+        flex: 0 0 auto;
+    }
+
+}
+
+@media (max-width: 360px) {
+    body.cpm-angels-standalone #angels-root :is(#usr-status-table,#adm-msg-table) tbody tr {
+        grid-template-columns: minmax(0,2fr) minmax(0,3fr);
+    }
+
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body.cpm-angels-standalone #angels-root *,
+    body.cpm-angels-standalone #angels-root *::after {
+        transition: none !important;
+    }
+
+    body.cpm-angels-standalone #angels-root :is(.angels-btn, .angels-icon-btn, .angels-tab):active {
+        transform: none !important;
+    }
+
+    body.cpm-angels-standalone #angels-root .angels-preview-col,
+    body.cpm-angels-standalone #angels-root .angels-icon-btn[aria-busy="true"] .ang-ic {
+        animation: none !important;
+    }
+}

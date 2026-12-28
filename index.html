@@ -39,8 +39,37 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Orbitron:wght@700;800;900&family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
 
     <link rel="stylesheet" href="style.css?v=105">
+    <link rel="stylesheet" href="assets/angels-enlaces.css?v=6">
 </head>
 <body class="cpm-app-loading">
+    <script>
+        /** Ángeles (#a/…, #u/…) funciona como app aparte: nombre, icono y logo propios en la pestaña y en la carga. */
+        window.cpmAngelsIdentity = (function () {
+            var title = document.title;
+            var icons = document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"], link[rel="manifest"]');
+            var own = [["icon", "imagenes/angeles/icono-64.png"], ["apple-touch-icon", "imagenes/angeles/icono-180.png"]].map(function (d) {
+                var l = document.createElement("link");
+                l.rel = d[0];
+                l.href = d[1];
+                return l;
+            });
+            return function (on) {
+                if (on === own[0].isConnected) return;
+                document.title = on ? "Ángeles Secretos" : title;
+                icons.forEach(function (l) { if (on) l.remove(); else document.head.appendChild(l); });
+                own.forEach(function (l) { if (on) document.head.appendChild(l); else l.remove(); });
+            };
+        })();
+        if (/^#(u|a)\/.+$/i.test(window.location.hash)) {
+            document.body.classList.add("cpm-angels-standalone", "cpm-angels-route");
+            window.cpmAngelsIdentity(true);
+            /* La carga reserva el lugar del menú cuando la app abre directo en sus secciones. */
+            var angRuta = window.location.hash.slice(1).split("/");
+            var angAbierta = angRuta[0].toLowerCase() === "u";
+            try { angAbierta = angAbierta || sessionStorage.getItem("angels_admin_unlock_" + angRuta[1]) === "1"; } catch (e) {}
+            document.body.classList.toggle("ang-con-menu", angAbierta);
+        }
+    </script>
 
     <div id="cpm-app-loader" class="cpm-app-loader" role="status" aria-live="polite" aria-busy="true" aria-label="Cargando">
         <div class="cpm-app-loader__inner">
@@ -314,7 +343,7 @@
     <!-- Web App Maestro Ángeles / Rifa multi: URL .../macros/s/.../exec -->
     <script>
         /** Subir este número al cambiar HTML parcial (rifa.html, etc.) o JS dinámico — evita caché en GitHub Pages */
-        window.CPM_ASSET_V = "111";
+        window.CPM_ASSET_V = "112";
         window.CPM_ANGELS_MASTER_GAS_URL = "https://script.google.com/macros/s/AKfycbxLoQNdHqetK7cBzYCp3XEILGjH7KPWAbdadaEioOqSctUJ_gJOJJVQ0TKMP3itmT7FuQ/exec";
         /** Rifa multi-proyecto: Web App /exec */
         window.CPM_RIFA_GAS_URL = "https://script.google.com/macros/s/AKfycbyWYEfJevJ_vi9JffQeXgFB8Ru2VDOzXOQvlo29wp2qUTDi5vxzOlrybkQ1WsKXYiA/exec";
@@ -330,7 +359,7 @@
         /** Opcional: clave API ImgBB (Ángeles + Rifa banner). Si no se define, se usa la clave por defecto del proyecto. */
         // window.CPM_IMGBB_API_KEY = "TU_CLAVE_IMGBB";
     </script>
-    <script src="assets/app.js?v=57"></script>
+    <script src="assets/app.js?v=58"></script>
 
 </body>
 </html>

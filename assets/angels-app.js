@@ -265,21 +265,162 @@
         return `${days[weekday]} ${Number(m[3])} ${months[Number(m[2]) - 1]}, ${h % 12 || 12}:${m[5]} ${h < 12 ? "a. m." : "p. m."}`;
     }
 
+    /** Icono del sprite de angels.html. */
+    function angIcon(nombre) {
+        return `<svg class="ang-ic" aria-hidden="true" focusable="false"><use href="#ang-i-${nombre}"></use></svg>`;
+    }
+
+    /** Tipo visual de un estado semanal (lo usan las etiquetas y el mapa). */
+    function angStatusKind(status) {
+        const st = String(status || "").toUpperCase();
+        if (st === "SENT" || st === "ENVIADO" || st === "SENT_SISTEMA") return "ok";
+        if (st === "PENDING" || st === "LISTO") return "espera";
+        if (st === "ERROR") return "reintento";
+        if (st === "FAILED") return "falla";
+        if (st === "BOUNCED_INVALID") return "rebote";
+        return "falta";
+    }
+
+    const ANG_STATUS_ICON = { ok: "ok", espera: "reloj", reintento: "otra", falta: "pluma", falla: "falla", rebote: "vuelve" };
+    const ANG_NODE_ICON = { ok: "check", espera: "hora", reintento: "otra", falta: "pluma", falla: "x", rebote: "vuelve" };
+
+    function angStatusHtml(kind, text) {
+        return `<span class="ang-st ang-st--${kind}">${angIcon(ANG_STATUS_ICON[kind])}<span>${text}</span></span>`;
+    }
+
+    /**
+     * Mapa en circuito: un nodo por fila, en zigzag y en el orden recibido. Es decorativo
+     * (aria-hidden): la tabla da la misma información. rows = [{ angel, status }].
+     */
+    function renderCircuit(el, rows, opts) {
+        if (!el) return;
+        const o = opts || {};
+        if (!el._angMap) {
+            const s = (el._angMap = { sig: "", w: 0 });
+            el.addEventListener("click", (e) => {
+                const node = e.target.closest(".ang-nodo");
+                if (node && s.onOpen) s.onOpen(s.rows[Number(node.dataset.i)].angel);
+            });
+            if (window.ResizeObserver) {
+                new ResizeObserver(() => {
+                    if (el.clientWidth && el.clientWidth !== s.w) window.requestAnimationFrame(() => drawCircuit(el));
+                }).observe(el);
+            }
+        }
+        const s = el._angMap;
+        const list = Array.isArray(rows) ? rows : [];
+        const sig = list.map((r) => `${r.angel}\u0001${angStatusKind(r.status)}`).join("\u0002");
+        s.rows = list;
+        s.selected = o.selected || "";
+        s.onOpen = o.onOpen || null;
+        el.classList.toggle("ang-mapa--clic", Boolean(s.onOpen));
+        el.hidden = !list.length;
+        if (sig !== s.sig) {
+            s.sig = sig;
+            s.animate = true;
+            s.w = 0;
+        }
+        if (el.clientWidth !== s.w) drawCircuit(el);
+        el.querySelectorAll(".ang-nodo").forEach((n) => {
+            n.classList.toggle("is-selected", Boolean(s.selected) && s.rows[Number(n.dataset.i)].angel === s.selected);
+        });
+    }
+
+    function drawCircuit(el) {
+        const s = el._angMap;
+        const w = el.clientWidth;
+        if (!s || !w || !s.rows.length) return;
+        s.w = w;
+        const movil = w < 700;
+        const cols = w < 340 ? 4 : movil ? 5 : Math.max(2, Math.floor((w - 172) / 130) + 1);
+        const mx = movil ? (w < 340 ? 38 : 45) : 86;
+        const dx = Math.min((w - mx * 2) / (cols - 1), 170);
+        const left = (w - dx * (cols - 1)) / 2;
+        const dy = movil ? 68 : 86;
+        const y0 = movil ? 22 : 24;
+        const stagger = movil ? 0 : 15;
+        const turn = movil ? 30 : 46;
+        const pt = (i) => {
+            const r = Math.floor(i / cols);
+            const c = i % cols;
+            const cc = r % 2 ? cols - 1 - c : c;
+            return [left + cc * dx, y0 + r * dy + (cc % 2 ? stagger : 0)];
+        };
+        const height = y0 + Math.floor((s.rows.length - 1) / cols) * dy + stagger + (movil ? 40 : 46);
+        let paths = "";
+        let trace = "";
+        let nodes = "";
+        s.rows.forEach((r, i) => {
+            const [x, y] = pt(i);
+            const kind = angStatusKind(r.status);
+            if (i) {
+                const [a, b] = pt(i - 1);
+                const prev = angStatusKind(s.rows[i - 1].status);
+                const cut = prev === "falta" || prev === "falla" || prev === "rebote";
+                let d;
+                if (Math.floor(i / cols) === Math.floor((i - 1) / cols)) {
+                    const dir = Math.sign(x - a);
+                    d = y === b ? `H${x}` : `H${a + dir * (dx / 2 - 8)}L${a + dir * (dx / 2 + 8)} ${y}H${x}`;
+                } else {
+                    const dir = x > w / 2 ? 1 : -1;
+                    d = `H${a + dir * (turn - 10)}L${a + dir * turn} ${b + 10}V${y - 10}L${a + dir * (turn - 10)} ${y}H${x}`;
+                }
+                paths += `<path class="${cut ? "ang-trazo ang-trazo--cortado" : "ang-trazo"}" d="M${a} ${b}${d}"/>`;
+                trace += d;
+            }
+            /* En los extremos el trazo dobla junto al nombre: se acorta para que no lo cruce. */
+            const cc = Math.round((x - left) / dx);
+            const ancho = Math.floor(cc === 0 || cc === cols - 1 ? Math.min(dx - 6, turn * 2 - 8) : dx - 6);
+            const delay = Math.round((i / s.rows.length) * 450);
+            nodes +=
+                `<span class="ang-nodo ang-nodo--${kind}" data-i="${i}" title="${esc(r.angel)}"` +
+                ` style="left:${x}px;top:${y}px;width:${ancho}px;animation-delay:${delay}ms">` +
+                `<span class="ang-nodo__p">${angIcon(ANG_NODE_ICON[kind])}</span><span class="ang-nodo__n">${esc(r.angel)}</span></span>`;
+        });
+        const animate = Boolean(s.animate);
+        s.animate = false;
+        const [sx, sy] = pt(0);
+        const maskId = `${el.id}-trazado`;
+        el.style.height = `${height}px`;
+        el.classList.toggle("ang-mapa--anim", animate);
+        el.innerHTML =
+            `<svg width="${w}" height="${height}">` +
+            `<mask id="${maskId}" maskUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${height}">` +
+            `<path class="ang-mapa__revela" pathLength="1" d="M${sx} ${sy}${trace}"/></mask>` +
+            `<g${animate ? ` mask="url(#${maskId})"` : ""}>${paths}</g></svg>${nodes}`;
+        el.querySelectorAll(".ang-nodo").forEach((n) => {
+            n.classList.toggle("is-selected", Boolean(s.selected) && s.rows[Number(n.dataset.i)].angel === s.selected);
+        });
+        window.clearTimeout(s.timer);
+        if (animate) {
+            s.timer = window.setTimeout(() => {
+                el.classList.remove("ang-mapa--anim");
+                el.querySelector("g")?.removeAttribute("mask");
+            }, 900);
+        }
+    }
+
     /** Mismo lenguaje de estados en «Status semanal» (participante) y «Mensajes» (organizador). */
     function weekStatusHtml(status) {
         const st = String(status || "").toUpperCase();
-        if (st === "SENT" || st === "ENVIADO") return "✅ Enviado";
-        if (st === "SENT_SISTEMA") return `✅ Enviado por Sistema <small>(${SYSTEM_SENDER})</small>`;
-        if (st === "PENDING" || st === "LISTO") return "📧 Envío pendiente";
-        if (st === "ERROR") return "🔁 Reintentando envío";
-        if (st === "FAILED") return "❌ Falló — revisar";
-        if (st === "BOUNCED_INVALID") return "↩️ Rebotó — dirección inválida";
-        return "⚠️ Por redactar";
+        const kind = angStatusKind(st);
+        const text = {
+            ok: "Enviado",
+            espera: "Envío pendiente",
+            reintento: "Reintentando envío",
+            falla: "Falló — revisar",
+            rebote: "Rebotó — dirección inválida",
+            falta: "Por redactar"
+        }[kind];
+        return angStatusHtml(
+            kind,
+            st === "SENT_SISTEMA" ? `Enviado por Sistema <small>(${SYSTEM_SENDER.replace("@", "@<wbr>")})</small>` : text
+        );
     }
 
     /** Mismo estado en texto plano (para campos que se llenan con textContent). */
     function weekStatusText(status) {
-        return weekStatusHtml(status).replace(/<[^>]+>/g, "");
+        return weekStatusHtml(status).replace(/<[^>]+>/g, "").trim();
     }
 
     /** Correo corporativo por el que sale un mensaje cuando el Gmail del proyecto está en pausa. */
@@ -288,11 +429,11 @@
     /** Estado para la tabla de Mantenimiento: etiqueta, intentos y motivo que dejó el Emisor. */
     function pendStatusHtml(r) {
         const st = String(r.status || "").toUpperCase();
-        let html = st === "SENT_SISTEMA" && r.detalle ? "✅ Enviado por Sistema" : weekStatusHtml(st);
+        let html = st === "SENT_SISTEMA" && r.detalle ? angStatusHtml("ok", "Enviado por Sistema") : weekStatusHtml(st);
         const n = Number(r.intentos || 0);
         if (st === "ERROR" && n) html += ` <small>(${n}/3)</small>`;
-        if (r.detalle && st !== "SENT") html += `<br><small class="angels-pend-detail">${esc(r.detalle)}</small>`;
-        if (r.sent_at && (st === "SENT" || st === "SENT_SISTEMA")) html += `<br><small>${esc(formatTimestampLabel(r.sent_at))}</small>`;
+        if (r.detalle && st !== "SENT") html += `<small class="angels-pend-detail">${esc(r.detalle)}</small>`;
+        if (r.sent_at && (st === "SENT" || st === "SENT_SISTEMA")) html += `<small>${esc(formatTimestampLabel(r.sent_at))}</small>`;
         return html;
     }
 
@@ -1097,7 +1238,7 @@
         const btn = document.getElementById("angels-notice-accept");
         const isError = o.variant === "error";
         el.classList.toggle("angels-notice--error", isError);
-        if (icon) icon.textContent = o.icon || (isError ? "⚠️" : "✅");
+        if (icon) icon.innerHTML = angIcon(o.icon || (isError ? "aviso" : "ok"));
         if (title) title.textContent = o.title || (isError ? "No se pudo completar" : "Listo");
         if (text) text.textContent = o.text || "";
         if (detail) {
@@ -1334,6 +1475,69 @@
         iframe.srcdoc = doc;
     }
 
+    /* Cuadro de carga de las secciones (#a, #u): ocupa el área de contenido, sin tapar los menús.
+       Permanece al menos medio segundo para que una carga breve no parpadee; la salida suave vive en el CSS. */
+    const SECTION_LOADER_MIN_MS = 500;
+    let sectionLoaderDepth = 0;
+    let sectionLoaderSince = 0;
+    let sectionLoaderTimer = 0;
+
+    function setSectionLoader(on) {
+        sectionLoaderDepth = Math.max(0, sectionLoaderDepth + (on ? 1 : -1));
+        const el = document.getElementById("ang-carga");
+        if (!el) return;
+        clearTimeout(sectionLoaderTimer);
+        if (sectionLoaderDepth > 0) {
+            if (!el.classList.contains("is-on")) sectionLoaderSince = Date.now();
+            el.classList.add("is-on");
+            return;
+        }
+        const wait = Math.max(0, SECTION_LOADER_MIN_MS - (Date.now() - sectionLoaderSince));
+        sectionLoaderTimer = setTimeout(() => el.classList.remove("is-on"), wait);
+    }
+
+    /* Cambio de pestaña suave (#a, #u): marca la sección que sale para que se desvanezca en su sitio.
+       Corre en captura, antes de los manejadores de cada pestaña, y no altera cuándo se cargan los datos. */
+    const TAB_LEAVE_MS = 280;
+    const TAB_ENTER_MS = 320;
+
+    function wireSoftTabs() {
+        const root = document.getElementById("angels-root");
+        if (!root) return;
+        const timers = new WeakMap();
+        root.addEventListener(
+            "click",
+            (e) => {
+                const tab = e.target.closest(".angels-tab");
+                if (!tab || tab.classList.contains("is-active")) return;
+                if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+                const box = tab.closest("#angels-user-wrap, #angels-admin-app")?.querySelector(".angels-tab-panels");
+                if (!box || box.classList.contains("ang-cambia")) return;
+                const old = box.querySelector(":scope > .angels-tab-panel.is-active");
+                if (!old) return;
+                const fab = document.getElementById("usr-preview-fab");
+                const fabLeaves =
+                    fab && fab.classList.contains("is-visible") && fab.getAttribute("aria-expanded") !== "true";
+                clearTimeout(timers.get(box));
+                box.classList.remove("ang-entra");
+                box.classList.add("ang-cambia");
+                old.classList.add("ang-sale");
+                if (fabLeaves) fab.classList.add("ang-sale");
+                timers.set(
+                    box,
+                    setTimeout(() => {
+                        old.classList.remove("ang-sale");
+                        if (fabLeaves) fab.classList.remove("ang-sale");
+                        box.classList.remove("ang-cambia");
+                        box.classList.add("ang-entra");
+                        timers.set(box, setTimeout(() => box.classList.remove("ang-entra"), TAB_ENTER_MS));
+                    }, TAB_LEAVE_MS)
+                );
+            },
+            true
+        );
+    }
+
     /** Spinner solo sobre el panel (no body.cpm-app-loading: evita opacity 0.02 en #main-content y bloqueo de pestañas). */
     async function withLocalPanelLoading(panelEl, fn) {
         if (typeof fn !== "function") return;
@@ -1342,10 +1546,12 @@
             return;
         }
         panelEl.classList.add("angels-panel--data-loading");
+        setSectionLoader(true);
         try {
             await fn();
         } finally {
             panelEl.classList.remove("angels-panel--data-loading");
+            setSectionLoader(false);
         }
     }
 
@@ -1358,7 +1564,6 @@
         const showMessage = ctx.showMessage || (() => {});
         const page = ctx.page;
         const angels = ctx.angels;
-        const navigateHome = typeof ctx.navigateHome === "function" ? ctx.navigateHome : null;
         const label = document.getElementById("angels-route-label");
         const superEl = document.getElementById("angels-super");
         const adminWrap = document.getElementById("angels-admin-wrap");
@@ -1384,38 +1589,25 @@
         if (page === "angels" && angels?.mode === "u" && angels?.hash) {
             if (label) label.textContent = "Participante — solo requieres el enlace";
             if (publicBar) publicBar.hidden = false;
+            wireSoftTabs();
             if (publicMode) publicMode.textContent = "Participante";
             if (heroBlock) heroBlock.hidden = true;
             userWrap.hidden = false;
-            wirePublicHomeLink(navigateHome);
             return initUserFlow(api, showMessage, angels.hash, "u");
         }
 
         if (page === "angels" && angels?.mode === "a" && angels?.hash) {
             if (label) label.textContent = "Organizador — enlace + contraseña del proyecto";
             if (publicBar) publicBar.hidden = false;
+            wireSoftTabs();
             if (publicMode) publicMode.textContent = "Organizador";
             if (heroBlock) heroBlock.hidden = true;
             adminWrap.hidden = false;
-            wirePublicHomeLink(navigateHome);
             return initAdminFlow(api, showMessage, angels.hash);
         }
 
         if (label) label.textContent = "Ruta no reconocida";
         return Promise.resolve();
-    }
-
-    function wirePublicHomeLink(navigateHome) {
-        const link = document.getElementById("angels-public-home-link");
-        if (!link) return;
-        link.addEventListener("click", (e) => {
-            e.preventDefault();
-            if (navigateHome) navigateHome();
-            else {
-                window.location.hash = "";
-                window.location.reload();
-            }
-        });
     }
 
     function buildIndexSnippet() {
@@ -2096,12 +2288,12 @@
             const st = String(angelWeekStatus[String(nombreAngel || "")] || "").toUpperCase();
             if (!st || st === "MISSING") return null;
             if (st === "SENT" || st === "ENVIADO" || st === "SENT_SISTEMA") {
-                return { key: "1", icon: "✅", label: "mensaje enviado" };
+                return { key: "1", label: "mensaje enviado" };
             }
             if (st === "FAILED" || st === "BOUNCED_INVALID") {
-                return { key: "error", icon: "⚠️", label: "mensaje registrado (falló el envío)" };
+                return { key: "error", label: "mensaje registrado (falló el envío)" };
             }
-            return { key: "1", icon: "✅", label: "mensaje en cola" };
+            return { key: "1", label: "mensaje en cola" };
         }
 
         function renderAngelDoneNote(rows, doneNames) {
@@ -2115,8 +2307,8 @@
             note.hidden = false;
             note.textContent =
                 doneNames.length === rows.length
-                    ? "✅ Todos los Ángeles ya tienen su mensaje de esta semana. No queda nada por redactar; revisa «Status semanal» para ver el detalle."
-                    : `✅ Ya tienen su mensaje de esta semana: ${doneNames.join(", ")}. Aparecen marcados en la lista y no se pueden volver a seleccionar.`;
+                    ? "Todos los Ángeles ya tienen su mensaje de esta semana. No queda nada por redactar; revisa «Status semanal» para ver el detalle."
+                    : `Ya tienen su mensaje de esta semana: ${doneNames.join(", ")}. Aparecen marcados en la lista y no se pueden volver a seleccionar.`;
         }
 
         function applyAngelesListToSelect(list) {
@@ -2135,7 +2327,7 @@
                         const done = angelDoneInfo(r.nombre_angel);
                         if (done) doneNames.push(r.nombre_angel);
                         const attrs = done ? ` disabled data-done="${done.key}"` : "";
-                        const suffix = done ? ` — ${done.icon} ${done.label}` : "";
+                        const suffix = done ? ` — ${done.label}` : "";
                         return `<option value="${i}" data-email="${esc(r.email_angelado)}"${attrs}>${esc(
                             r.nombre_angel
                         )}${esc(suffix)}</option>`;
@@ -2403,6 +2595,10 @@
                     withLocalPanelLoading(document.querySelector('[data-upanel="status"]'), refreshUserStatus);
             }
 
+            const titulo = document.getElementById("ang-st-titulo");
+            if (titulo) titulo.textContent = weekDisplayLabel(reqWk);
+            renderCircuit(document.getElementById("ang-st-mapa"), weekNumFromKey(reqWk) < 1 ? [] : rows, {});
+
             const tb = document.querySelector("#usr-status-table tbody");
             if (!tb) return;
             if (weekNumFromKey(reqWk) < 1) {
@@ -2442,9 +2638,9 @@
                         const text = body
                             ? `<div class="angels-reply-text">${esc(body)}</div>`
                             : '<p class="angels-reply-meta">La respuesta no trae texto (puede ser solo una imagen o un adjunto).</p>';
-                        return `<details class="angels-acc-item"><summary>${esc(
+                        return `<details class="angels-acc-item"><summary>${angIcon("chat")}<span>${esc(
                             formatReplySummaryTitle(it)
-                        )}</summary><div class="angels-acc-body">${meta}${text}</div></details>`;
+                        )}</span></summary><div class="angels-acc-body">${meta}${text}</div></details>`;
                     })
                     .join("") || "<p>Todavía no hay respuestas.</p>";
         }
@@ -2457,7 +2653,12 @@
             const list = res.data?.pairs || res.pairs || [];
             const ul = document.getElementById("usr-buddies-list");
             if (ul) {
-                ul.innerHTML = list.map((p) => `<li>${esc(p.a)} ↔ ${esc(p.b)}</li>`).join("") || "<li>—</li>";
+                ul.innerHTML = list
+                    .map(
+                        (p) =>
+                            `<li><span>${esc(p.a)}</span><span class="ang-sr"> ↔ </span><span class="ang-par" aria-hidden="true"></span><span>${esc(p.b)}</span></li>`
+                    )
+                    .join("") || "<li>—</li>";
             }
         }
 
@@ -2620,7 +2821,7 @@
 
         const usrImgBtn = document.getElementById("usr-img-btn");
         const usrImgFileInput = document.getElementById("usr-img-file");
-        const usrImgBtnDefaultHtml = usrImgBtn ? usrImgBtn.innerHTML : "🖼";
+        const usrImgBtnDefaultHtml = usrImgBtn ? usrImgBtn.innerHTML : angIcon("img");
         const usrImgBtnDefaultTitle = "Subir imagen (ImgBB)";
 
         usrImgBtn?.addEventListener("click", () => {
@@ -2635,7 +2836,7 @@
             if (!file || !ed) return;
             if (usrImgBtn) {
                 usrImgBtn.disabled = true;
-                usrImgBtn.innerHTML = "⏳";
+                usrImgBtn.innerHTML = angIcon("giro");
                 usrImgBtn.title = "Subiendo…";
                 usrImgBtn.setAttribute("aria-busy", "true");
             }
@@ -2942,7 +3143,7 @@
                             variant: "error",
                             title: "No pudimos confirmar el envío",
                             text:
-                                "Google no devolvió la confirmación y tampoco pudimos comprobar el estado de tu mensaje. Antes de volver a enviarlo, revisa «Status semanal»: si tu Ángel aparece como 📧 Envío pendiente, ya está en cola. Lo que escribiste sigue aquí.",
+                                "Google no devolvió la confirmación y tampoco pudimos comprobar el estado de tu mensaje. Antes de volver a enviarlo, revisa «Status semanal»: si tu Ángel aparece como Envío pendiente, ya está en cola. Lo que escribiste sigue aquí.",
                             detail: e.detail || "",
                             acceptLabel: "Ver Status semanal"
                         });
@@ -3099,7 +3300,7 @@
                 const parts = darkModeRiskParts(design);
                 warn.hidden = !parts.length;
                 warn.textContent = parts.length
-                    ? `⚠️ Este diseño usa gradiente en ${parts.join(", ")}. En Gmail con tema oscuro los gradientes no cambian de color, pero los textos y fondos sólidos sí, y el mensaje puede quedar ilegible. Activa la protección y revisa la simulación en la vista previa.`
+                    ? `Este diseño usa gradiente en ${parts.join(", ")}. En Gmail con tema oscuro los gradientes no cambian de color, pero los textos y fondos sólidos sí, y el mensaje puede quedar ilegible. Activa la protección y revisa la simulación en la vista previa.`
                     : "";
             }
         }
@@ -3178,7 +3379,7 @@
                 '<td><input class="angels-input" data-f="angel" /></td>' +
                 '<td><input class="angels-input" data-f="angelado" /></td>' +
                 '<td><input class="angels-input" data-f="email" type="email" /></td>' +
-                '<td><button type="button" class="angels-btn angels-btn--sm adm-del-row">✕</button></td>';
+                `<td><button type="button" class="angels-btn angels-btn--sm adm-del-row" title="Quitar fila" aria-label="Quitar fila">${angIcon("x")}</button></td>`;
             tb.appendChild(tr);
             tr.querySelector(".adm-del-row")?.addEventListener("click", () => tr.remove());
         });
@@ -3195,7 +3396,7 @@
                 tr.innerHTML = `<td><input class="angels-input" data-f="angel" value="${esc(r.nombre_angel)}" /></td>
           <td><input class="angels-input" data-f="angelado" value="${esc(r.nombre_angelado)}" /></td>
           <td><input class="angels-input" data-f="email" type="email" value="${esc(r.email_angelado)}" /></td>
-          <td><button type="button" class="angels-btn angels-btn--sm adm-del-row">✕</button></td>`;
+          <td><button type="button" class="angels-btn angels-btn--sm adm-del-row" title="Quitar fila" aria-label="Quitar fila">${angIcon("x")}</button></td>`;
                 tr.querySelector(".adm-del-row")?.addEventListener("click", () => tr.remove());
                 tb.appendChild(tr);
             });
@@ -3215,7 +3416,7 @@
                           ? ` · Pausa cola: ${esc(String(d.queue_sleep_ms))} ms`
                           : "";
                     const pausa = d.gmail_paused_until
-                        ? `<br>⏸️ El Gmail del proyecto descansa hasta ${esc(formatTimestampLabel(d.gmail_paused_until))}${
+                        ? `<br>${angIcon("pausa")} El Gmail del proyecto descansa hasta ${esc(formatTimestampLabel(d.gmail_paused_until))}${
                               d.gmail_pause_reason ? ` (${esc(d.gmail_pause_reason)})` : ""
                           }: mientras tanto los mensajes salen por Sistema desde ${esc(d.system_sender || SYSTEM_SENDER)}.`
                         : "";
@@ -3270,7 +3471,7 @@
             row.className = "angels-row";
             row.innerHTML =
                 `<input type="time" class="angels-input" value="${escAttr(value || "")}" />` +
-                '<button type="button" class="angels-btn angels-btn--sm">✕</button>';
+                `<button type="button" class="angels-btn angels-btn--sm">${angIcon("x")}</button>`;
             row.querySelector("button").addEventListener("click", () => {
                 row.remove();
                 labelScheduleRows();
@@ -3287,6 +3488,7 @@
             document.querySelectorAll("#adm-sch-times > div").forEach((row, i) => {
                 row.querySelector("input")?.setAttribute("aria-label", `Horario ${i + 1}`);
                 row.querySelector("button")?.setAttribute("aria-label", `Quitar horario ${i + 1}`);
+                row.querySelector("button")?.setAttribute("title", `Quitar horario ${i + 1}`);
             });
         }
 
@@ -3319,6 +3521,8 @@
             syncScheduleAddButton();
             setScheduleStatus(scheduleStatusLines(plan));
             form.hidden = false;
+            admPlan = plan;
+            paintNextSend();
         }
 
         async function loadSchedule() {
@@ -3398,6 +3602,41 @@
         let admMsgSelectedAngel = "";
         let admMsgHtml = "";
 
+        /* «Próximo envío» en la cabecera de Mensajes: dato de solo lectura, una vez por sesión. */
+        let admPlan;
+        let admPlanAsked = false;
+
+        function paintNextSend() {
+            const p = document.getElementById("ang-msg-proximo");
+            if (!p) return;
+            const text = admPlan && admPlan.activo && admPlan.proxima ? formatScheduleNext(admPlan.proxima) : "";
+            p.hidden = !text;
+            p.innerHTML = text ? `Próximo envío: <strong>${esc(text)}</strong>` : "";
+        }
+
+        async function loadNextSend() {
+            if (admPlanAsked || !resolved) return;
+            admPlanAsked = true;
+            try {
+                const res = await api.postSender(resolved.sender_exec_url, resolved.secret, { action: "get_sender_info" });
+                if (admPlan === undefined) admPlan = (res.data || res).schedule || null;
+                paintNextSend();
+            } catch (e) {
+                /* sin plan visible y sin aviso */
+            }
+        }
+
+        function renderAdmMsgMap(rows) {
+            renderCircuit(document.getElementById("ang-msg-mapa"), rows, {
+                selected: admMsgSelectedAngel,
+                /* El nodo pulsa el botón de sobre de su fila: es exactamente la misma acción. */
+                onOpen: (angel) =>
+                    Array.from(document.querySelectorAll("#adm-msg-table .adm-msg-open"))
+                        .find((b) => b.getAttribute("data-angel") === String(angel || ""))
+                        ?.click()
+            });
+        }
+
         function admMsgPanel() {
             return document.querySelector('[data-adpanel="messages"]');
         }
@@ -3420,6 +3659,7 @@
             const meta = document.getElementById("adm-msg-preview-meta");
             const dl = document.getElementById("adm-msg-download-html");
             if (meta) meta.textContent = o.meta || "Selecciona un Ángel de la lista.";
+            if (meta && o.status) meta.insertAdjacentHTML("beforeend", ` ${weekStatusHtml(o.status)}`);
             if (state === "message") {
                 admMsgHtml = String(o.html || "");
                 if (frame) {
@@ -3452,6 +3692,7 @@
         function renderAdmMsgList() {
             const tb = document.querySelector("#adm-msg-table tbody");
             if (!tb) return;
+            renderAdmMsgMap(admMsgRows);
             if (!admMsgRows.length) {
                 tb.innerHTML =
                     '<tr><td colspan="4">Sin Ángeles para esta semana. Revisa la pestaña «Ángeles».</td></tr>';
@@ -3465,13 +3706,13 @@
                         `<button type="button" class="angels-icon-btn adm-msg-open" data-angel="${escAttr(angel)}"` +
                         ` title="Ver el mensaje de ${escAttr(angel)}" aria-label="Ver el mensaje de ${escAttr(
                             angel
-                        )}">✉️</button>`;
+                        )}">${angIcon("correo")}</button>`;
                     const hasMsg = String(r.status || "MISSING").toUpperCase() !== "MISSING";
                     const share = hasMsg
                         ? `<button type="button" class="angels-icon-btn adm-msg-share-row" data-angel="${escAttr(angel)}"` +
                           ` title="Compartir por WhatsApp como imagen (sin el nombre del Ángel)" aria-label="Compartir por WhatsApp el mensaje de ${escAttr(
                               angel
-                          )}">📤</button>`
+                          )}">${angIcon("comp")}</button>`
                         : "";
                     const angelado = String(admMsgAngeladoByAngel[angel] || "");
                     return `<tr class="adm-msg-row${isSel}"><td>${esc(angel)}</td><td>${esc(angelado || "—")}</td><td>${weekStatusHtml(
@@ -3507,9 +3748,10 @@
                 const stamp = formatTimestampLabel(d.sent_at || d.created_at || "");
                 setAdmMsgPreview("message", {
                     html: d.html,
+                    status: d.msg_status,
                     meta:
                         `${name} → ${d.angelado || angelado || "—"} · ${weekDisplayLabel(d.week || admMsgWeek)}` +
-                        ` · ${weekStatusText(d.msg_status)}${stamp ? ` · ${stamp}` : ""}` +
+                        `${stamp ? ` · ${stamp}` : ""}` +
                         (d.detalle && String(d.msg_status || "").toUpperCase() !== "SENT" ? ` · ${d.detalle}` : "")
                 });
             } catch (e) {
@@ -3538,6 +3780,8 @@
             const currentWeek = statusRes.data?.current_week || statusRes.current_week || "W0";
             const reqWk = statusRes.data?.requested_week || statusRes.requested_week || currentWeek;
             admMsgWeek = reqWk;
+            const titulo = document.getElementById("ang-msg-titulo");
+            if (titulo) titulo.textContent = weekDisplayLabel(reqWk);
 
             if (sel && !sel.dataset.filled) {
                 fillWeekSelect(sel, currentWeek, reqWk);
@@ -3554,6 +3798,7 @@
             if (weekNumFromKey(reqWk) < 1) {
                 admMsgRows = [];
                 admMsgSelectedAngel = "";
+                renderAdmMsgMap([]);
                 if (hint) {
                     hint.textContent = "El proceso aún no ha iniciado: todavía no hay semanas con mensajes.";
                 }
@@ -3566,15 +3811,16 @@
                 return;
             }
             if (hint) {
-                hint.textContent = `${weekDisplayLabel(
-                    reqWk
-                )} · pulsa ✉️ en un Ángel para ver en la Vista Previa el mensaje que tiene preparado o que ya se envió.`;
+                hint.innerHTML = `${esc(
+                    weekDisplayLabel(reqWk)
+                )} · pulsa ${angIcon("correo")}<span class="ang-sr">el sobre</span> en un Ángel para ver en la Vista Previa el mensaje que tiene preparado o que ya se envió.`;
             }
             admMsgRows = rows;
             if (admMsgSelectedAngel && !rows.some((r) => String(r.angel || "") === admMsgSelectedAngel)) {
                 admMsgSelectedAngel = "";
             }
             renderAdmMsgList();
+            void loadNextSend();
             if (admMsgSelectedAngel) await openAdminMessage(admMsgSelectedAngel);
             else setAdmMsgPreview("empty", {});
         }
@@ -3802,7 +4048,7 @@
                     const prev = emergSentFor(r);
                     /* Los envíos automáticos por Sistema ya se ven en el estado; la nota es para los manuales. */
                     const emergNote = prev && prev.origen !== "automático"
-                        ? `<br><small title="Enviado otra vez desde angelessecretos@chinopcmaster.com">📮 Envío Alterno hecho${
+                        ? `<small title="Enviado otra vez desde angelessecretos@chinopcmaster.com">${angIcon("buzon")} Envío Alterno hecho${
                               prev.sent_at ? ` · ${esc(formatTimestampLabel(prev.sent_at))}` : ""
                           }</small>`
                         : "";

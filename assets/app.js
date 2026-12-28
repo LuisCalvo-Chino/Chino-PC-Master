@@ -785,6 +785,11 @@ document.addEventListener("DOMContentLoaded", () => {
             currentPage = pageName;
             applyFooterVisibility(pageName);
 
+            if (window.cpmAngelsIdentity) {
+                const angCtx = options.angels;
+                window.cpmAngelsIdentity(pageName === "angels" && !!angCtx && (angCtx.mode === "u" || angCtx.mode === "a"));
+            }
+
             if (pageName === "rifa") {
                 const rifaCtx = options.rifa || { mode: "hub" };
                 if (rifaCtx.mode === "admin") {
@@ -1097,7 +1102,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 document.body.appendChild(s);
             }
             appendScript("angels-api-script", "assets/angels-api.js?v=4", () => {
-                appendScript("angels-app-script", "assets/angels-app.js?v=50", resolve);
+                appendScript("angels-app-script", "assets/angels-app.js?v=51", resolve);
             });
             let ticks = 0;
             const timer = window.setInterval(() => {

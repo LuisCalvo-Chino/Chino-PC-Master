@@ -1,6 +1,6 @@
 {
     "_comentario": "Bitácora pública de Chino PC Master. Un parche por día: si ya existe el parche del día, se le agregan los cambios y se actualiza su hora a la más reciente; si no, se agrega un objeto al INICIO del arreglo «parches» (el más reciente arriba). Campos: fecha (ISO con zona -06:00), producto (id de la lista «productos», o un arreglo de ids si ese día se tocaron varias áreas), titulo, resumen y cambios[] con tipo nuevo | mejorado | corregido | nota; en un parche de varias áreas, cada cambio lleva también su «producto». Escribe en lenguaje de usuario: qué cambia para quien usa la herramienta.",
-    "actualizado": "2026-12-28T06:31:00-06:00",
+    "actualizado": "2026-12-28T10:55:00-06:00",
     "productos": [
         {
             "id": "angeles",
@@ -48,10 +48,10 @@
     "parches": [
         {
             "id": "2026-12-28-angeles-envio-automatico",
-            "fecha": "2026-12-28T06:31:00-06:00",
+            "fecha": "2026-12-28T10:55:00-06:00",
             "producto": "angeles",
-            "titulo": "El Capitán elige el día y los horarios del envío automático",
-            "resumen": "Una pestaña nueva en el panel del organizador permite programar cuándo salen los mensajes de la semana, con varios horarios para incluir a quienes escriben después.",
+            "titulo": "Ángeles Secretos estrena imagen y envío automático con horarios",
+            "resumen": "La app tiene logo propio, iconos nuevos y un menú lateral en computadora. El recorrido de cada semana se ve como un circuito, las cargas y los cambios de pestaña son suaves, y el Capitán elige el día y los horarios en que salen los mensajes.",
             "cambios": [
                 {
                     "tipo": "nuevo",
@@ -68,6 +68,50 @@
                 {
                     "tipo": "nuevo",
                     "texto": "La pestaña muestra el próximo envío y cuántos mensajes de la semana están listos o enviados."
+                },
+                {
+                    "tipo": "nuevo",
+                    "texto": "Ángeles Secretos tiene su propio logo: el sobre con alas. Aparece en el menú, en la pantalla de acceso y en la pestaña del navegador."
+                },
+                {
+                    "tipo": "nuevo",
+                    "texto": "La semana se ve como un circuito que conecta a los Ángeles: de un vistazo se distingue quién ya envió, quién está pendiente y dónde hay algo por revisar."
+                },
+                {
+                    "tipo": "nuevo",
+                    "texto": "En «Mensajes», el Capitán toca un Ángel del circuito y abre su mensaje. Arriba se muestra la fecha del próximo envío."
+                },
+                {
+                    "tipo": "nuevo",
+                    "texto": "Mientras la app carga, el sobre mueve sus alas. El cuadro de carga aparece centrado y deja los menús a la vista."
+                },
+                {
+                    "tipo": "nuevo",
+                    "texto": "Un signo de pregunta en el menú lleva a la explicación completa de la herramienta, en otra pestaña."
+                },
+                {
+                    "tipo": "mejorado",
+                    "texto": "En computadora, las secciones están en un menú lateral. En el celular, el menú queda abajo, al alcance del pulgar."
+                },
+                {
+                    "tipo": "mejorado",
+                    "texto": "«Redactar» es un recorrido de cuatro pasos conectados, con el nombre del Angelado destacado."
+                },
+                {
+                    "tipo": "mejorado",
+                    "texto": "Las tablas de Ángeles, Mensajes y Mantenimiento se leen completas en el celular, sin deslizar hacia los lados."
+                },
+                {
+                    "tipo": "mejorado",
+                    "texto": "Los estados usan iconos y colores nuevos, iguales en todas las pantallas."
+                },
+                {
+                    "tipo": "mejorado",
+                    "texto": "Al cambiar de pestaña, una sección se desvanece y la otra aparece con suavidad. Si tu equipo tiene activada la opción de reducir el movimiento, el cambio es directo."
+                },
+                {
+                    "tipo": "nota",
+                    "texto": "Los enlaces, las contraseñas y los mensajes guardados siguen igual: no hay nada que volver a configurar."
                 },
                 {
                     "tipo": "nota",
