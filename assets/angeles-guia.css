@@ -1,0 +1,768 @@
+/* ==========================================================================
+   ÁNGELES SECRETOS · Guía pública (angeles-secretos.html)
+   Ámbar solo en los números de las marcas (los de las capturas);
+   cian solo en acciones y foco.
+   ========================================================================== */
+
+#angeles-secretos {
+    --as-petroleo: #21303a;
+    --as-hondo: #18242b;
+    --as-linea: #2f424d;
+    --as-trazo: #00ADC3;
+    --as-suave: #c3d0d6;
+    font-size: 1rem;
+}
+
+#angeles-secretos .as-sprite {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+}
+
+#angeles-secretos .as-ic {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* `section { padding }` global no aplica a las secciones internas */
+#angeles-secretos .doc-block {
+    padding: 64px 0 0;
+    margin-top: 64px;
+}
+
+#angeles-secretos h3[id],
+#angeles-secretos h4[id] {
+    scroll-margin-top: 130px;
+}
+
+#angeles-secretos a:focus-visible,
+#angeles-secretos summary:focus-visible {
+    outline: 3px solid var(--neon-cyan);
+    outline-offset: 3px;
+}
+
+#angeles-secretos .section-title,
+#angeles-secretos .doc-note--top {
+    border-left-color: var(--as-trazo);
+}
+
+#angeles-secretos .doc-eyebrow {
+    color: var(--as-trazo);
+}
+
+#angeles-secretos .doc-list li::before {
+    background: var(--as-trazo);
+}
+
+#angeles-secretos .doc-sub,
+#angeles-secretos .as-frase {
+    max-width: 70ch;
+    color: var(--as-suave);
+    line-height: 1.7;
+}
+
+#angeles-secretos .doc-sub {
+    margin: 0 0 16px;
+}
+
+#angeles-secretos .doc-donate p,
+#angeles-secretos .doc-story p,
+#angeles-secretos .doc-list li,
+#angeles-secretos .doc-timeline p {
+    max-width: 70ch;
+}
+
+/* ---------- Portada ---------- */
+#angeles-secretos .as-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+    align-items: center;
+}
+
+#angeles-secretos .as-hero .section-title {
+    margin: 0 0 22px;
+    font-size: clamp(1.7rem, 3.4vw, 2.5rem);
+    line-height: 1.15;
+}
+
+#angeles-secretos .as-logo img {
+    display: block;
+    width: 200px;
+    max-width: 100%;
+    height: auto;
+    margin: 0 0 18px;
+}
+
+#angeles-secretos .as-entrada {
+    max-width: 58ch;
+    margin: 0 0 20px;
+    font-size: 1.1rem;
+    line-height: 1.75;
+}
+
+#angeles-secretos .as-datos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 22px;
+    margin: 0 0 28px;
+    padding: 0;
+    list-style: none;
+    font-size: 0.82rem;
+    color: var(--as-suave);
+}
+
+#angeles-secretos .as-botones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+#angeles-secretos .as-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    box-sizing: border-box;
+    padding: 12px 20px;
+    border: 2px solid var(--neon-cyan);
+    border-radius: 8px;
+    color: var(--neon-cyan);
+    font-size: 0.9rem;
+    font-weight: 700;
+    text-align: center;
+    text-decoration: none;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+#angeles-secretos .as-btn:hover {
+    background: rgba(0, 255, 255, 0.12);
+}
+
+#angeles-secretos .as-btn--primario,
+#angeles-secretos .as-btn--primario:hover {
+    background: var(--neon-cyan);
+    color: #212121;
+}
+
+#angeles-secretos .as-btn--primario:hover {
+    background: #9dffff;
+}
+
+#angeles-secretos .as-composicion {
+    position: relative;
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 0 0 56px;
+}
+
+/* Marco de computadora */
+#angeles-secretos .as-pc {
+    display: block;
+    width: 92%;
+    padding: 22px 8px 8px;
+    box-sizing: border-box;
+    border: 1px solid #4b6470;
+    border-radius: 12px;
+    background:
+        radial-gradient(circle at 14px 11px, #6b8592 3px, transparent 4px),
+        radial-gradient(circle at 26px 11px, #6b8592 3px, transparent 4px),
+        radial-gradient(circle at 38px 11px, #6b8592 3px, transparent 4px),
+        var(--as-petroleo);
+}
+
+#angeles-secretos .as-pc img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 6px;
+}
+
+/* Marco de teléfono */
+#angeles-secretos .as-phone {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 300px;
+    margin: 0 auto;
+    padding: 8px;
+    border: 1px solid #4b6470;
+    border-radius: 32px;
+    background: #10171b;
+}
+
+#angeles-secretos .as-phone img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 0;
+    border-radius: 24px;
+}
+
+#angeles-secretos .as-composicion__tel {
+    position: absolute;
+    right: 0;
+    bottom: 34px;
+    width: 27%;
+    padding: 5px;
+    border-radius: 22px;
+}
+
+#angeles-secretos .as-composicion__tel img {
+    border-radius: 17px;
+}
+
+#angeles-secretos .as-composicion figcaption {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 68%;
+    font-size: 0.76rem;
+    line-height: 1.5;
+    color: var(--as-suave);
+}
+
+@media (min-width: 900px) {
+    #angeles-secretos .as-hero {
+        grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    }
+}
+
+/* ---------- Circuito semanal ---------- */
+#angeles-secretos .as-circuito {
+    --salto: 24px;
+    margin: 36px 0 30px;
+    padding: 0;
+    list-style: none;
+}
+
+#angeles-secretos .as-circuito li {
+    position: relative;
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+    padding-bottom: 28px;
+}
+
+#angeles-secretos .as-nodo {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    box-sizing: border-box;
+    border: 2px solid var(--as-trazo);
+    border-radius: 50%;
+    background: var(--as-petroleo);
+    color: #ffffff;
+}
+
+#angeles-secretos .as-circuito li:nth-child(even) .as-nodo {
+    margin-left: var(--salto);
+}
+
+#angeles-secretos .as-circuito strong {
+    display: block;
+    margin-bottom: 2px;
+    color: var(--text-heading);
+    line-height: 1.4;
+}
+
+#angeles-secretos .as-circuito p {
+    margin: 0;
+    max-width: 60ch;
+    color: var(--as-suave);
+    line-height: 1.6;
+}
+
+/* Pista vertical con quiebre a 45°: del centro de un nodo al centro del siguiente */
+#angeles-secretos .as-circuito li:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    top: 26px;
+    left: 25px;
+    width: calc(var(--salto) + 3px);
+    height: 100%;
+    background: var(--as-trazo);
+    clip-path: polygon(0 0, 3px 0, 3px calc(50% - 12px), 100% calc(50% + 12px), 100% 100%, var(--salto) 100%, var(--salto) calc(50% + 13px), 0 calc(50% - 11px));
+}
+
+#angeles-secretos .as-circuito li:nth-child(even):not(:last-child)::before {
+    clip-path: polygon(var(--salto) 0, 100% 0, 100% calc(50% - 11px), 3px calc(50% + 13px), 3px 100%, 0 100%, 0 calc(50% + 12px), var(--salto) calc(50% - 12px));
+}
+
+@media (min-width: 900px) {
+    #angeles-secretos .as-circuito {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 16px;
+    }
+
+    #angeles-secretos .as-circuito li {
+        grid-template-columns: minmax(0, 1fr);
+        justify-items: center;
+        align-content: start;
+        padding: 0;
+        text-align: center;
+    }
+
+    #angeles-secretos .as-circuito li:nth-child(even) .as-nodo {
+        margin: var(--salto) 0 0;
+    }
+
+    /* El texto arranca a la misma altura en los cinco */
+    #angeles-secretos .as-circuito li:nth-child(odd) .as-nodo {
+        margin-bottom: var(--salto);
+    }
+
+    #angeles-secretos .as-circuito li:not(:last-child)::before,
+    #angeles-secretos .as-circuito li:nth-child(even):not(:last-child)::before {
+        top: 25px;
+        left: 50%;
+        width: calc(100% + 16px);
+        height: calc(var(--salto) + 3px);
+    }
+
+    #angeles-secretos .as-circuito li:not(:last-child)::before {
+        clip-path: polygon(0 0, calc(50% - 11px) 0, calc(50% + 13px) var(--salto), 100% var(--salto), 100% 100%, calc(50% + 12px) 100%, calc(50% - 12px) 3px, 0 3px);
+    }
+
+    #angeles-secretos .as-circuito li:nth-child(even):not(:last-child)::before {
+        clip-path: polygon(0 var(--salto), calc(50% - 13px) var(--salto), calc(50% + 11px) 0, 100% 0, 100% 3px, calc(50% + 12px) 3px, calc(50% - 12px) 100%, 0 100%);
+    }
+}
+
+/* ---------- Avisos ---------- */
+#angeles-secretos .doc-tip {
+    max-width: 70ch;
+    box-sizing: border-box;
+    margin: 20px 0 0;
+    padding: 16px 20px;
+    border-left: 0;
+    border-radius: 12px;
+    background: var(--as-petroleo);
+}
+
+#angeles-secretos .doc-tip--warn {
+    display: flex;
+    gap: 14px;
+    border: 1px solid #6b8592;
+    background: var(--as-linea);
+}
+
+/* ---------- Quién es quién ---------- */
+#angeles-secretos .as-quien {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+    gap: 14px;
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+#angeles-secretos .as-quien li {
+    padding: 20px 22px;
+    border-radius: 12px;
+    background: var(--as-petroleo);
+}
+
+#angeles-secretos .as-quien strong {
+    font-family: 'Orbitron', sans-serif;
+    color: var(--text-heading);
+}
+
+#angeles-secretos .as-quien p {
+    margin: 8px 0 0;
+    color: var(--as-suave);
+    line-height: 1.65;
+}
+
+/* ---------- Índice ---------- */
+#angeles-secretos .as-indice {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px 40px;
+    margin-top: 64px;
+    padding: 28px clamp(18px, 3vw, 32px);
+    border-radius: 16px;
+    background: var(--as-hondo);
+}
+
+#angeles-secretos .as-indice__titulo {
+    margin: 0 0 8px;
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 700;
+    color: var(--text-heading);
+}
+
+#angeles-secretos .as-indice ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    column-gap: 20px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+#angeles-secretos .as-indice a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    border-bottom: 1px solid var(--as-linea);
+    color: #eef4f6;
+    line-height: 1.35;
+    text-decoration: none;
+}
+
+#angeles-secretos .as-indice a:hover,
+#angeles-secretos .as-indice a:focus-visible {
+    color: var(--neon-cyan);
+    border-bottom-color: var(--neon-cyan);
+}
+
+@media (min-width: 900px) {
+    #angeles-secretos .as-indice {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    #angeles-secretos .as-indice__grupo--mas {
+        grid-column: 1 / -1;
+    }
+}
+
+/* ---------- Temas y capturas ---------- */
+#angeles-secretos .as-tema {
+    margin-top: 64px;
+}
+
+#angeles-secretos .as-tema .doc-h3 {
+    margin: 0 0 10px;
+    font-size: 1.15rem;
+}
+
+#angeles-secretos .as-frase {
+    margin: 0 0 20px;
+}
+
+#angeles-secretos .as-frase--sigue {
+    margin-top: 40px;
+}
+
+#angeles-secretos .doc-figure {
+    margin: 0;
+}
+
+#angeles-secretos .doc-figure figcaption {
+    text-align: center;
+    color: var(--as-suave);
+}
+
+#angeles-secretos .as-shot a {
+    display: block;
+    border-radius: 8px;
+}
+
+#angeles-secretos .as-shot img {
+    cursor: zoom-in;
+}
+
+#angeles-secretos .as-shot--media {
+    max-width: 720px;
+    margin: 0 auto;
+}
+
+#angeles-secretos .doc-marks {
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+    align-content: start;
+    gap: 14px 28px;
+    margin-top: 22px;
+}
+
+#angeles-secretos .doc-marks li {
+    max-width: 70ch;
+}
+
+#angeles-secretos .doc-marks li::before {
+    background: #FEC815;
+    color: #212121;
+}
+
+#angeles-secretos .as-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+}
+
+#angeles-secretos .as-editor {
+    max-width: 420px;
+    margin: 0 auto;
+}
+
+#angeles-secretos .as-par {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+}
+
+#angeles-secretos .as-oscuro {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+    max-width: 800px;
+}
+
+#angeles-secretos .as-tel figcaption {
+    max-width: 300px;
+    margin: 9px auto 0;
+}
+
+@media (min-width: 721px) {
+    #angeles-secretos .as-split {
+        grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+        grid-template-rows: auto 1fr;
+        column-gap: clamp(28px, 5vw, 64px);
+    }
+
+    #angeles-secretos .as-split--ancho {
+        grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+    }
+
+    #angeles-secretos .as-split--par {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    #angeles-secretos .as-split__media {
+        grid-column: 1;
+        grid-row: 1 / span 2;
+    }
+
+    #angeles-secretos .as-split > .as-frase {
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    #angeles-secretos .as-split__rest {
+        grid-column: 2;
+        grid-row: 2;
+    }
+
+    #angeles-secretos .as-split__rest--todo {
+        grid-row: 1 / span 2;
+    }
+
+    #angeles-secretos .as-split__rest .doc-marks {
+        margin-top: 0;
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    #angeles-secretos .as-split__rest .doc-tip {
+        margin-top: 0;
+    }
+
+    #angeles-secretos .as-split__rest .as-lista + .doc-tip {
+        margin-top: 20px;
+    }
+
+    #angeles-secretos .as-par {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 720px) {
+    #angeles-secretos .as-shot {
+        max-width: 390px;
+        margin: 0 auto;
+    }
+
+    #angeles-secretos .as-shot a,
+    #angeles-secretos .as-pc {
+        pointer-events: none;
+    }
+
+    #angeles-secretos .as-shot img {
+        cursor: auto;
+    }
+
+    #angeles-secretos .as-split__rest {
+        margin-top: 22px;
+    }
+
+    #angeles-secretos .as-split__rest .doc-marks {
+        margin-top: 0;
+    }
+
+    #angeles-secretos .as-oscuro {
+        grid-template-columns: minmax(0, 1fr);
+        max-width: 390px;
+        margin: 0 auto;
+    }
+
+    #angeles-secretos .doc-block {
+        padding-top: 44px;
+        margin-top: 44px;
+    }
+
+    #angeles-secretos .as-tema,
+    #angeles-secretos .as-indice {
+        margin-top: 48px;
+    }
+}
+
+/* ---------- Angelado, estados, preguntas y por qué ---------- */
+#angeles-secretos .as-split__media + .as-split__rest--todo {
+    min-width: 0;
+}
+
+#angeles-secretos .doc-h2 + .as-split {
+    margin-top: 24px;
+}
+
+#angeles-secretos .as-lista {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+#angeles-secretos .as-lista li {
+    max-width: 70ch;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--as-linea);
+    line-height: 1.65;
+}
+
+#angeles-secretos .as-lista li:first-child {
+    padding-top: 0;
+}
+
+#angeles-secretos .as-lista strong {
+    color: var(--text-heading);
+}
+
+#angeles-secretos .as-estados {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+    gap: 12px;
+    margin: 24px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+#angeles-secretos .as-estados li {
+    display: flex;
+    gap: 14px;
+    padding: 18px 20px;
+    border-radius: 12px;
+    background: var(--as-hondo);
+}
+
+#angeles-secretos .as-estados strong {
+    line-height: 1.4;
+}
+
+#angeles-secretos .as-estados p {
+    margin: 4px 0 0;
+    color: var(--as-suave);
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+#angeles-secretos .as-estados li > div {
+    min-width: 0;
+}
+
+#angeles-secretos .as-estado--falta :is(.as-ic, strong) { color: #e3be62; }
+#angeles-secretos .as-estado--espera :is(.as-ic, strong) { color: #a9c3cb; }
+#angeles-secretos .as-estado--ok :is(.as-ic, strong) { color: #8cc7a8; }
+#angeles-secretos .as-estado--falla :is(.as-ic, strong) { color: #ee9a90; }
+
+#angeles-secretos .as-preguntas {
+    max-width: 800px;
+    margin-top: 20px;
+}
+
+#angeles-secretos .as-preguntas details {
+    border-bottom: 1px solid var(--as-linea);
+}
+
+#angeles-secretos .as-preguntas summary {
+    position: relative;
+    min-height: 44px;
+    padding: 14px 36px 14px 0;
+    color: var(--text-heading);
+    font-weight: 600;
+    line-height: 1.45;
+    cursor: pointer;
+    list-style: none;
+}
+
+#angeles-secretos .as-preguntas summary::-webkit-details-marker {
+    display: none;
+}
+
+#angeles-secretos .as-preguntas summary::after {
+    content: "+";
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    transform: translateY(-50%);
+    color: var(--neon-cyan);
+    font: 700 1.3rem 'Roboto Mono', monospace;
+}
+
+#angeles-secretos .as-preguntas details[open] summary::after {
+    content: "−";
+}
+
+#angeles-secretos .as-preguntas p {
+    max-width: 70ch;
+    margin: 0 0 18px;
+    color: var(--as-suave);
+    line-height: 1.7;
+}
+
+#angeles-secretos .as-porque {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px 48px;
+    margin: 28px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+#angeles-secretos .as-porque h4 {
+    margin: 0 0 6px;
+    color: var(--text-heading);
+    font-size: 1rem;
+    line-height: 1.45;
+}
+
+#angeles-secretos .as-porque p {
+    max-width: 70ch;
+    margin: 0;
+    color: var(--as-suave);
+    line-height: 1.65;
+}
+
+@media (min-width: 721px) {
+    #angeles-secretos .as-porque {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #angeles-secretos *,
+    #angeles-secretos *::before,
+    #angeles-secretos *::after {
+        transition: none !important;
+        animation: none !important;
+    }
+}

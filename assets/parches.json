@@ -1,6 +1,6 @@
 {
     "_comentario": "Bitácora pública de Chino PC Master. Un parche por día: si ya existe el parche del día, se le agregan los cambios y se actualiza su hora a la más reciente; si no, se agrega un objeto al INICIO del arreglo «parches» (el más reciente arriba). Campos: fecha (ISO con zona -06:00), producto (id de la lista «productos», o un arreglo de ids si ese día se tocaron varias áreas), titulo, resumen y cambios[] con tipo nuevo | mejorado | corregido | nota; en un parche de varias áreas, cada cambio lleva también su «producto». Escribe en lenguaje de usuario: qué cambia para quien usa la herramienta.",
-    "actualizado": "2026-12-28T10:55:00-06:00",
+    "actualizado": "2026-12-28T11:12:00-06:00",
     "productos": [
         {
             "id": "angeles",
@@ -48,7 +48,7 @@
     "parches": [
         {
             "id": "2026-12-28-angeles-envio-automatico",
-            "fecha": "2026-12-28T10:55:00-06:00",
+            "fecha": "2026-12-28T11:12:00-06:00",
             "producto": "angeles",
             "titulo": "Ángeles Secretos estrena imagen y envío automático con horarios",
             "resumen": "La app tiene logo propio, iconos nuevos y un menú lateral en computadora. El recorrido de cada semana se ve como un circuito, las cargas y los cambios de pestaña son suaves, y el Capitán elige el día y los horarios en que salen los mensajes.",
@@ -88,6 +88,14 @@
                 {
                     "tipo": "nuevo",
                     "texto": "Un signo de pregunta en el menú lleva a la explicación completa de la herramienta, en otra pestaña."
+                },
+                {
+                    "tipo": "nuevo",
+                    "texto": "Guía completa de Ángeles Secretos en el sitio: cada pantalla para Ángeles y para Capitanes, con imágenes numeradas y explicadas paso a paso."
+                },
+                {
+                    "tipo": "nuevo",
+                    "texto": "La guía muestra las pantallas del celular a quien la lee en el celular, e incluye cómo funciona una semana, qué significa cada estado y las preguntas frecuentes."
                 },
                 {
                     "tipo": "mejorado",
