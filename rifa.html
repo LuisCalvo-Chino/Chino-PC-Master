@@ -51,6 +51,7 @@
                     <thead>
                         <tr>
                             <th>Hoja</th>
+                            <th>Tipo</th>
                             <th>Premios</th>
                             <th>Sorteo</th>
                             <th>Precio</th>
@@ -60,7 +61,7 @@
                         </tr>
                     </thead>
                     <tbody id="rifa-projects-tbody">
-                        <tr><td colspan="7" class="rifa-muted">Guarda la Llave Maestra y se cargarán los proyectos.</td></tr>
+                        <tr><td colspan="8" class="rifa-muted">Guarda la Llave Maestra y se cargarán los proyectos.</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -69,6 +70,7 @@
                     <thead>
                         <tr>
                             <th>Hoja</th>
+                            <th>Tipo</th>
                             <th>Premios</th>
                             <th>Sorteo</th>
                             <th>Archivada</th>
@@ -76,7 +78,7 @@
                         </tr>
                     </thead>
                     <tbody id="rifa-archived-tbody">
-                        <tr><td colspan="5" class="rifa-muted">No hay rifas archivadas.</td></tr>
+                        <tr><td colspan="6" class="rifa-muted">No hay rifas archivadas.</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -119,6 +121,20 @@
                     </div>
                 </form>
             </dialog>
+
+            <dialog id="rifa-grupal-dialog" class="rifa-dialog" aria-labelledby="rifa-grupal-title">
+                <form method="dialog" class="rifa-dialog__form">
+                    <h3 id="rifa-grupal-title" class="rifa-card-title">Pasar a grupal</h3>
+                    <p id="rifa-grupal-desc" class="rifa-muted"></p>
+                    <p>Diferencia por cobrar: <strong>₡3 000</strong>.</p>
+                    <p class="rifa-muted">Las ventas y el enlace de quien organiza quedan igual.</p>
+                    <p class="rifa-muted">Una rifa grupal no se puede devolver a individual.</p>
+                    <div class="rifa-form-actions">
+                        <button type="submit" class="rifa-btn rifa-btn--primary" value="ok">Pasar a grupal</button>
+                        <button type="submit" class="rifa-btn" value="cancel" formnovalidate>Cancelar</button>
+                    </div>
+                </form>
+            </dialog>
         </div>
 
         <div id="rifa-hub-pane-guia" class="rifa-hub-pane" data-hub-pane="guia" hidden>
@@ -135,6 +151,7 @@
                 <ul>
                     <li>Guarda la Llave Maestra en la barra superior.</li>
                     <li>Usa <strong>+ Nuevo</strong> para crear una rifa (se crea una hoja 00–99 y un link <code>#r/…</code>).</li>
+                    <li>Hay dos tipos de rifa: <strong>individual</strong> (un solo enlace, ₡2 000) y <strong>grupal</strong> (con varios vendedores, ₡5 000). El tipo se elige al crearla. En <strong>Lista</strong>, una individual puede pasar a grupal (diferencia: ₡3 000); una grupal no se puede devolver a individual.</li>
                     <li>Comparte el link administrador con quien gestiona la rifa (no requiere login del sitio). La primera vez que lo abra, un asistente le guía paso a paso.</li>
                     <li>El instructivo para quien organiza está en <a href="./#rifas-digitales" target="_blank" rel="noopener" data-external="1">Rifas Digitales</a>.</li>
                 </ul>
@@ -158,6 +175,14 @@
                     <span class="rifa-field__help">Identificador corto sin espacios (2–20 caracteres: letras, números, _ o -). También será el nombre de la hoja en Spreadsheets donde viven los números 00–99. Ejemplo: <code>Navidad26</code>.</span>
                     <input type="text" id="rifa-new-sheet" class="rifa-input" required pattern="[A-Za-z0-9_-]{2,20}" maxlength="20" placeholder="Navidad26" autocomplete="off" />
                 </label>
+
+                <div class="rifa-field" id="rifa-new-tipo-field">
+                    <span class="rifa-field__label" id="rifa-new-tipo-label">Tipo de rifa</span>
+                    <div class="rf-radio-cards" role="radiogroup" aria-labelledby="rifa-new-tipo-label">
+                        <label class="rf-radio-card"><input type="radio" name="rifa-new-tipo" value="individual" checked /><span><strong>Individual</strong><small>Un solo enlace · ₡2 000</small></span></label>
+                        <label class="rf-radio-card"><input type="radio" name="rifa-new-tipo" value="grupal" /><span><strong>Grupal</strong><small>Con varios vendedores · ₡5 000</small></span></label>
+                    </div>
+                </div>
 
                 <div class="rifa-field">
                     <span class="rifa-field__label">Archivado automático</span>
@@ -185,27 +210,29 @@
             <h1 class="rf-top__title" id="rifa-admin-title">Rifa</h1>
             <a class="rf-top__help" href="./#rifas-digitales" target="_blank" rel="noopener" data-external="1" title="Cómo usar su rifa" aria-label="Ayuda: cómo usar su rifa">?</a>
         </header>
+        <p class="rifa-muted rf-sync" id="rf-vende" hidden></p>
         <p class="rifa-muted rf-sync" id="rf-sync" hidden></p>
 
         <section class="rf-summary" aria-label="Resumen de la rifa">
             <div class="rf-progress">
                 <p class="rf-progress__text"><strong id="rf-sold">0</strong> de 100 números vendidos</p>
-                <div class="rf-progress__bar" aria-hidden="true"><span class="rf-progress__paid" id="rf-progress-paid"></span><span class="rf-progress__res" id="rf-progress-res"></span></div>
+                <div class="rf-progress__bar" aria-hidden="true"><span class="rf-progress__paid" id="rf-progress-paid"></span><span class="rf-progress__res" id="rf-progress-res"></span><span class="rf-progress__otros" id="rf-progress-otros"></span></div>
             </div>
             <ul class="rf-legend">
                 <li><span class="rf-dot rf-dot--libre"></span>Libres <strong data-stat="disponible">0</strong></li>
-                <li><span class="rf-dot rf-dot--apartado"></span>Apartados <strong data-stat="reservado">0</strong></li>
-                <li><span class="rf-dot rf-dot--pagado"></span>Pagados <strong data-stat="pagado">0</strong></li>
+                <li><span class="rf-dot rf-dot--apartado"></span><span data-txt-vendedor="Mis apartados">Apartados</span> <strong data-stat="reservado">0</strong></li>
+                <li><span class="rf-dot rf-dot--pagado"></span><span data-txt-vendedor="Mis pagados">Pagados</span> <strong data-stat="pagado">0</strong></li>
             </ul>
             <div class="rf-money" id="rf-money" hidden>
-                <div><span>Recaudado</span><strong id="rf-money-paid">₡0</strong></div>
-                <div><span>Por cobrar</span><strong id="rf-money-due">₡0</strong></div>
+                <div><span data-txt-vendedor="Ya cobré">Recaudado</span><strong id="rf-money-paid">₡0</strong></div>
+                <div><span data-txt-vendedor="Me falta cobrar">Por cobrar</span><strong id="rf-money-due">₡0</strong></div>
             </div>
         </section>
 
         <nav class="rf-tabs" aria-label="Secciones de la rifa">
             <button type="button" class="rf-tab is-active" data-adtab="numeros"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Números</span></button>
             <button type="button" class="rf-tab" data-adtab="compradores"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 20a6.5 6.5 0 0 0-3-5.5"/></svg><span>Compradores</span></button>
+            <button type="button" class="rf-tab" data-adtab="equipo" id="rf-tab-equipo" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 13 0"/><path d="M19 8v6M16 11h6"/></svg><span>Equipo</span></button>
             <button type="button" class="rf-tab" data-adtab="compartir"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg><span>Compartir</span></button>
             <button type="button" class="rf-tab" data-adtab="ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg><span>Ajustes</span></button>
             <button type="button" class="rf-tab" data-adtab="sorteo" id="rifa-tab-rng" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.2"/><circle cx="15.5" cy="15.5" r="1.2"/><circle cx="15.5" cy="8.5" r="1.2"/><circle cx="8.5" cy="15.5" r="1.2"/></svg><span>Sorteo</span></button>
@@ -233,7 +260,7 @@
         <div class="rifa-adpanel rf-panel" data-adpanel="compradores" hidden>
             <div class="rf-panel__head">
                 <h2>Compradores</h2>
-                <p>Quién apartó, quién ya pagó y cuánto falta por cobrar. Desde aquí le puede recordar el pago por WhatsApp.</p>
+                <p id="rf-buyers-sub" data-txt-vendedor="Sus compradores: quién apartó, quién ya pagó y cuánto falta por cobrar. Desde aquí les puede recordar el pago por WhatsApp.">Quién apartó, quién ya pagó y cuánto falta por cobrar. Desde aquí le puede recordar el pago por WhatsApp.</p>
             </div>
             <div class="rf-tools">
                 <input type="search" id="rf-buyer-search" class="rifa-input rf-search" placeholder="Buscar comprador" autocomplete="off" aria-label="Buscar comprador" />
@@ -243,9 +270,13 @@
                     <button type="button" class="rf-chip" data-bfilter="pagaron">Pagaron</button>
                 </div>
             </div>
+            <label class="rifa-field rf-vendio" id="rf-buyer-vendio-wrap" hidden>
+                <span class="rifa-field__label">Vendió</span>
+                <select id="rf-buyer-vendio" class="rifa-input"></select>
+            </label>
             <div id="rf-buyers-list" class="rf-buyers"></div>
 
-            <details class="rf-advanced rf-advanced--destacado">
+            <details class="rf-advanced rf-advanced--destacado" id="rf-lista-details" data-solo-organizador>
                 <summary>
                     <span class="rf-advanced__ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
                     <span class="rf-advanced__txt"><strong>Ver todos los números en cuadrícula</strong><small>Los 100 números en una sola lista: edite varios a la vez o descárguela en Excel.</small></span>
@@ -275,6 +306,33 @@
             </details>
         </div>
 
+        <!-- Equipo (solo rifa grupal, quien organiza) -->
+        <div class="rifa-adpanel rf-panel" data-adpanel="equipo" hidden>
+            <div class="rf-panel__head">
+                <h2>Vendedores</h2>
+                <p>Cada persona vende con su propio enlace. Usted ve todo; cada quien ve solo a sus compradores.</p>
+            </div>
+            <form id="rf-vend-form" class="rf-card rf-form" novalidate>
+                <label class="rifa-field">
+                    <span class="rifa-field__label">Nombre</span>
+                    <input type="text" id="rf-vend-nombre" class="rifa-input" maxlength="60" autocomplete="off" placeholder="Ej.: María Solís" />
+                </label>
+                <label class="rifa-field">
+                    <span class="rifa-field__label">WhatsApp</span>
+                    <input type="tel" id="rf-vend-whatsapp" class="rifa-input" inputmode="tel" maxlength="20" autocomplete="off" placeholder="8888-8888" />
+                </label>
+                <p class="rf-vend-error" id="rf-vend-error" role="alert"></p>
+                <button type="submit" class="rifa-btn rifa-btn--primary" id="rf-vend-agregar">Agregar vendedor</button>
+            </form>
+            <div class="rf-card rf-vend-aviso" id="rf-vend-aviso" hidden>
+                <p id="rf-vend-aviso-txt" role="status"></p>
+                <button type="button" class="rifa-btn rifa-btn--primary" id="rf-vend-aviso-wa">Enviar enlace por WhatsApp</button>
+            </div>
+            <div id="rf-vend-resumen" class="rf-vend-resumen"></div>
+            <p class="rf-empty" id="rf-vend-vacio" hidden>Todavía no tiene vendedores. Escriba arriba el nombre y el WhatsApp de la primera persona y toque «Agregar vendedor».</p>
+            <div id="rf-vend-lista" class="rf-buyers rf-vend-lista"></div>
+        </div>
+
         <!-- Compartir -->
         <div class="rifa-adpanel rf-panel" data-adpanel="compartir" hidden>
             <div class="rf-panel__head">
@@ -297,6 +355,7 @@
                     <div class="rf-share__preview" id="rf-share-preview">
                         <div id="rifa-banner-stage" class="rifa-banner-stage" aria-hidden="true"></div>
                     </div>
+                    <div id="rf-share-estilos" data-solo-organizador>
                     <p class="rf-label">Estilo de la imagen</p>
                     <div class="rf-themes" id="rf-themes" role="radiogroup" aria-label="Estilo de la imagen"></div>
                     <details class="rf-advanced rf-advanced--destacado" id="rf-banner-advanced">
@@ -483,6 +542,7 @@
                     </form>
                         </div>
                     </details>
+                    </div>
                 </section>
 
                 <section class="rf-card rf-share__msg" aria-labelledby="rf-share-msg-title">
@@ -509,7 +569,7 @@
                         <span class="rifa-field__label">Así se verá su mensaje</span>
                         <textarea id="rf-msg-text" class="rifa-input rf-msg-text" rows="12" spellcheck="true"></textarea>
                     </label>
-                    <button type="button" class="rf-linkbtn" id="rf-msg-save">Guardar saludo, despedida y opciones para la próxima vez</button>
+                    <button type="button" class="rf-linkbtn" id="rf-msg-save" data-solo-organizador>Guardar saludo, despedida y opciones para la próxima vez</button>
                 </section>
             </div>
             <section class="rf-quickshare rf-quickshare--end" aria-label="Compartir">
@@ -527,10 +587,10 @@
         <div class="rifa-adpanel rf-panel" data-adpanel="ajustes" hidden>
             <div class="rf-panel__head">
                 <h2>Ajustes</h2>
-                <p>Los datos de la rifa, el acceso directo en su teléfono y su enlace privado.</p>
+                <p data-txt-vendedor="El acceso directo en su teléfono y su enlace privado.">Los datos de la rifa, el acceso directo en su teléfono y su enlace privado.</p>
             </div>
             <div class="rf-settings">
-                <section class="rf-card" aria-labelledby="rf-cfg-title">
+                <section class="rf-card" aria-labelledby="rf-cfg-title" id="rf-cfg-card" data-solo-organizador>
                     <h3 id="rf-cfg-title">Datos de la rifa</h3>
                     <form id="rifa-config-form" class="rf-form" novalidate>
                         <label class="rifa-field">
@@ -586,12 +646,13 @@
 
                 <section class="rf-card" aria-labelledby="rf-link-title">
                     <h3 id="rf-link-title">Su enlace privado</h3>
-                    <p class="rf-card__sub">Este enlace es la <strong>llave de su rifa</strong>: con él se pueden cambiar los números. No lo comparta con los compradores; a ellos envíeles la imagen y el mensaje de «Compartir».</p>
+                    <p class="rf-card__sub" id="rf-link-sub-vendedor" data-solo-vendedor hidden>Con este enlace usted vende y ve a sus compradores. No lo comparta.</p>
+                    <p class="rf-card__sub" data-solo-organizador>Este enlace es la <strong>llave de su rifa</strong>: con él se pueden cambiar los números. No lo comparta con los compradores; a ellos envíeles la imagen y el mensaje de «Compartir».</p>
                     <button type="button" class="rifa-btn" id="rf-link-copy">Copiar mi enlace</button>
                     <p class="rf-card__note" id="rf-archive-note" hidden></p>
                 </section>
 
-                <section class="rf-card" aria-labelledby="rf-wz-again-title">
+                <section class="rf-card" aria-labelledby="rf-wz-again-title" id="rf-wz-card" data-solo-organizador>
                     <h3 id="rf-wz-again-title">Configuración guiada</h3>
                     <p class="rf-card__sub">Vuelva a recorrer los pasos iniciales para revisar todos los datos de una vez.</p>
                     <button type="button" class="rifa-btn" id="rf-wizard-open">Abrir el asistente</button>

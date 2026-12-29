@@ -63,6 +63,11 @@
     let project = null;
     /** @type {Record<string,{estado:string,nombre:string,telefono:string,contacto:string,rev:string,precio_venta:number,vendido_en:string,pagado_en:string,op:string}>} */
     let datos = {};
+    /** Solo quien organiza una rifa grupal: [{id,nombre,whatsapp,hash,activo}]; null = no aplica. */
+    let vendedores = null;
+    let filtroVendio = "todos";
+    let vendOcupado = false;
+    let vendOp = null; // { firma, op } del último «Agregar vendedor» sin confirmar
     let seleccion = new Set();
     let rngWinners = [];
     let rngBusy = false;
@@ -344,7 +349,8 @@
             precio_venta: Number(row.precio_venta) || 0,
             vendido_en: row.vendido_en || "",
             pagado_en: row.pagado_en || "",
-            op: String(row.op || "")
+            op: String(row.op || ""),
+            vendedor: String(row.vendedor || "")
         });
         (list || []).forEach((row) => {
             map[pad2(row.numero != null ? row.numero : "")] = fila(row);
@@ -364,13 +370,15 @@
         let disponible = 0;
         let reservado = 0;
         let pagado = 0;
+        let ajeno = 0; // vendido por otra persona (enlace de vendedor)
         Object.keys(datos).forEach((k) => {
             const e = datos[k].estado;
             if (e === "Reservado") reservado++;
             else if (e === "Pagado") pagado++;
+            else if (e === "Vendido") ajeno++;
             else disponible++;
         });
-        return { disponible, reservado, pagado };
+        return { disponible, reservado, pagado, ajeno };
     }
 
     function updateStatsUI() {
@@ -387,7 +395,7 @@
         if (!app) return;
         app.classList.remove("rifa-booting");
         app.classList.add("rifa-ready");
-        if (!ok) app.classList.add("rifa-init-error");
+        app.classList.toggle("rifa-init-error", !ok);
         if (splash) splash.setAttribute("aria-busy", "false");
         window.setTimeout(() => {
             app.classList.add("rifa-splash-done");
@@ -397,6 +405,8 @@
     /* ========== HUB ========== */
     let hubProjects = [];
     let hubArchiveSupported = false;
+    let hubTipoSupported = null; // null = aún no se sabe (falta cargar la lista)
+    const hubConvirtiendo = new Set();
     let hubListView = "activas";
 
     function showHubPane(view) {
@@ -496,6 +506,16 @@
                 : "Se archiva al terminar el día, una semana después del sorteo que elija el cliente.";
     }
 
+    function tipoTexto(tipo) {
+        return tipo === "grupal" ? "Grupal" : "Individual";
+    }
+
+    /** Se oculta solo si se comprobó que el Apps Script es anterior a la versión 4. */
+    function syncNuevaTipo() {
+        const field = $("rifa-new-tipo-field");
+        if (field) field.hidden = hubTipoSupported === false;
+    }
+
     /** Texto corto de cuándo se archiva, para la lista del hub. */
     function archivoCorto(p) {
         if (archivoPendiente(p)) return "1 semana después del sorteo";
@@ -528,7 +548,7 @@
 
         if (tbody) {
             if (!activas.length) {
-                tbody.innerHTML = '<tr><td colspan="7" class="rifa-muted">Aún no hay rifas activas. Usa + Nuevo.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="8" class="rifa-muted">Aún no hay rifas activas. Usa + Nuevo.</td></tr>';
             } else {
                 tbody.innerHTML = "";
                 activas.forEach((p) => {
@@ -537,8 +557,18 @@
                     const vig = p.fecha_archivo
                         ? `<span class="rifa-vig">${escapeHtml(archivoCorto(p))}</span>`
                         : '<span class="rifa-muted">Sin fecha</span>';
+                    const pasar =
+                        hubTipoSupported && p.tipo !== "grupal"
+                            ? `<button type="button" class="rifa-btn rifa-btn--sm" data-grupal-id="${escapeAttr(p.project_id)}"${hubConvirtiendo.has(p.project_id) ? " disabled" : ""}>Pasar a grupal</button>`
+                            : "";
                     tr.innerHTML = `
                         <td><strong>${escapeHtml(p.sheet_name)}</strong><br/><span class="rifa-muted">${escapeHtml(p.nombre_display || "")}</span></td>
+                        <td>
+                            <div class="rifa-link-actions">
+                                <span>${tipoTexto(p.tipo)}</span>
+                                ${pasar}
+                            </div>
+                        </td>
                         <td>${escapeHtml(premiosCorto(p))}</td>
                         <td>
                             <div class="rifa-link-actions">
@@ -572,9 +602,9 @@
 
         if (tArch) {
             if (!hubArchiveSupported) {
-                tArch.innerHTML = '<tr><td colspan="5" class="rifa-muted">Disponible con la versión 2 del Apps Script.</td></tr>';
+                tArch.innerHTML = '<tr><td colspan="6" class="rifa-muted">Disponible con la versión 2 del Apps Script.</td></tr>';
             } else if (!archivadas.length) {
-                tArch.innerHTML = '<tr><td colspan="5" class="rifa-muted">No hay rifas archivadas.</td></tr>';
+                tArch.innerHTML = '<tr><td colspan="6" class="rifa-muted">No hay rifas archivadas.</td></tr>';
             } else {
                 tArch.innerHTML = "";
                 archivadas.forEach((p) => {
@@ -584,6 +614,7 @@
                         : "Archivada a mano";
                     tr.innerHTML = `
                         <td><strong>${escapeHtml(p.sheet_name)}</strong><br/><span class="rifa-muted">${escapeHtml(p.nombre_display || "")}</span></td>
+                        <td>${tipoTexto(p.tipo)}</td>
                         <td>${escapeHtml(premiosCorto(p))}</td>
                         <td>${escapeHtml(sorteoCorto(p))}</td>
                         <td>${motivo}</td>
@@ -605,20 +636,25 @@
         if (!tbody) return;
         const pin = getMasterPin() || $("rifa-master-pin")?.value || "";
         if (!pin) {
+            hubTipoSupported = null;
+            syncNuevaTipo();
             tbody.innerHTML =
-                '<tr><td colspan="7" class="rifa-muted">Guarda la Llave Maestra para listar proyectos.</td></tr>';
+                '<tr><td colspan="8" class="rifa-muted">Guarda la Llave Maestra para listar proyectos.</td></tr>';
             return;
         }
-        tbody.innerHTML = '<tr><td colspan="7" class="rifa-muted">Cargando…</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="rifa-muted">Cargando…</td></tr>';
         try {
             const res = await api.post({ action: "super_list_projects", masterPin: pin, include_inactive: true });
             hubProjects = res.data?.projects || res.projects || [];
             // La versión 1 del Apps Script ignora include_inactive y no informa archive_supported
             hubArchiveSupported = !!res.data?.archive_supported;
+            hubTipoSupported = Number(res.data?.version) >= 4;
+            syncNuevaTipo();
             renderHubTables();
             void fijarArchivosPendientes(pin);
         } catch (e) {
-            tbody.innerHTML = `<tr><td colspan="7" class="rifa-error">${escapeHtml(e.message || String(e))}</td></tr>`;
+            // Se conserva lo ya sabido: un fallo de red no debe ocultar el tipo elegido
+            tbody.innerHTML = `<tr><td colspan="8" class="rifa-error">${escapeHtml(e.message || String(e))}</td></tr>`;
         }
     }
 
@@ -759,6 +795,25 @@
         });
     }
 
+    /** Confirmación para pasar una rifa individual a grupal. Devuelve false si se cancela. */
+    function pedirGrupal(p) {
+        const dlg = $("rifa-grupal-dialog");
+        const nombre = p.nombre_display || p.sheet_name;
+        if (!dlg || typeof dlg.showModal !== "function") {
+            return Promise.resolve(
+                window.confirm(
+                    `Pasar a grupal: ${nombre}\nDiferencia por cobrar: ₡3 000.\nLas ventas y el enlace de quien organiza quedan igual.\nUna rifa grupal no se puede devolver a individual.`
+                )
+            );
+        }
+        $("rifa-grupal-desc").textContent = nombre;
+        return new Promise((resolve) => {
+            dlg.addEventListener("close", () => resolve(dlg.returnValue === "ok"), { once: true });
+            dlg.returnValue = "";
+            dlg.showModal();
+        });
+    }
+
     function initHub() {
         generacion++;
         detenerVigilancia();
@@ -783,7 +838,7 @@
         $("rifa-master-pin-save")?.addEventListener("click", () => {
             const v = pinEl?.value || "";
             setMasterPin(v);
-            showMessage("Llave maestra guardada en esta pestaña.", "success");
+            showMessage(v ? "Llave maestra guardada en esta pestaña." : "Escriba la Llave Maestra y toque Guardar.", v ? "success" : "error");
             void loadProjectsTable();
         });
 
@@ -820,6 +875,9 @@
                 whatsapp: "",
                 precio: ""
             };
+            if (hubTipoSupported !== false) {
+                payload.tipo = document.querySelector('input[name="rifa-new-tipo"]:checked')?.value || "individual";
+            }
             const submit = $("rifa-new-submit");
             if (submit) submit.disabled = true;
             try {
@@ -828,17 +886,23 @@
                 const link = adminLink(hash);
                 const envio = `¡Hola! Aquí está el enlace de su rifa:\n${link}\n\nLa primera vez que lo abra, un asistente le guía paso a paso para poner los premios, el precio, la fecha del sorteo y sus datos de pago. Guárdelo bien: es la llave de su rifa, no lo comparta con los compradores.`;
                 const archivoTxt = fechaArchivo ? "Se archiva una semana después del sorteo." : "Sin fecha de archivado.";
+                const tipo = res.data?.project?.tipo;
+                const tipoTxt = tipo ? `Tipo: ${tipoTexto(tipo)}. ` : "";
                 const box = $("rifa-new-result");
                 if (box) {
                     box.hidden = false;
-                    box.innerHTML = `Proyecto creado. ${escapeHtml(archivoTxt)}<br/>Link para quien organiza:<br/><code class="rifa-admin-link-text">${escapeHtml(link)}</code>
+                    box.innerHTML = `Proyecto creado. ${escapeHtml(tipoTxt + archivoTxt)}<br/>Link para quien organiza:<br/><code class="rifa-admin-link-text">${escapeHtml(link)}</code>
                         <div class="rifa-link-actions rifa-mt">
                             <a class="rifa-icon-btn rifa-icon-btn--primary" href="${escapeAttr(link)}" target="_blank" rel="noopener noreferrer" data-external="1" title="Abrir la rifa" aria-label="Abrir la rifa">${ICON_OPEN}</a>
                             <button type="button" class="rifa-icon-btn" data-copy-link="${escapeAttr(link)}" title="Copiar link" aria-label="Copiar link">${ICON_COPY}</button>
                             <a class="rifa-btn rifa-btn--sm rifa-btn--primary" href="https://wa.me/?text=${encodeURIComponent(envio)}" target="_blank" rel="noopener noreferrer" data-external="1">Enviar por WhatsApp</a>
                         </div>`;
                 }
-                showMessage("Rifa creada correctamente.", "success");
+                if (payload.tipo === "grupal" && tipo !== "grupal") {
+                    showMessage("La rifa se creó como individual: el Apps Script publicado todavía no admite rifas grupales.", "error");
+                } else {
+                    showMessage("Rifa creada correctamente.", "success");
+                }
                 $("rifa-new-form").reset();
                 syncNuevaArchivo();
             } catch (e) {
@@ -856,6 +920,29 @@
                 return;
             }
             const findP = (id) => hubProjects.find((p) => p.project_id === id) || { project_id: id };
+
+            const grupalBtn = ev.target.closest("[data-grupal-id]");
+            if (grupalBtn) {
+                const p = findP(grupalBtn.getAttribute("data-grupal-id"));
+                if (hubConvirtiendo.has(p.project_id) || !(await pedirGrupal(p))) return;
+                // El Set mantiene el botón deshabilitado aunque la tabla se vuelva a pintar
+                hubConvirtiendo.add(p.project_id);
+                grupalBtn.disabled = true;
+                try {
+                    await api.post(
+                        { action: "super_convertir_grupal", masterPin: pinActual(), project_id: p.project_id },
+                        { timeoutMs: 45000 }
+                    );
+                    showMessage(`${p.nombre_display || p.sheet_name} ahora es grupal.`, "success");
+                    await loadProjectsTable();
+                    hubConvirtiendo.delete(p.project_id);
+                } catch (e) {
+                    hubConvirtiendo.delete(p.project_id);
+                    showMessage(e.message || String(e), "error");
+                    renderHubTables();
+                }
+                return;
+            }
 
             const sorteoBtn = ev.target.closest("[data-sorteo-id]");
             if (sorteoBtn) {
@@ -1011,7 +1098,7 @@
     /** Repinta sin pisar lo que se está escribiendo: ni filas modificadas ni la fila con el foco. */
     function renderLista() {
         const tbody = $("rifa-lista-tbody");
-        if (!tbody || !datos["00"]) return;
+        if (!tbody || !datos["00"] || esVendedor()) return;
         if (!tbody.rows.length) {
             for (let i = 0; i < 100; i++) {
                 const n = pad2(i);
@@ -1105,14 +1192,18 @@
     }
 
     function descargarCsv() {
-        const lines = ["numero,estado,nombre,telefono,contacto,precio"];
+        const grupal = esGrupal();
+        const lines = ["numero,estado,nombre,telefono,contacto,precio" + (grupal ? ",vendedor,vendido_en" : "")];
         for (let i = 0; i < 100; i++) {
             const n = pad2(i);
             const info = datos[n] || {};
             const precio = info.estado && info.estado !== "Disponible" ? precioDe(info) || "" : "";
-            const cells = [n, info.estado || "", info.nombre || "", info.telefono || "", info.contacto || "", precio].map(
-                (c) => `"${String(c).replace(/"/g, '""')}"`
-            );
+            const fila = [n, info.estado || "", info.nombre || "", info.telefono || "", info.contacto || "", precio];
+            if (grupal) {
+                const vendido = info.estado && info.estado !== "Disponible";
+                fila.push(vendido ? nombreVendedor(claveVendedor(info)) : "", vendido ? info.vendido_en || "" : "");
+            }
+            const cells = fila.map((c) => `"${String(c).replace(/"/g, '""')}"`);
             lines.push(cells.join(","));
         }
         const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
@@ -1433,7 +1524,7 @@
         for (let i = 0; i < 100; i++) {
             const num = String(i).padStart(2, "0");
             const info = datos[num] || { estado: "Disponible" };
-            const taken = info.estado === "Reservado" || info.estado === "Pagado";
+            const taken = estaTomado(info);
             const bgc = taken ? b.numberColors.tomadoBg : b.numberColors.disponibleBg;
             const tc = taken ? b.numberColors.tomadoText : b.numberColors.disponibleText;
             let inner = num;
@@ -1965,7 +2056,7 @@
                 for (let i = 0; i < 100; i++) {
                     const num = String(i).padStart(2, "0");
                     const info = datos[num] || { estado: "Disponible" };
-                    const taken = info.estado === "Reservado" || info.estado === "Pagado";
+                    const taken = estaTomado(info);
                     const x = x0 + (i % 10) * (celda + GAP);
                     const yy = y0 + Math.floor(i / 10) * (celda + GAP);
                     ctx.fillStyle = taken ? b.numberColors.tomadoBg : b.numberColors.disponibleBg;
@@ -1998,6 +2089,10 @@
             y += x.h;
         });
         return canvas;
+    }
+
+    function estaTomado(info) {
+        return info.estado === "Reservado" || info.estado === "Pagado" || info.estado === "Vendido";
     }
 
     /** Dibuja el afiche a 1080×1920 y lo devuelve como JPG. */
@@ -2135,6 +2230,7 @@
 
     /** Guarda el diseño sin perder estilo/asistente/mensaje. */
     async function guardarBanner(banner, extrasNuevos) {
+        if (esVendedor()) return banner;
         bannerExtras = Object.assign({}, bannerExtras, extrasNuevos || {});
         const completo = Object.assign({}, banner, bannerExtras);
         epoca++;
@@ -2210,8 +2306,8 @@
     }
 
     /** Cada comprador es nombre + teléfono; un número sin teléfono se une al único de ese nombre. */
-    function compradores() {
-        const vendidos = numerosVendidos().filter((n) => datos[n].nombre);
+    function compradores(vendio) {
+        const vendidos = numerosVendidos().filter((n) => datos[n].nombre && datos[n].estado !== "Vendido");
         const telefonos = new Map();
         vendidos.forEach((n) => {
             const k = claveNombre(datos[n].nombre);
@@ -2231,7 +2327,13 @@
             if (!g.contacto && info.contacto) g.contacto = info.contacto;
             g.nums.push({ n, estado: info.estado });
         });
-        return [...map.values()].map((g) => {
+        let grupos = [...map.values()];
+        // Se agrupa con todo y luego se recorta: la misma persona conserva su clave con o sin filtro
+        if (vendio && vendio !== "todos") {
+            grupos.forEach((g) => (g.nums = g.nums.filter((x) => claveVendedor(datos[x.n]) === vendio)));
+            grupos = grupos.filter((g) => g.nums.length);
+        }
+        return grupos.map((g) => {
             const apartados = g.nums.filter((x) => x.estado === "Reservado").map((x) => x.n);
             const pagados = g.nums.filter((x) => x.estado === "Pagado").map((x) => x.n);
             const debe = apartados.reduce((s, n) => s + precioDe(datos[n]), 0);
@@ -2296,13 +2398,15 @@
     function renderSummary() {
         const s = countStats();
         updateStatsUI();
-        const sold = s.reservado + s.pagado;
+        const sold = s.reservado + s.pagado + s.ajeno;
         const soldEl = $("rf-sold");
         if (soldEl) soldEl.textContent = String(sold);
         const p = $("rf-progress-paid");
         const r = $("rf-progress-res");
         if (p) p.style.width = `${s.pagado}%`;
         if (r) r.style.width = `${s.reservado}%`;
+        const otros = $("rf-progress-otros");
+        if (otros) otros.style.width = `${s.ajeno}%`;
         const suma = (estado) =>
             Object.values(datos).reduce((t, info) => t + (info.estado === estado ? precioDe(info) : 0), 0);
         const pagado = suma("Pagado");
@@ -2333,6 +2437,7 @@
             consultarPronto();
         }
         if (name === "compradores") renderCompradores();
+        if (name === "equipo") renderEquipo();
         window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
@@ -2352,6 +2457,7 @@
         if (!grid) return;
         const conFoco = grid.contains(document.activeElement) ? document.activeElement.dataset.num : "";
         const frag = document.createDocumentFragment();
+        if (!hoja) seleccion.forEach((n) => datos[n]?.estado === "Vendido" && seleccion.delete(n));
         for (let i = 0; i < 100; i++) {
             const n = String(i).padStart(2, "0");
             const info = datos[n] || { estado: "Disponible", nombre: "" };
@@ -2362,11 +2468,12 @@
             btn.dataset.num = n;
             if (seleccion.has(n)) btn.classList.add("is-selected");
             if (!coincideFiltro(n, info)) btn.classList.add("is-dim");
-            const quien = info.nombre ? info.nombre.trim().split(/\s+/)[0] : "";
+            const ajeno = estado === "Vendido";
+            const quien = ajeno ? "Vendido" : info.nombre ? info.nombre.trim().split(/\s+/)[0] : "";
             btn.innerHTML = `<span class="rf-num__n">${n}</span>${quien ? `<span class="rf-num__who">${escapeHtml(quien)}</span>` : ""}`;
-            const estadoTxt = estado === "Pagado" ? "pagado" : estado === "Reservado" ? "apartado" : "libre";
+            const estadoTxt = ajeno ? "vendido" : estado === "Pagado" ? "pagado" : estado === "Reservado" ? "apartado" : "libre";
             btn.setAttribute("aria-label", `${n}, ${estadoTxt}${info.nombre ? " por " + info.nombre : ""}`);
-            btn.setAttribute("aria-pressed", String(seleccion.has(n)));
+            if (!ajeno) btn.setAttribute("aria-pressed", String(seleccion.has(n)));
             frag.appendChild(btn);
         }
         grid.replaceChildren(frag);
@@ -2376,6 +2483,10 @@
     }
 
     function toggleSelect(n) {
+        if (datos[n]?.estado === "Vendido") {
+            showMessage(`El ${n} lo vendió otra persona.`, "info");
+            return;
+        }
         if (seleccion.has(n)) seleccion.delete(n);
         else seleccion.add(n);
         renderGrid();
@@ -2501,12 +2612,18 @@
             .map((n) => {
                 const d = hoja.vistas[n];
                 const e = d.estado === "Pagado" ? "pagado" : "apartado";
-                return `<div><span class="rf-dot rf-dot--${e}"></span><strong>${n}</strong> — ${escapeHtml(d.nombre)} <small>(${e})</small></div>`;
+                const venta = esGrupal() ? ` <small>· ${escapeHtml(textoVenta(d))}</small>` : "";
+                return `<div><span class="rf-dot rf-dot--${e}"></span><strong>${n}</strong> — ${escapeHtml(d.nombre)} <small>(${e})</small>${venta}</div>`;
             })
             .join("");
     }
 
     function abrirHoja() {
+        if ([...seleccion].some((n) => datos[n]?.estado === "Vendido")) {
+            hoja = null;
+            closeModal("rf-sheet");
+            renderGrid();
+        }
         const nums = [...seleccion].sort();
         if (!nums.length) return;
         if (guardando) {
@@ -2548,6 +2665,7 @@
         hoja = null;
         borrador = null;
         closeModal("rf-sheet");
+        if ([...seleccion].some((n) => datos[n]?.estado === "Vendido")) renderGrid();
     }
 
     function crear(tag, clase, texto) {
@@ -2572,8 +2690,10 @@
         hoja.nums.forEach((n) => {
             const visto = hoja.vistas[n];
             const ahora = datos[n];
-            if (ahora.rev === visto.rev || opsSinConfirmar.has(ahora.op)) return;
-            if (visto.estado !== "Disponible") cambiados.push(n);
+            const paso = ahora.estado === "Vendido" && visto.estado !== "Vendido";
+            if (!paso && (ahora.rev === visto.rev || opsSinConfirmar.has(ahora.op))) return;
+            if (paso) vendidos.push(n);
+            else if (visto.estado !== "Disponible") cambiados.push(n);
             else if (ahora.estado !== "Disponible") vendidos.push(n);
             else hoja.vistas[n] = Object.assign({}, ahora);
         });
@@ -2811,6 +2931,7 @@
                     const res = await enviarConReintentos(hash, lista);
                     if (gen !== generacion) return false;
                     datos = numerosFromApi((res.data || res).numeros);
+                    tomarVendedores(res.data || res);
                     marcarAlDia();
                     return true;
                 } catch (e) {
@@ -2818,6 +2939,7 @@
                     if (e.sinConfirmar) texto = "Intentar de nuevo";
                     if (e.code !== "CONFLICTO" || !e.data?.numeros) throw e;
                     datos = numerosFromApi(e.data.numeros);
+                    tomarVendedores(e.data);
                     const choques = (e.data.conflictos || []).map(pad2);
                     // Si el choque es con una venta propia que sí llegó, se reenvía sobre ella
                     const propio = !reenviado && choques.length && choques.every((n) => opsSinConfirmar.has(datos[n].op));
@@ -2844,6 +2966,7 @@
         renderGrid();
         renderLista();
         renderCompradores();
+        renderEquipo();
         if (!$("rf-share-preview")?.closest("[hidden]")) refreshBannerPreview();
         renderMensaje();
         revisarHoja();
@@ -2940,23 +3063,30 @@
     }
 
     function aplicarNovedades(d) {
+        tomarVendedores(d);
         if (d.project) aplicarProyecto(d.project);
         const antes = datos;
         datos = numerosFromApi(d.numeros);
         if ($("rf-sheet")?.hidden !== false) {
-            const fuera = [...seleccion].filter((n) => antes[n].rev !== datos[n].rev && !opsSinConfirmar.has(datos[n].op));
+            const fuera = [...seleccion].filter(
+                (n) => datos[n].estado === "Vendido" || (antes[n].rev !== datos[n].rev && !opsSinConfirmar.has(datos[n].op))
+            );
             // Un número libre que sigue libre se queda seleccionado
             const quitar = fuera.filter((n) => antes[n].estado !== "Disponible" || datos[n].estado !== "Disponible");
             if (quitar.length) {
                 quitar.forEach((n) => seleccion.delete(n));
                 const varios = quitar.length > 1;
                 const vendidos = quitar.every((n) => antes[n].estado === "Disponible");
-                const que = vendidos
-                    ? `ya ${varios ? "se vendieron" : "se vendió"}`
-                    : `${varios ? "cambiaron" : "cambió"} desde otro teléfono`;
+                const ajenos = quitar.every((n) => datos[n].estado === "Vendido");
+                const que = ajenos
+                    ? `${varios ? "los" : "lo"} vendió otra persona`
+                    : vendidos
+                      ? `ya ${varios ? "se vendieron" : "se vendió"}`
+                      : `${varios ? "cambiaron" : "cambió"} desde otro teléfono`;
                 showMessage(`${elNumeros(quitar)} ${que}. ${varios ? "Los" : "Lo"} quitamos de su selección.`, "info");
             }
         }
+        aplicarRol();
         refrescarVistas();
     }
 
@@ -2987,6 +3117,348 @@
         }
     }
 
+    /* ---------- Equipo (rifa grupal) ---------- */
+    function esVendedor() {
+        return project?.rol === "vendedor";
+    }
+
+    /** Quien organiza una grupal, con un Apps Script que ya informa los vendedores. */
+    function esGrupal() {
+        return !esVendedor() && project?.tipo === "grupal" && Array.isArray(vendedores);
+    }
+
+    function tomarVendedores(d) {
+        if (Array.isArray(d?.vendedores)) vendedores = d.vendedores;
+    }
+
+    function vendedorPorId(id) {
+        return (vendedores || []).find((v) => v.id === id);
+    }
+
+    /** id del vendedor, "organizador", "anteriores" o "eliminado" (id que ya no está en la lista). */
+    function claveVendedor(info) {
+        const v = info?.vendedor || "";
+        if (!v) return "anteriores";
+        if (v === "organizador" || vendedorPorId(v)) return v;
+        return "eliminado";
+    }
+
+    function nombreVendedor(clave) {
+        if (clave === "organizador") return "Usted";
+        if (clave === "anteriores") return "Ventas anteriores";
+        if (clave === "eliminado") return "Vendedor eliminado";
+        return vendedorPorId(clave)?.nombre || "Vendedor eliminado";
+    }
+
+    function vendieron(g) {
+        return [...new Set(g.nums.map((x) => nombreVendedor(claveVendedor(datos[x.n]))))].join(", ");
+    }
+
+    function fechaCorta(iso) {
+        const m = /^\d{4}-(\d{2})-(\d{2})/.exec(String(iso || ""));
+        const meses = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+        return m ? `${Number(m[2])} ${meses[Number(m[1]) - 1]}` : "";
+    }
+
+    function textoVenta(info) {
+        const clave = claveVendedor(info);
+        if (clave === "anteriores") return "Venta anterior";
+        const quien = clave === "organizador" ? "usted" : nombreVendedor(clave);
+        const fecha = fechaCorta(info.vendido_en);
+        return `Vendió ${quien}${fecha ? " · " + fecha : ""}`;
+    }
+
+    /** Muestra u oculta lo que depende de quién abrió el enlace. */
+    function aplicarRol() {
+        const vendedor = esVendedor();
+        const grupal = esGrupal();
+        const raiz = $("rifa-admin");
+        raiz.querySelectorAll("[data-solo-organizador]").forEach((el) => (el.hidden = vendedor));
+        raiz.querySelectorAll("[data-solo-vendedor]").forEach((el) => (el.hidden = !vendedor));
+        raiz.querySelectorAll("[data-txt-vendedor]").forEach((el) => {
+            if (el.dataset.txtNormal == null) el.dataset.txtNormal = el.textContent;
+            const texto = vendedor ? el.dataset.txtVendedor : el.dataset.txtNormal;
+            if (el.textContent !== texto) el.textContent = texto;
+        });
+        const vende = $("rf-vende");
+        if (vende) {
+            vende.hidden = !vendedor;
+            vende.textContent = vendedor ? `Vende: ${project.vendedor?.nombre || ""}` : "";
+        }
+        if (vendedor) $("rf-banner-advanced").open = false;
+        const tab = $("rf-tab-equipo");
+        tab.hidden = !grupal;
+        tab.parentElement.classList.toggle("rf-tabs--equipo", grupal);
+        $("rf-buyer-vendio-wrap").hidden = !grupal;
+        if (!grupal) filtroVendio = "todos";
+        if (document.querySelector(".rf-tab.is-active[hidden]")) showAdTab("numeros");
+    }
+
+    /** Las opciones solo se rehacen si cambiaron, para no cerrar la lista abierta. */
+    function syncSelectorVendio() {
+        const sel = $("rf-buyer-vendio");
+        if (!sel || !esGrupal()) return;
+        const opciones = [["todos", "Todos"], ...vendedores.map((v) => [v.id, v.nombre])];
+        opciones.push(["organizador", "Usted"], ["anteriores", "Ventas anteriores"]);
+        if (numerosVendidos().some((n) => claveVendedor(datos[n]) === "eliminado")) opciones.push(["eliminado", "Vendedor eliminado"]);
+        if (!opciones.some((o) => o[0] === filtroVendio)) filtroVendio = "todos";
+        const huella = JSON.stringify(opciones);
+        if (sel.dataset.huella !== huella) {
+            sel.dataset.huella = huella;
+            sel.replaceChildren(...opciones.map(([valor, texto]) => new Option(texto, valor)));
+        }
+        sel.value = filtroVendio;
+    }
+
+    /** Vendidos, cobrado y falta cobrar por vendedor; la suma es la del resumen principal. */
+    function cifrasVendedores() {
+        const vacia = () => ({ vendidos: 0, cobrado: 0, falta: 0 });
+        const total = vacia();
+        const por = new Map();
+        numerosVendidos().forEach((n) => {
+            const info = datos[n];
+            const clave = claveVendedor(info);
+            if (!por.has(clave)) por.set(clave, vacia());
+            [total, por.get(clave)].forEach((c) => {
+                c.vendidos++;
+                if (info.estado === "Pagado") c.cobrado += precioDe(info);
+                else if (info.estado === "Reservado") c.falta += precioDe(info);
+            });
+        });
+        return { total, por, de: (clave) => por.get(clave) || vacia() };
+    }
+
+    const CIFRAS_HTML =
+        '<div class="rf-money"><div><span>Vendidos</span><strong data-cifra="vendidos"></strong></div><div><span>Cobrado</span><strong data-cifra="cobrado"></strong></div><div><span>Falta cobrar</span><strong data-cifra="falta"></strong></div></div>';
+
+    function pintarCifras(el, c) {
+        el.querySelector('[data-cifra="vendidos"]').textContent = String(c.vendidos);
+        el.querySelector('[data-cifra="cobrado"]').textContent = colones(c.cobrado);
+        el.querySelector('[data-cifra="falta"]').textContent = colones(c.falta);
+    }
+
+    function crearTarjetaVendedor(clave, esPersona) {
+        const id = escapeAttr(clave);
+        const el = crear("article", "rf-card rf-vend");
+        el.dataset.vendId = clave;
+        const verVentas = `<button type="button" class="rifa-btn rifa-btn--sm" data-vend-ver="${id}">Ver ventas</button>`;
+        el.innerHTML = esPersona
+            ? `<h3><span data-vend-nombre></span> <span data-vend-estado></span></h3>
+                <p class="rf-card__sub" data-vend-tel></p>
+                ${CIFRAS_HTML}
+                <div class="rf-buyer__actions">
+                    <button type="button" class="rifa-btn rifa-btn--sm rifa-btn--primary" data-vend-wa="${id}">Enviar enlace por WhatsApp</button>
+                    ${verVentas}
+                </div>
+                <details>
+                    <summary class="rf-linkbtn">Más opciones</summary>
+                    <div class="rf-buyer__actions">
+                        <button type="button" class="rifa-btn rifa-btn--sm" data-vend-copiar="${id}">Copiar enlace</button>
+                        <button type="button" class="rifa-btn rifa-btn--sm" data-vend-editar="${id}">Cambiar datos</button>
+                        <button type="button" class="rifa-btn rifa-btn--sm" data-vend-enlace="${id}">Enlace nuevo</button>
+                        <button type="button" class="rifa-btn rifa-btn--sm" data-vend-activo="${id}"></button>
+                    </div>
+                    <form class="rf-form rf-vend-editar" data-vend-form="${id}" novalidate hidden>
+                        <label class="rifa-field"><span class="rifa-field__label">Nombre</span><input type="text" class="rifa-input" data-vend-campo="nombre" maxlength="60" autocomplete="off" /></label>
+                        <label class="rifa-field"><span class="rifa-field__label">WhatsApp</span><input type="tel" class="rifa-input" data-vend-campo="whatsapp" inputmode="tel" maxlength="20" autocomplete="off" /></label>
+                        <p class="rf-vend-error" role="alert"></p>
+                        <div class="rf-buyer__actions">
+                            <button type="submit" class="rifa-btn rifa-btn--sm rifa-btn--primary">Guardar datos</button>
+                            <button type="button" class="rifa-btn rifa-btn--sm" data-vend-cancelar="${id}">Cancelar</button>
+                        </div>
+                    </form>
+                </details>`
+            : `<h3><span data-vend-nombre></span></h3>${CIFRAS_HTML}<div class="rf-buyer__actions">${verVentas}</div>`;
+        return el;
+    }
+
+    /** Actualiza las tarjetas sin rehacerlas: no se pierde «Más opciones» ni lo que se está escribiendo. */
+    function renderEquipo() {
+        const lista = $("rf-vend-lista");
+        if (!lista || !esGrupal()) return;
+        const cifras = cifrasVendedores();
+
+        const resumen = $("rf-vend-resumen");
+        if (!resumen.firstChild) resumen.innerHTML = `<section class="rf-card" aria-label="Total de la rifa"><h3>Total</h3>${CIFRAS_HTML}</section>`;
+        pintarCifras(resumen, cifras.total);
+
+        const claves = vendedores.map((v) => v.id);
+        ["organizador", "anteriores", "eliminado"].forEach((k) => cifras.por.has(k) && claves.push(k));
+        const previas = new Map(Array.from(lista.children, (el) => [el.dataset.vendId, el]));
+        previas.forEach((el, k) => !claves.includes(k) && el.remove());
+        claves.forEach((clave, i) => {
+            const v = vendedorPorId(clave);
+            const el = previas.get(clave) || crearTarjetaVendedor(clave, !!v);
+            if (lista.children[i] !== el) lista.insertBefore(el, lista.children[i] || null);
+            el.querySelector("[data-vend-nombre]").textContent = nombreVendedor(clave);
+            pintarCifras(el, cifras.de(clave));
+            if (!v) return;
+            const activo = v.activo !== false;
+            const estado = el.querySelector("[data-vend-estado]");
+            estado.textContent = activo ? "Activo" : "Desactivado";
+            estado.className = activo ? "rf-buyer__ok" : "rf-buyer__due";
+            el.querySelector("[data-vend-tel]").textContent = v.whatsapp;
+            el.querySelector("[data-vend-wa]").hidden = !activo;
+            el.querySelector("[data-vend-activo]").textContent = activo ? "Desactivar" : "Reactivar";
+        });
+        $("rf-vend-vacio").hidden = vendedores.length > 0;
+
+        const aviso = $("rf-vend-aviso");
+        const nuevo = vendedorPorId(aviso.dataset.vendId);
+        if (!nuevo || nuevo.activo === false) aviso.hidden = true;
+    }
+
+    function enviarEnlaceVendedor(id) {
+        const v = vendedorPorId(id);
+        if (!v) return;
+        const texto = `¡Hola ${String(v.nombre).trim().split(/\s+/)[0]}! Gracias por apoyar con la rifa «${tituloRifa()}». Este es su enlace para vender:\n${adminLink(v.hash)}\n\nToque un número libre, escriba el nombre de quien compra y listo. El enlace es solo suyo: no lo comparta con los compradores.`;
+        window.open(`https://wa.me/${telefonoWa(v.whatsapp)}?text=${encodeURIComponent(texto)}`, "_blank", "noopener");
+    }
+
+    function errorDatosVendedor(nombre, whatsapp) {
+        if (nombre.length < 2) return "Escriba el nombre de la persona.";
+        if (whatsapp.replace(/\D/g, "").length < 8) return "Escriba el WhatsApp (mínimo 8 dígitos).";
+        return "";
+    }
+
+    /** Una acción de vendedores a la vez; devuelve null si no se envió o si ya se salió de la rifa. */
+    async function enviarVendedor(cuerpo, btn) {
+        if (vendOcupado) {
+            showMessage("Espere un momento, estamos guardando.", "info");
+            return null;
+        }
+        vendOcupado = true;
+        const gen = generacion;
+        if (btn) btn.disabled = true;
+        try {
+            epoca++;
+            const res = await api.post(Object.assign({ hash: adminHash }, cuerpo), { timeoutMs: 45000 });
+            if (gen !== generacion) return null;
+            epoca++;
+            const d = res.data || res;
+            if (d.numeros && !guardando) {
+                aplicarNovedades(d);
+                version = d.version || version;
+                marcarAlDia();
+            } else {
+                tomarVendedores(d);
+                refrescarVistas();
+            }
+            return d;
+        } catch (e) {
+            if (gen !== generacion) return null;
+            throw e;
+        } finally {
+            if (btn) btn.disabled = false;
+            if (gen === generacion) vendOcupado = false;
+        }
+    }
+
+    async function agregarVendedor() {
+        if (vendOcupado) return;
+        const inNombre = $("rf-vend-nombre");
+        const inWa = $("rf-vend-whatsapp");
+        const nombre = inNombre.value.trim();
+        const whatsapp = inWa.value.trim();
+        const error = $("rf-vend-error");
+        error.textContent = errorDatosVendedor(nombre, whatsapp);
+        if (error.textContent) return;
+        const firma = JSON.stringify([adminHash, nombre, whatsapp]);
+        if (vendOp?.firma !== firma) vendOp = { firma, op: nuevoOp() };
+        const aviso = $("rf-vend-aviso");
+        aviso.hidden = true;
+        const btn = $("rf-vend-agregar");
+        btn.textContent = "Agregando…";
+        inNombre.readOnly = inWa.readOnly = true;
+        const gen = generacion;
+        try {
+            const d = await enviarVendedor({ action: "vendedor_agregar", nombre, whatsapp, op: vendOp.op }, btn);
+            if (!d) return;
+            vendOp = null;
+            $("rf-vend-form").reset();
+            aviso.dataset.vendId = d.vendedor_id || "";
+            $("rf-vend-aviso-txt").textContent = `${nombre.split(/\s+/)[0]} ya puede vender.`;
+            aviso.hidden = !vendedorPorId(d.vendedor_id);
+        } catch (e) {
+            error.textContent = e.message || String(e);
+        } finally {
+            if (gen === generacion) {
+                btn.textContent = "Agregar vendedor";
+                inNombre.readOnly = inWa.readOnly = false;
+            }
+        }
+    }
+
+    async function cambiarVendedor(cambios, btn, okMsg) {
+        try {
+            const d = await enviarVendedor(Object.assign({ action: "vendedor_cambiar" }, cambios), btn);
+            if (d) showMessage(okMsg, "success");
+            return !!d;
+        } catch (e) {
+            showMessage(e.message || String(e), "error");
+            return false;
+        }
+    }
+
+    async function onVendedorClick(ev) {
+        const btn = ev.target.closest("button");
+        if (!btn) return;
+        const d = btn.dataset;
+        const id = d.vendWa || d.vendVer || d.vendCopiar || d.vendEditar || d.vendCancelar || d.vendEnlace || d.vendActivo;
+        if (!id) return;
+        const v = vendedorPorId(id);
+        const form = btn.closest(".rf-vend")?.querySelector("[data-vend-form]");
+        if (d.vendVer) {
+            verVentas(id);
+        } else if (!v) {
+            return;
+        } else if (d.vendWa) {
+            enviarEnlaceVendedor(id);
+        } else if (d.vendCopiar) {
+            await copiarTexto(adminLink(v.hash), "Enlace copiado.");
+        } else if (d.vendEditar) {
+            form.querySelector('[data-vend-campo="nombre"]').value = v.nombre;
+            form.querySelector('[data-vend-campo="whatsapp"]').value = v.whatsapp;
+            form.querySelector(".rf-vend-error").textContent = "";
+            form.hidden = false;
+            form.querySelector("input").focus();
+        } else if (d.vendCancelar) {
+            form.hidden = true;
+        } else if (d.vendEnlace) {
+            if (!confirm(`¿Crear un enlace nuevo para ${v.nombre}?\nEl enlace anterior deja de funcionar. Sus ventas se conservan.`)) return;
+            await cambiarVendedor({ id, enlace_nuevo: true }, btn, "Enlace nuevo listo. Envíeselo por WhatsApp.");
+        } else {
+            const activar = v.activo === false;
+            if (!activar && !confirm(`¿Desactivar a ${v.nombre}?\nYa no podrá vender. Sus ventas se conservan.`)) return;
+            await cambiarVendedor({ id, activo: activar }, btn, activar ? `${v.nombre} ya puede vender.` : `${v.nombre} quedó sin poder vender.`);
+        }
+    }
+
+    async function onVendedorGuardar(ev) {
+        ev.preventDefault();
+        const form = ev.target.closest("[data-vend-form]");
+        if (!form || vendOcupado) return;
+        const nombre = form.querySelector('[data-vend-campo="nombre"]').value.trim();
+        const whatsapp = form.querySelector('[data-vend-campo="whatsapp"]').value.trim();
+        const error = form.querySelector(".rf-vend-error");
+        error.textContent = errorDatosVendedor(nombre, whatsapp);
+        if (error.textContent) return;
+        const id = form.getAttribute("data-vend-form");
+        if (await cambiarVendedor({ id, nombre, whatsapp }, form.querySelector('[type="submit"]'), "Datos guardados.")) form.hidden = true;
+    }
+
+    function setFiltroCompradores(filtro) {
+        filtroCompradores = filtro;
+        document.querySelectorAll("[data-bfilter]").forEach((c) => c.classList.toggle("is-active", c.getAttribute("data-bfilter") === filtro));
+    }
+
+    function verVentas(clave) {
+        filtroVendio = clave;
+        setFiltroCompradores("todos");
+        $("rf-buyer-search").value = "";
+        showAdTab("compradores");
+    }
+
     /* ---------- Compradores ---------- */
     function renderCompradores() {
         const box = $("rf-buyers-list");
@@ -2995,16 +3467,21 @@
         const atributo = activo && ["data-buyer-pay", "data-buyer-wa", "data-buyer-edit"].find((a) => activo.hasAttribute(a));
         const claveFoco = atributo ? activo.getAttribute(atributo) : "";
         const q = claveNombre($("rf-buyer-search")?.value);
-        let lista = compradores();
+        syncSelectorVendio();
+        const grupal = esGrupal();
+        const todos = compradores(filtroVendio);
+        let lista = todos;
         if (filtroCompradores === "deben") lista = lista.filter((g) => g.apartados.length);
         if (filtroCompradores === "pagaron") lista = lista.filter((g) => !g.apartados.length);
         if (q) lista = lista.filter((g) => claveNombre(g.nombre).includes(q) || g.nums.some((x) => x.n.includes(q)));
         lista.sort((a, b) => b.apartados.length - a.apartados.length || a.nombre.localeCompare(b.nombre, "es"));
 
         if (!lista.length) {
-            const vacio = compradores().length
+            const vacio = todos.length
                 ? "Nadie coincide con ese filtro."
-                : "Todavía no hay compradores. Vaya a «Números», toque un número y anote a quien lo compra.";
+                : filtroVendio !== "todos"
+                  ? "Todavía no hay compradores anotados por esta persona. Toque «Todos» en «Vendió» para ver los demás."
+                  : "Todavía no hay compradores. Vaya a «Números», toque un número y anote a quien lo compra.";
             box.innerHTML = `<p class="rf-empty">${vacio}</p>`;
             return;
         }
@@ -3028,6 +3505,7 @@
                         ${estadoTxt}
                     </div>
                     <div class="rf-buyer__nums">${chips}</div>
+                    ${grupal ? `<p class="rf-buyer__vendio">Vendió: ${escapeHtml(vendieron(g))}</p>` : ""}
                     <div class="rf-buyer__actions">
                         ${debe ? `<button type="button" class="rifa-btn rifa-btn--sm rifa-btn--primary" data-buyer-pay="${key}">Marcar pagado</button>` : ""}
                         ${wa ? `<button type="button" class="rifa-btn rifa-btn--sm" data-buyer-wa="${key}">${debe ? "Recordar pago" : "Confirmar pago"} por WhatsApp</button>` : ""}
@@ -3044,7 +3522,7 @@
     }
 
     function compradorPorClave(clave) {
-        return compradores().find((g) => g.clave === clave);
+        return compradores(filtroVendio).find((g) => g.clave === clave);
     }
 
     async function marcarPagado(g, btn) {
@@ -3066,7 +3544,13 @@
         } catch (e) {
             if (e.code === "CONFLICTO") {
                 refrescarVistas();
-                showMessage(`Los números de ${g.nombre} cambiaron desde otro teléfono. Ya ve cómo están ahora.`, "error");
+                const ajenos = (e.data?.conflictos || []).map(pad2).filter((n) => datos[n]?.estado === "Vendido");
+                showMessage(
+                    ajenos.length
+                        ? `${elNumeros(ajenos)} ${ajenos.length > 1 ? "los" : "lo"} vendió otra persona. Ya ve cómo están ahora.`
+                        : `Los números de ${g.nombre} cambiaron desde otro teléfono. Ya ve cómo están ahora.`,
+                    "error"
+                );
             } else {
                 showMessage(e.message || String(e), "error");
             }
@@ -3314,7 +3798,7 @@
         const sorteo = $("cfg-sorteo-txt");
         if (sorteo) sorteo.textContent = configIncompleta(project) ? "Se elige al configurar la rifa." : textoSorteo() || "—";
         const rngTab = $("rifa-tab-rng");
-        if (rngTab) rngTab.hidden = project.modalidad !== "RNG";
+        if (rngTab) rngTab.hidden = esVendedor() || project.modalidad !== "RNG";
         const note = $("rf-archive-note");
         if (note) {
             note.hidden = !project.fecha_archivo;
@@ -3346,6 +3830,7 @@
 
     /** Devuelve el aviso de precio conservado, o "" si no aplica. */
     async function guardarConfig(cfg, btn) {
+        if (esVendedor()) return "";
         if (btn) btn.disabled = true;
         const precioAntes = precioNumero();
         try {
@@ -3363,6 +3848,7 @@
             renderMensaje(true);
             renderSummary();
             renderCompradores();
+            renderEquipo();
             if (!precioAntes || precioNumero() === precioAntes) return "";
             const ventas = numerosVendidos().filter((n) => datos[n].precio_venta > 0).length;
             if (!ventas) return "";
@@ -3688,10 +4174,20 @@
 
         // Compradores
         $("rf-buyer-search")?.addEventListener("input", renderCompradores);
+        $("rf-buyer-vendio")?.addEventListener("change", () => {
+            filtroVendio = $("rf-buyer-vendio").value;
+            renderCompradores();
+        });
+        $("rf-vend-form")?.addEventListener("submit", (ev) => {
+            ev.preventDefault();
+            void agregarVendedor();
+        });
+        $("rf-vend-aviso-wa")?.addEventListener("click", () => enviarEnlaceVendedor($("rf-vend-aviso").dataset.vendId));
+        $("rf-vend-lista")?.addEventListener("click", (ev) => void onVendedorClick(ev));
+        $("rf-vend-lista")?.addEventListener("submit", (ev) => void onVendedorGuardar(ev));
         document.querySelectorAll("[data-bfilter]").forEach((chip) => {
             chip.addEventListener("click", () => {
-                filtroCompradores = chip.getAttribute("data-bfilter");
-                document.querySelectorAll("[data-bfilter]").forEach((c) => c.classList.toggle("is-active", c === chip));
+                setFiltroCompradores(chip.getAttribute("data-bfilter"));
                 renderCompradores();
             });
         });
@@ -3936,7 +4432,27 @@
         datos = {};
         project = null;
         seleccion.clear();
-        filtroNumeros = filtroCompradores = "todos";
+        filtroNumeros = "todos";
+        document.querySelectorAll("[data-filter]").forEach((c) => c.classList.toggle("is-active", c.getAttribute("data-filter") === "todos"));
+        setFiltroCompradores("todos");
+        vendedores = null;
+        filtroVendio = "todos";
+        vendOcupado = false;
+        vendOp = null;
+        ["rf-search", "rf-buyer-search"].forEach((id) => $(id) && ($(id).value = ""));
+        $("rf-vend-form")?.reset();
+        ["rf-vend-nombre", "rf-vend-whatsapp"].forEach((id) => $(id) && ($(id).readOnly = false));
+        const agregar = $("rf-vend-agregar");
+        if (agregar) {
+            agregar.disabled = false;
+            agregar.textContent = "Agregar vendedor";
+        }
+        if ($("rf-vend-error")) $("rf-vend-error").textContent = "";
+        if ($("rf-vend-aviso")) $("rf-vend-aviso").hidden = true;
+        $("rf-vend-resumen")?.replaceChildren();
+        $("rf-vend-lista")?.replaceChildren();
+        document.querySelectorAll("#rifa-admin .rf-modal, #rf-wizard").forEach((m) => (m.hidden = true));
+        closeBannerResult();
         msgTocado = false;
         rngWinners = [];
         rngBusy = false;
@@ -3956,6 +4472,7 @@
             const res = await api.post({ action: "resolve_by_hash", hash: adminHash });
             if (gen !== generacion) return;
             project = res.data?.project;
+            tomarVendedores(res.data);
             datos = numerosFromApi(res.data?.numeros);
             version = String(res.data?.version || "");
             bannerExtras = extrasDe(project?.banner);
@@ -3965,12 +4482,13 @@
             wireAdminEvents();
             themeSwatches("rf-themes", bannerExtras.theme || "", onThemeShare);
             cargarOpcionesMensaje();
+            aplicarRol();
             renderGrid();
             renderLista();
             showAdTab("numeros");
             iniciarVigilancia();
             finalizeSplash(true);
-            if (!bannerExtras.setup?.done || configIncompleta(project)) abrirAsistente();
+            if (!esVendedor() && (!bannerExtras.setup?.done || configIncompleta(project))) abrirAsistente();
         } catch (e) {
             if (gen !== generacion) return;
             finalizeSplash(false);

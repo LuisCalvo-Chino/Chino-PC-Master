@@ -2588,14 +2588,9 @@ a.card.spa-page-link {
     transition: opacity 1.5s ease;
 }
 
-#rifa-app.rifa-init-error .rifa-splash {
-    display: none !important;
-}
-
+/* Si la rifa no abre, se ve solo el mensaje: nunca una rifa vacía */
 #rifa-app.rifa-init-error .rifa-reveal-layer {
-    opacity: 1;
-    pointer-events: auto;
-    transition: none;
+    display: none;
 }
 
 .rifa-splash {
@@ -2623,7 +2618,7 @@ a.card.spa-page-link {
     pointer-events: none;
 }
 
-#rifa-app.rifa-splash-done .rifa-splash {
+#rifa-app.rifa-splash-done:not(.rifa-init-error) .rifa-splash {
     visibility: hidden;
 }
 
@@ -6830,6 +6825,7 @@ body.cpm-rifa-standalone .rifa-public-bar {
 
 .rf-progress__paid { background: var(--rf-pagado); transition: width 0.4s ease; }
 .rf-progress__res { background: var(--rf-apartado); transition: width 0.4s ease; }
+.rf-progress__otros { background: rgba(255, 255, 255, 0.35); transition: width 0.4s ease; }
 
 .rf-legend {
     display: flex;
@@ -7045,6 +7041,12 @@ body.cpm-rifa-standalone .rifa-public-bar {
     border-color: var(--rf-pagado);
     background: var(--rf-pagado);
     color: #062b19;
+}
+
+/* Vendido por otra persona (enlace de vendedor) */
+.rf-num.estado-vendido {
+    background: rgba(255, 255, 255, 0.16);
+    color: var(--text-muted);
 }
 
 .rf-num.is-dim { opacity: 0.18; }
@@ -7309,6 +7311,21 @@ body.cpm-rifa-standalone .rifa-public-bar {
     flex-wrap: wrap;
     gap: 6px;
 }
+
+/* Vendedores (rifa grupal) */
+.rf-vend-aviso, .rf-vend-resumen > .rf-card { margin-top: 12px; }
+.rf-vend-resumen { margin-bottom: 12px; }
+.rf-vend-aviso[hidden], .rf-vend-lista .rifa-btn[hidden], .rf-vend-editar[hidden] { display: none; }
+.rf-vend-aviso p { margin: 0 0 10px; }
+.rf-vend-error { margin: 0; color: #ffb399; }
+.rf-vend-error:empty { display: none; }
+.rf-vend h3 { flex-wrap: wrap; }
+.rf-vend .rf-card__sub { margin-bottom: 0; }
+.rf-vend .rf-money, .rf-vend-resumen .rf-money { flex-wrap: wrap; margin: 10px 0; }
+#rifa-app .rf-vend .rifa-btn, #rifa-app .rf-vend summary { min-height: 44px; }
+.rf-vend-editar { margin-top: 12px; }
+.rf-vendio { margin-bottom: 14px; }
+.rf-buyer__vendio { margin: 0; color: var(--text-muted); font-size: 0.82rem; }
 
 /* Secciones avanzadas plegables */
 .rf-advanced {
@@ -11474,4 +11491,12 @@ body.cpm-no-footer .site-footer {
     background: var(--cobalt-blue);
     border-color: var(--neon-cyan);
     color: #ffffff;
+}
+
+/* Rifa grupal: con la pestaña «Equipo» hay hasta seis; cada una toma el ancho de su texto. */
+.rf-tabs--equipo .rf-tab { flex: 1 1 auto; min-width: 0; padding-left: 4px; padding-right: 4px; }
+
+@media (max-width: 420px) {
+    .rf-tabs.rf-tabs--equipo { gap: 0; padding-left: 2px; padding-right: 2px; }
+    .rf-tabs--equipo .rf-tab { padding-left: 1px; padding-right: 1px; font-size: 0.64rem; }
 }

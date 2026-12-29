@@ -1,6 +1,6 @@
 {
     "_comentario": "Bitácora pública de Chino PC Master. Un parche por día: si ya existe el parche del día, se le agregan los cambios y se actualiza su hora a la más reciente; si no, se agrega un objeto al INICIO del arreglo «parches» (el más reciente arriba). Campos: fecha (ISO con zona -06:00), producto (id de la lista «productos», o un arreglo de ids si ese día se tocaron varias áreas), titulo, resumen y cambios[] con tipo nuevo | mejorado | corregido | nota; en un parche de varias áreas, cada cambio lleva también su «producto». Escribe en lenguaje de usuario: qué cambia para quien usa la herramienta.",
-    "actualizado": "2026-12-29T00:28:00-06:00",
+    "actualizado": "2026-12-29T06:31:00-06:00",
     "productos": [
         {
             "id": "angeles",
@@ -48,7 +48,7 @@
     "parches": [
         {
             "id": "2026-12-29-rifa-ventas-protegidas",
-            "fecha": "2026-12-29T00:28:00-06:00",
+            "fecha": "2026-12-29T06:31:00-06:00",
             "producto": "rifa",
             "titulo": "Las ventas de su rifa quedan protegidas y la pantalla se actualiza sola",
             "resumen": "Varias personas pueden vender al mismo tiempo: cada número queda para quien lo anotó primero, y los demás ven el cambio en su teléfono.",
@@ -88,6 +88,10 @@
                 {
                     "tipo": "corregido",
                     "texto": "Los títulos de la lista de los 100 números quedan sobre su columna."
+                },
+                {
+                    "tipo": "corregido",
+                    "texto": "Si un enlace de rifa no es válido, ahora se ve un mensaje que lo explica en lugar de una rifa vacía."
                 }
             ]
         },
