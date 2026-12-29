@@ -242,6 +242,11 @@
         sel.value = value;
     }
 
+    /** Los ceros de Georgia parecen letras «o»: precio, teléfonos y cantidades van en Inter. */
+    function letraCifras(font) {
+        return /Georgia/.test(font) ? "Inter, sans-serif" : font;
+    }
+
     function typoOf(b, key) {
         const t = b?.typography?.[key];
         const d = defaultTypography(b?.font)[key];
@@ -2373,6 +2378,7 @@
      * cuántos quedan y la barra de avance. Crece hasta `max` si sobra alto.
      */
     function bloqueMil({ ctx, b, font, mt, mb, base, max }) {
+        font = letraCifras(font);
         const libres = libresImagen();
         const colorTexto = b.numberColors.disponibleText;
         return {
@@ -2449,8 +2455,8 @@
             l.filas.forEach((t, i) => ctx.fillText(t, W / 2, y + (i + 0.5) * l.size * 1.2));
         };
         const alto = (l) => l.filas.length * l.size * 1.2;
-        const texto = (parte, txt, clave, peso, color, mt, factor) => {
-            const l = lineas(txt, tam(clave) * (factor || 1), peso, typoOf(b, clave).font, INNER);
+        const texto = (parte, txt, clave, peso, color, mt, factor, font = typoOf(b, clave).font) => {
+            const l = lineas(txt, tam(clave) * (factor || 1), peso, font, INNER);
             bloques.push({ parte, h: mt * k + alto(l), draw: (y) => escribir(l, color, y + mt * k) });
         };
 
@@ -2554,9 +2560,9 @@
 
         // Precio grande y cuándo se sortea
         const precio = Number(String(p?.precio || "").replace(/\D/g, ""));
-        if (precio) texto("precio", `${colones(precio)} por número`, "precio", 700, b.textColors.costo, 26);
+        if (precio) texto("precio", `${colones(precio)} por número`, "precio", 700, b.textColors.costo, 26, 1, letraCifras(typoOf(b, "precio").font));
         const tabla = textoTabla(p);
-        if (tabla) texto("precio", tabla, "modalidadFecha", 700, b.textColors.costo, 8);
+        if (tabla) texto("precio", tabla, "modalidadFecha", 700, b.textColors.costo, 8, 1, letraCifras(typoOf(b, "modalidadFecha").font));
         const fecha = formatFechaLargaEs(p?.fecha_sorteo || "");
         if (fecha) {
             texto("precio", `Se sortea el ${fecha.charAt(0).toLowerCase()}${fecha.slice(1)}`, "modalidadFecha", 700, b.textColors.modalidadFecha, 8);
@@ -2569,7 +2575,7 @@
         const contacto = (rotulo, numero, clave, ico, color, mt) => {
             if (!String(numero || "").trim()) return;
             const txt = `${rotulo}: ${telefonoLegible(numero)}`;
-            const font = typoOf(b, clave).font;
+            const font = letraCifras(typoOf(b, clave).font);
             let size = tam(clave);
             letra(600, size, font);
             const hueco = ico ? size * 1.1 + 14 : 0;
@@ -2614,10 +2620,11 @@
         const INNER = 1000;
         const n = p?.cantidad_premios || 1;
         const tTitulo = typoOf(b, "titulo");
-        const tPrecio = typoOf(b, "precio");
+        const conCifras = (t) => ({ ...t, font: letraCifras(t.font) });
+        const tPrecio = conCifras(typoOf(b, "precio"));
         const tMod = typoOf(b, "modalidadFecha");
-        const tWa = typoOf(b, "whatsapp");
-        const tSinpe = typoOf(b, "sinpe");
+        const tWa = conCifras(typoOf(b, "whatsapp"));
+        const tSinpe = conCifras(typoOf(b, "sinpe"));
         const baseFont = tTitulo.font || b.font || "Inter, sans-serif";
 
         const premios = [];
@@ -2639,6 +2646,8 @@
                 `700 26px ${baseFont}`,
                 `700 ${tPrecio.size}px ${tPrecio.font}`,
                 `400 ${tMod.size}px ${tMod.font}`,
+                `700 ${tMod.size}px ${letraCifras(tMod.font)}`,
+                `400 ${tMod.size}px ${letraCifras(tMod.font)}`,
                 `400 ${tWa.size}px ${tWa.font}`,
                 `400 ${tSinpe.size}px ${tSinpe.font}`,
                 ...premios.map((x) => `700 ${x.typo.size}px ${x.typo.font}`),
@@ -2753,7 +2762,7 @@
         const fechaLarga = formatFechaLargaEs(p?.fecha_sorteo || "");
         texto("precio", `Precio: ${formatColonPrice(p?.precio || "")}`, tPrecio, 700, b.textColors.costo, 1.2, 8, 0);
         const tabla = textoTabla(p);
-        if (tabla) texto("precio", tabla, tMod, 400, b.textColors.modalidadFecha, 1.25, 8, 0);
+        if (tabla) texto("precio", tabla, conCifras(tMod), 400, b.textColors.modalidadFecha, 1.25, 8, 0);
         texto("precio", `${p?.modalidad || ""}${fechaLarga ? ": " + fechaLarga : ""}`, tMod, 400, b.textColors.modalidadFecha, 1.25, 8, 0);
         if (conLoteria(p)) texto("precio", REGLA_LOTERIA, tMod, 700, b.textColors.modalidadFecha, 1.25, 8, 0);
         fila(p?.whatsapp || "", tWa, icoWa, b.textColors.whatsapp, 12);
