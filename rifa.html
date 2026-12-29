@@ -185,6 +185,7 @@
             <h1 class="rf-top__title" id="rifa-admin-title">Rifa</h1>
             <a class="rf-top__help" href="./#rifas-digitales" target="_blank" rel="noopener" data-external="1" title="Cómo usar su rifa" aria-label="Ayuda: cómo usar su rifa">?</a>
         </header>
+        <p class="rifa-muted rf-sync" id="rf-sync" hidden></p>
 
         <section class="rf-summary" aria-label="Resumen de la rifa">
             <div class="rf-progress">
@@ -253,13 +254,13 @@
                     <p class="rifa-muted">Edite varios números a la vez directamente en la tabla. Los cambios se guardan al tocar «Guardar cambios».</p>
                     <div class="rf-actions">
                         <button type="button" class="rifa-btn rifa-btn--primary" id="rifa-lista-guardar" disabled>Guardar cambios</button>
+                        <button type="button" class="rifa-btn" id="rifa-lista-traer" hidden>Traer los números al día</button>
                         <button type="button" class="rifa-btn" id="rifa-csv-dl">Descargar Excel (CSV)</button>
                     </div>
                     <div class="rifa-table-scroll">
                         <table class="rifa-tabla rifa-lista-table">
                             <thead>
                                 <tr>
-                                    <th></th>
                                     <th>#</th>
                                     <th>Estado</th>
                                     <th>Nombre</th>
@@ -626,6 +627,7 @@
                     <button type="button" class="rf-modal__close" data-close aria-label="Cerrar">×</button>
                 </header>
                 <div id="rf-sheet-current" class="rf-sheet-current" hidden></div>
+                <p class="rf-wz-note" id="rf-sheet-mixta" hidden>Estos números son de personas distintas. Puede cambiar cómo quedan; para cambiar un nombre, toque un solo número.</p>
                 <p class="rf-label">¿Cómo queda?</p>
                 <div class="rf-estado" role="radiogroup" aria-label="Estado del número">
                     <button type="button" class="rf-estado__opt" data-estado="Reservado" role="radio" aria-checked="false"><span class="rf-dot rf-dot--apartado"></span><strong>Apartado</strong><small>Aún no paga</small></button>
@@ -648,6 +650,7 @@
                         <input type="text" id="rifa-sel-contacto" class="rifa-input" placeholder="Instagram, quién lo refirió…" />
                     </label>
                 </div>
+                <div class="rf-warn rf-choque" id="rf-sheet-choque" role="alert" hidden></div>
                 <div class="rf-modal__actions">
                     <button type="button" class="rifa-btn" data-close>Cancelar</button>
                     <button type="button" class="rifa-btn rifa-btn--primary" id="rifa-sel-guardar">Guardar</button>

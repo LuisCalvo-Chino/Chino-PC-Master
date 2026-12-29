@@ -23,29 +23,35 @@
         ];
     }
 
+    const MSG_RED = "No hay conexión con la rifa. Revise su internet e intente de nuevo.";
+    const MSG_TIEMPO = "El internet está lento y no llegó la respuesta.";
+    const MSG_RESPUESTA = "La rifa no respondió como se esperaba. Intente de nuevo en un momento.";
+
+    /** Error con tipo ("red" | "tiempo" | "servidor" | "respuesta"), código y datos del servidor. */
+    function fallo(tipo, message, detalle, result) {
+        if (detalle) console.warn("[rifa]", detalle);
+        const err = new Error(message);
+        err.tipo = tipo;
+        err.code = (result && result.code) || "";
+        err.data = (result && result.data) || null;
+        return err;
+    }
+
     async function parseGasJson(response) {
         const rawText = await response.text();
         const trimmed = rawText.trim();
-        if (!trimmed) throw new Error("Respuesta vacía del servidor.");
+        if (!trimmed) throw fallo("respuesta", MSG_RESPUESTA, "Respuesta vacía, HTTP " + response.status);
         if (looksLikeHtmlResponse(trimmed)) {
-            throw new Error(
-                "El Web App respondió HTML en lugar de JSON. Revisa la implementación y el despliegue."
-            );
+            throw fallo("respuesta", MSG_RESPUESTA, "El Web App respondió HTML; revisar implementación, HTTP " + response.status);
         }
         let result;
         try {
             result = JSON.parse(trimmed);
         } catch (e) {
-            throw new Error("Respuesta no JSON desde Apps Script.");
+            throw fallo("respuesta", MSG_RESPUESTA, "Respuesta no JSON, HTTP " + response.status);
         }
-        if (!response.ok) {
-            throw new Error(result.message || result.msg || `Error HTTP ${response.status}`);
-        }
-        if (result.status && result.status !== "SUCCESS") {
-            throw new Error(result.message || result.msg || "Operación no completada.");
-        }
-        if (result.ok === false) {
-            throw new Error(result.message || result.msg || "Operación no completada.");
+        if (!response.ok || (result.status && result.status !== "SUCCESS") || result.ok === false) {
+            throw fallo("servidor", result.message || result.msg || "Operación no completada.", null, result);
         }
         return result;
     }
@@ -53,9 +59,7 @@
     async function post(payload, opts) {
         const url = gasUrl();
         if (!url) {
-            throw new Error(
-                "Falta la URL del Web App Rifa. Define window.CPM_RIFA_GAS_URL en index.html."
-            );
+            throw fallo("servidor", "La rifa no está disponible en este momento.", "Falta window.CPM_RIFA_GAS_URL.");
         }
         const timeoutMs = Math.min(Math.max(Number(opts && opts.timeoutMs) || 28000, 8000), 120000);
         const controller = new AbortController();
@@ -80,7 +84,7 @@
                     return await parseGasJson(response);
                 } catch (err) {
                     if (err?.name === "AbortError") {
-                        throw new Error("Tiempo de espera agotado.");
+                        throw fallo("tiempo", MSG_TIEMPO, "Tiempo agotado: " + payload?.action);
                     }
                     if (!(err instanceof TypeError)) throw err;
                     lastNetworkErr = err;
@@ -89,12 +93,7 @@
         } finally {
             window.clearTimeout(timeoutId);
         }
-        if (lastNetworkErr instanceof TypeError) {
-            throw new Error(
-                "No se pudo conectar al Web App Rifa (red, bloqueo o CORS). Comprueba CPM_RIFA_GAS_URL y el despliegue «Cualquiera»."
-            );
-        }
-        throw lastNetworkErr || new Error("No se pudo conectar.");
+        throw fallo("red", MSG_RED, lastNetworkErr);
     }
 
     window.CPMRifaApi = {

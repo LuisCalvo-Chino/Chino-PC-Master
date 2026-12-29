@@ -1,6 +1,6 @@
 {
     "_comentario": "Bitácora pública de Chino PC Master. Un parche por día: si ya existe el parche del día, se le agregan los cambios y se actualiza su hora a la más reciente; si no, se agrega un objeto al INICIO del arreglo «parches» (el más reciente arriba). Campos: fecha (ISO con zona -06:00), producto (id de la lista «productos», o un arreglo de ids si ese día se tocaron varias áreas), titulo, resumen y cambios[] con tipo nuevo | mejorado | corregido | nota; en un parche de varias áreas, cada cambio lleva también su «producto». Escribe en lenguaje de usuario: qué cambia para quien usa la herramienta.",
-    "actualizado": "2026-12-28T19:30:00-06:00",
+    "actualizado": "2026-12-29T00:28:00-06:00",
     "productos": [
         {
             "id": "angeles",
@@ -46,6 +46,51 @@
         }
     ],
     "parches": [
+        {
+            "id": "2026-12-29-rifa-ventas-protegidas",
+            "fecha": "2026-12-29T00:28:00-06:00",
+            "producto": "rifa",
+            "titulo": "Las ventas de su rifa quedan protegidas y la pantalla se actualiza sola",
+            "resumen": "Varias personas pueden vender al mismo tiempo: cada número queda para quien lo anotó primero, y los demás ven el cambio en su teléfono.",
+            "cambios": [
+                {
+                    "tipo": "nuevo",
+                    "texto": "Si otra persona ya vendió el número, la rifa le avisa «El 25 ya se vendió» y le muestra números libres para elegir. Lo que usted escribió se conserva."
+                },
+                {
+                    "tipo": "nuevo",
+                    "texto": "La pantalla se actualiza sola mientras está abierta y al volver a la rifa. Bajo el título se ve la hora de la última actualización."
+                },
+                {
+                    "tipo": "nuevo",
+                    "texto": "Si el internet está lento, la rifa sigue intentando guardar sin repetir la venta. Si no logra confirmarla, le avisa y le deja intentar de nuevo."
+                },
+                {
+                    "tipo": "mejorado",
+                    "texto": "En la lista de los 100 números, «Guardar cambios» guarda solo los números que usted modificó."
+                },
+                {
+                    "tipo": "mejorado",
+                    "texto": "Si cambia el precio de la rifa, las ventas ya anotadas conservan el suyo y el total recaudado sigue correcto."
+                },
+                {
+                    "tipo": "mejorado",
+                    "texto": "La rifa le pide confirmar antes de pasar un número pagado a apartado o de cambiarlo a otra persona."
+                },
+                {
+                    "tipo": "corregido",
+                    "texto": "Dos compradores con el mismo nombre y distinto teléfono aparecen por separado, cada uno con sus números y lo que debe."
+                },
+                {
+                    "tipo": "corregido",
+                    "texto": "Al elegir números de personas distintas, cada número conserva a su comprador."
+                },
+                {
+                    "tipo": "corregido",
+                    "texto": "Los títulos de la lista de los 100 números quedan sobre su columna."
+                }
+            ]
+        },
         {
             "id": "2026-12-28-angeles-envio-automatico",
             "fecha": "2026-12-28T19:30:00-06:00",

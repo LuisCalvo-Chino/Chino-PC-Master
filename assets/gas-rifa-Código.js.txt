@@ -12,6 +12,13 @@
  * configura las propiedades, despliega como Aplicación web (Cualquiera)
  * y pega la URL /exec en index.html como window.CPM_RIFA_GAS_URL.
  *
+ * Versión 3 — ventas protegidas (no requiere ejecutar nada a mano):
+ *   - Las escrituras se hacen de una en una (candado) y «update_numbers» no pisa ventas ajenas:
+ *     si algo cambió, responde CONFLICTO y no guarda nada.
+ *   - Las hojas de números ganan al final «precio_venta», «vendido_en», «pagado_en» y «op_id»
+ *     (se agregan solas al primer guardado). Cada venta conserva su precio.
+ *   - Acción «novedades»: consulta liviana con caché para saber si algo cambió.
+ *
  * Versión 2 — archivado automático:
  *   - Columna «fecha_archivo» (YYYY-MM-DD, opcional): pasada esa fecha la rifa
  *     se considera archivada y su link deja de funcionar al instante.
@@ -41,9 +48,17 @@ var PROYECTOS_HEADERS_ = [
   "fecha_archivo"
 ];
 
-var API_VERSION_ = 2;
+var API_VERSION_ = 3;
 
-var NUMEROS_HEADERS_ = ["numero", "estado", "nombre", "telefono", "contacto"];
+/* A–E van por posición; las demás se localizan por nombre de encabezado. */
+var NUMEROS_EXTRA_ = ["precio_venta", "vendido_en", "pagado_en", "op_id"];
+var NUMEROS_HEADERS_ = ["numero", "estado", "nombre", "telefono", "contacto"].concat(NUMEROS_EXTRA_);
+/** Columnas que Sheets debe guardar como texto. */
+var NUMEROS_TEXTO_ = { vendido_en: 1, pagado_en: 1, op_id: 1 };
+var OP_RE_ = /^[A-Za-z0-9_-]{8,64}$/;
+var CACHE_HASH_RE_ = /^[A-Za-z0-9_-]{4,64}$/;
+var CACHE_GENERACION_SEG_ = 21600;
+var CACHE_VERSION_SEG_ = 120;
 
 var SHEET_NAME_RE_ = /^[A-Za-z0-9_-]{2,20}$/;
 var MODALIDADES_ = { Chances: 1, "Loteria Nacional": 1, RNG: 1 };
@@ -83,6 +98,7 @@ function doPost(e) {
     if (action === "update_numbers") return jsonOut_(handleUpdateNumbers_(data));
     if (action === "update_config") return jsonOut_(handleUpdateConfig_(data));
     if (action === "update_banner") return jsonOut_(handleUpdateBanner_(data));
+    if (action === "novedades") return jsonOut_(handleNovedades_(data));
 
     return jsonOut_({
       status: "ERROR",
@@ -92,7 +108,62 @@ function doPost(e) {
         "»). Publica de nuevo el Web App si añadiste acciones nuevas."
     });
   } catch (err) {
-    return jsonOut_({ status: "ERROR", message: String(err && err.message ? err.message : err) });
+    var salida = { status: "ERROR", message: String(err && err.message ? err.message : err) };
+    if (err && err.code) salida.code = err.code;
+    if (err && err.data) salida.data = err.data;
+    return jsonOut_(salida);
+  }
+}
+
+function errorCon_(mensaje, code, data) {
+  var err = new Error(mensaje);
+  err.code = code;
+  if (data) err.data = data;
+  return err;
+}
+
+/** Ejecuta fn sin que otra escritura se cruce; lo escrito queda confirmado antes de soltar. */
+function conBloqueo_(fn) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) {
+    throw errorCon_("Hay varias personas guardando al mismo tiempo. Intente de nuevo en unos segundos.", "OCUPADO");
+  }
+  try {
+    var resultado = fn();
+    SpreadsheetApp.flush();
+    return resultado;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Huella corta y determinista (~53 bits) en base36. */
+function huella_(texto) {
+  var h1 = 0xdeadbeef;
+  var h2 = 0x41c6ce57;
+  for (var i = 0; i < texto.length; i++) {
+    var ch = texto.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+/** Versión del contenido que ve la persona. */
+function versionDe_(project, numeros) {
+  return huella_(JSON.stringify([project, numeros]));
+}
+
+/** Tras escribir: confirma en la hoja y cambia la generación para invalidar la caché. */
+function confirmar_(hash) {
+  SpreadsheetApp.flush();
+  if (!CACHE_HASH_RE_.test(hash)) return;
+  try {
+    CacheService.getScriptCache().put("rg_" + hash, Utilities.getUuid(), CACHE_GENERACION_SEG_);
+  } catch (e) {
+    /* sin caché */
   }
 }
 
@@ -349,17 +420,20 @@ function setActivoRow_(sh, headers, row, activo) {
  * La corre el activador diario y también el listado del hub.
  */
 function archivarRifasVencidas() {
-  var sh = ensureProyectosSheet_();
-  var headers = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), PROYECTOS_HEADERS_.length)).getValues()[0];
-  var all = listAllProjects_(true);
-  var n = 0;
-  for (var i = 0; i < all.length; i++) {
-    if (all[i].activo && estaVencida_(all[i].fecha_archivo)) {
-      setActivoRow_(sh, headers, all[i]._row, false);
-      n++;
+  return conBloqueo_(function () {
+    var sh = ensureProyectosSheet_();
+    var headers = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), PROYECTOS_HEADERS_.length)).getValues()[0];
+    var all = listAllProjects_(true);
+    var n = 0;
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].activo && estaVencida_(all[i].fecha_archivo)) {
+        setActivoRow_(sh, headers, all[i]._row, false);
+        confirmar_(all[i].hash_admin);
+        n++;
+      }
     }
-  }
-  return n;
+    return n;
+  });
 }
 
 /** Ejecutar UNA VEZ desde el editor de Apps Script: crea el activador diario (2 a.m.). */
@@ -489,34 +563,141 @@ function initNumerosSheet_(ss, sheetName) {
   sh.getRange(1, 1, 1, NUMEROS_HEADERS_.length).setValues([NUMEROS_HEADERS_]);
   // Columna A como texto para conservar 00–09 (Apps Script: numRows/numColumns)
   sh.getRange(2, 1, 100, 1).setNumberFormat("@");
+  for (var t = 0; t < NUMEROS_HEADERS_.length; t++) {
+    if (NUMEROS_TEXTO_[NUMEROS_HEADERS_[t]]) sh.getRange(2, t + 1, 100, 1).setNumberFormat("@");
+  }
   var rows = [];
   for (var i = 0; i < 100; i++) {
     var num = (i < 10 ? "0" : "") + String(i);
-    rows.push([num, "Disponible", "", "", ""]);
+    rows.push([num, "Disponible", "", "", "", "", "", "", ""]);
   }
-  sh.getRange(2, 1, 100, 5).setValues(rows);
+  sh.getRange(2, 1, 100, NUMEROS_HEADERS_.length).setValues(rows);
   sh.setFrozenRows(1);
   return sh;
 }
 
-function readNumbers_(sheetName) {
-  var ss = getSs_();
-  var sh = ss.getSheetByName(sheetName);
+function getNumerosSheet_(sheetName) {
+  var sh = getSs_().getSheetByName(sheetName);
   if (!sh) throw new Error("No se encontró la hoja «" + sheetName + "».");
-  var values = sh.getRange(2, 1, 100, 5).getValues();
-  var numeros = [];
-  for (var i = 0; i < values.length; i++) {
-    var num = pad2_(values[i][0]);
-    if (!num) num = (i < 10 ? "0" : "") + String(i);
-    numeros.push({
-      numero: num,
-      estado: String(values[i][1] || "Disponible").trim() || "Disponible",
-      nombre: String(values[i][2] || "").trim(),
-      telefono: String(values[i][3] || "").trim(),
-      contacto: String(values[i][4] || "").trim()
-    });
+  return sh;
+}
+
+/** Posición (desde 0) de cada columna nueva; -1 si la hoja todavía no la tiene. */
+function columnasExtra_(headers) {
+  var resto = headers.slice(5);
+  var cols = {};
+  for (var i = 0; i < NUMEROS_EXTRA_.length; i++) {
+    var j = colIndex_(resto, NUMEROS_EXTRA_[i]);
+    cols[NUMEROS_EXTRA_[i]] = j < 0 ? -1 : j + 5;
   }
-  return numeros;
+  return cols;
+}
+
+/** Agrega al final las columnas que falten. Llamar solo al escribir. */
+function asegurarColumnas_(sh) {
+  var lastCol = Math.max(sh.getLastColumn(), 5);
+  var cols = columnasExtra_(sh.getRange(1, 1, 1, lastCol).getValues()[0]);
+  for (var i = 0; i < NUMEROS_EXTRA_.length; i++) {
+    var nombre = NUMEROS_EXTRA_[i];
+    if (cols[nombre] >= 0) continue;
+    if (lastCol >= sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), 1);
+    sh.getRange(1, lastCol + 1).setValue(nombre);
+    cols[nombre] = lastCol;
+    lastCol++;
+  }
+  return cols;
+}
+
+function fechaHora_(d) {
+  return Utilities.formatDate(d, Session.getScriptTimeZone() || "America/Costa_Rica", "yyyy-MM-dd'T'HH:mm:ss");
+}
+
+function textoFechaHora_(v) {
+  if (v instanceof Date && !isNaN(v.getTime())) return fechaHora_(v);
+  return String(v || "").trim();
+}
+
+/** Una sola lectura: numeros (lo que se devuelve) y extra (valores tal cual de las columnas nuevas). */
+function leerHoja_(sh) {
+  var values = sh.getRange(1, 1, 101, Math.max(sh.getLastColumn(), 5)).getValues();
+  var cols = columnasExtra_(values[0]);
+  var numeros = [];
+  var extra = [];
+  for (var i = 0; i < 100; i++) {
+    var fila = values[i + 1];
+    var crudo = {};
+    for (var k = 0; k < NUMEROS_EXTRA_.length; k++) {
+      var c = cols[NUMEROS_EXTRA_[k]];
+      crudo[NUMEROS_EXTRA_[k]] = c < 0 ? "" : fila[c];
+    }
+    var num = pad2_(fila[0]);
+    if (!num) num = (i < 10 ? "0" : "") + String(i);
+    var n = {
+      numero: num,
+      estado: String(fila[1] || "Disponible").trim() || "Disponible",
+      nombre: String(fila[2] || "").trim(),
+      telefono: String(fila[3] || "").trim(),
+      contacto: String(fila[4] || "").trim()
+    };
+    n.rev = huella_(JSON.stringify([n.estado, n.nombre, n.telefono, n.contacto]));
+    n.precio_venta = Number(crudo.precio_venta) || 0;
+    n.vendido_en = textoFechaHora_(crudo.vendido_en);
+    n.pagado_en = textoFechaHora_(crudo.pagado_en);
+    n.op = String(crudo.op_id || "").trim();
+    numeros.push(n);
+    extra.push(crudo);
+  }
+  return { numeros: numeros, extra: extra };
+}
+
+function readNumbers_(sheetName) {
+  return leerHoja_(getNumerosSheet_(sheetName)).numeros;
+}
+
+/** Recorre índices de fila (en orden) agrupados en tramos seguidos. */
+function porTramos_(filas, fn) {
+  var ini = 0;
+  for (var i = 1; i <= filas.length; i++) {
+    if (i < filas.length && filas[i] === filas[i - 1] + 1) continue;
+    fn(filas[ini], i - ini);
+    ini = i;
+  }
+}
+
+/** Escribe valoresPorFila {índice: valor} en una columna nueva (desde 0), solo en esas filas. */
+function escribirColumna_(sh, col, nombre, valoresPorFila) {
+  var filas = Object.keys(valoresPorFila).map(Number).sort(function (a, b) {
+    return a - b;
+  });
+  porTramos_(filas, function (desde, cuantas) {
+    var bloque = [];
+    for (var i = 0; i < cuantas; i++) bloque.push([sinFormula_(valoresPorFila[desde + i])]);
+    var rango = sh.getRange(desde + 2, col + 1, cuantas, 1);
+    if (NUMEROS_TEXTO_[nombre]) rango.setNumberFormat("@");
+    rango.setValues(bloque);
+  });
+}
+
+function digitos_(v) {
+  return String(v == null ? "" : v).replace(/\D/g, "");
+}
+
+/** Antes de cambiar el precio: las ventas sin precio guardado se quedan con el anterior. */
+function guardarPrecioAnterior_(sheetName, precio) {
+  var sh = getSs_().getSheetByName(sheetName);
+  if (!sh) return;
+  var hoja = leerHoja_(sh);
+  var valores = {};
+  var hay = false;
+  for (var i = 0; i < hoja.numeros.length; i++) {
+    if (hoja.numeros[i].estado !== "Disponible" && hoja.extra[i].precio_venta === "") {
+      valores[i] = Number(precio);
+      hay = true;
+    }
+  }
+  if (!hay) return;
+  var cols = asegurarColumnas_(sh);
+  escribirColumna_(sh, cols.precio_venta, "precio_venta", valores);
 }
 
 function pad2_(v) {
@@ -560,7 +741,11 @@ function projectPublic_(p) {
 }
 
 function handleListProjects_(data) {
-  archivarRifasVencidas();
+  try {
+    archivarRifasVencidas();
+  } catch (e) {
+    if (e.code !== "OCUPADO") throw e;
+  }
   var includeInactive = !!(data && (data.include_inactive === true || String(data.include_inactive) === "true"));
   var projects = listAllProjects_(includeInactive).map(function (p) {
     return projectPublic_(p);
@@ -569,116 +754,122 @@ function handleListProjects_(data) {
 }
 
 function handleReactivateProject_(data) {
-  var p = findProjectById_(data.project_id);
-  if (!p) throw new Error("Proyecto no encontrado.");
-  var fecha = validarFechaArchivo_(data.fecha_archivo);
-  var sh = ensureProyectosSheet_();
-  var headers = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), PROYECTOS_HEADERS_.length)).getValues()[0];
-  var idx = colIndex_(headers, "fecha_archivo");
-  if (idx >= 0) sh.getRange(p._row, idx + 1).setNumberFormat("@").setValue(fecha);
-  setActivoRow_(sh, headers, p._row, true);
-  return { status: "SUCCESS", data: { project: projectPublic_(findProjectById_(data.project_id)) } };
+  return conBloqueo_(function () {
+    var p = findProjectById_(data.project_id);
+    if (!p) throw new Error("Proyecto no encontrado.");
+    var fecha = validarFechaArchivo_(data.fecha_archivo);
+    var sh = ensureProyectosSheet_();
+    var headers = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), PROYECTOS_HEADERS_.length)).getValues()[0];
+    var idx = colIndex_(headers, "fecha_archivo");
+    if (idx >= 0) sh.getRange(p._row, idx + 1).setNumberFormat("@").setValue(fecha);
+    setActivoRow_(sh, headers, p._row, true);
+    confirmar_(p.hash_admin);
+    return { status: "SUCCESS", data: { project: projectPublic_(findProjectById_(data.project_id)) } };
+  });
 }
 
 function handleCreateProject_(data) {
-  var sheetName = validateSheetName_(data.sheet_name || data.nombre_rifa || data.project_name);
-  var display = String(data.nombre_display || sheetName).trim() || sheetName;
-  var vf = validateModalidadFecha_(data.modalidad, data.fecha_sorteo || data.fecha);
-  var cantidad = Math.min(3, Math.max(1, Number(data.cantidad_premios) || 1));
-  var premio1 = String(data.premio_1 || data.objeto || "").trim();
-  var premio2 = cantidad >= 2 ? String(data.premio_2 || "").trim() : "";
-  var premio3 = cantidad >= 3 ? String(data.premio_3 || "").trim() : "";
-  if (!premio1) throw new Error("El premio 1 es obligatorio.");
-  var fechaArchivo = validarFechaArchivo_(data.fecha_archivo);
+  return conBloqueo_(function () {
+    var sheetName = validateSheetName_(data.sheet_name || data.nombre_rifa || data.project_name);
+    var display = String(data.nombre_display || sheetName).trim() || sheetName;
+    var vf = validateModalidadFecha_(data.modalidad, data.fecha_sorteo || data.fecha);
+    var cantidad = Math.min(3, Math.max(1, Number(data.cantidad_premios) || 1));
+    var premio1 = String(data.premio_1 || data.objeto || "").trim();
+    var premio2 = cantidad >= 2 ? String(data.premio_2 || "").trim() : "";
+    var premio3 = cantidad >= 3 ? String(data.premio_3 || "").trim() : "";
+    if (!premio1) throw new Error("El premio 1 es obligatorio.");
+    var fechaArchivo = validarFechaArchivo_(data.fecha_archivo);
 
-  var existing = listAllProjects_(true);
-  for (var i = 0; i < existing.length; i++) {
-    if (existing[i].sheet_name.toLowerCase() === sheetName.toLowerCase()) {
-      throw new Error("Ya existe un proyecto con la hoja «" + sheetName + "».");
+    var existing = listAllProjects_(true);
+    for (var i = 0; i < existing.length; i++) {
+      if (existing[i].sheet_name.toLowerCase() === sheetName.toLowerCase()) {
+        throw new Error("Ya existe un proyecto con la hoja «" + sheetName + "».");
+      }
     }
-  }
 
-  var ss = getSs_();
-  // Huérfana de un intento fallido anterior (sin fila en Proyectos): limpiar
-  if (ss.getSheetByName(sheetName)) {
-    deleteSheetByName_(ss, sheetName);
-  }
-
-  try {
-    initNumerosSheet_(ss, sheetName);
-
-    var projectId = "rifa_" + Utilities.getUuid().replace(/-/g, "").slice(0, 12);
-    var hash = uniqueHash_();
-    var now = Utilities.formatDate(
-      new Date(),
-      Session.getScriptTimeZone() || "America/Costa_Rica",
-      "yyyy-MM-dd'T'HH:mm:ss"
-    );
-
-    var sh = ensureProyectosSheet_();
-    var row = [
-      projectId,
-      sheetName,
-      display,
-      hash,
-      now,
-      cantidad,
-      premio1,
-      premio2,
-      premio3,
-      vf.modalidad,
-      vf.fecha_sorteo,
-      String(data.whatsapp || "").trim(),
-      String(data.sinpe || "").trim(),
-      String(data.precio || "").trim(),
-      defaultBannerJson_(),
-      "TRUE",
-      fechaArchivo
-    ];
-    // Escribir por nombre de columna: en hojas de la versión 1 las columnas nuevas quedan al final
-    var lastCol = Math.max(sh.getLastColumn(), PROYECTOS_HEADERS_.length);
-    var headersNow = sh.getRange(1, 1, 1, lastCol).getValues()[0];
-    var ordered = [];
-    for (var c = 0; c < lastCol; c++) ordered.push("");
-    for (var h = 0; h < PROYECTOS_HEADERS_.length; h++) {
-      var ci = colIndex_(headersNow, PROYECTOS_HEADERS_[h]);
-      if (ci >= 0) ordered[ci] = row[h];
-    }
-    var newRow = sh.getLastRow() + 1;
-    var faIdx = colIndex_(headersNow, "fecha_archivo");
-    if (faIdx >= 0) sh.getRange(newRow, faIdx + 1).setNumberFormat("@");
-    sh.getRange(newRow, 1, 1, lastCol).setValues([filaSinFormulas_(ordered)]);
-
-    var project = projectPublic_({
-      project_id: projectId,
-      sheet_name: sheetName,
-      nombre_display: display,
-      hash_admin: hash,
-      created_at: now,
-      cantidad_premios: cantidad,
-      premio_1: premio1,
-      premio_2: premio2,
-      premio_3: premio3,
-      modalidad: vf.modalidad,
-      fecha_sorteo: vf.fecha_sorteo,
-      whatsapp: String(data.whatsapp || "").trim(),
-      sinpe: String(data.sinpe || "").trim(),
-      precio: String(data.precio || "").trim(),
-      banner: JSON.parse(defaultBannerJson_()),
-      activo: true,
-      fecha_archivo: fechaArchivo
-    });
-
-    return { status: "SUCCESS", data: { project: project, hash_admin: hash } };
-  } catch (err) {
-    // Si algo falla, borrar la hoja creada para no dejar rifas huérfanas
-    try {
+    var ss = getSs_();
+    // Huérfana de un intento fallido anterior (sin fila en Proyectos): limpiar
+    if (ss.getSheetByName(sheetName)) {
       deleteSheetByName_(ss, sheetName);
-    } catch (cleanupErr) {
-      /* ignore */
     }
-    throw err;
-  }
+
+    try {
+      initNumerosSheet_(ss, sheetName);
+
+      var projectId = "rifa_" + Utilities.getUuid().replace(/-/g, "").slice(0, 12);
+      var hash = uniqueHash_();
+      var now = Utilities.formatDate(
+        new Date(),
+        Session.getScriptTimeZone() || "America/Costa_Rica",
+        "yyyy-MM-dd'T'HH:mm:ss"
+      );
+
+      var sh = ensureProyectosSheet_();
+      var row = [
+        projectId,
+        sheetName,
+        display,
+        hash,
+        now,
+        cantidad,
+        premio1,
+        premio2,
+        premio3,
+        vf.modalidad,
+        vf.fecha_sorteo,
+        String(data.whatsapp || "").trim(),
+        String(data.sinpe || "").trim(),
+        String(data.precio || "").trim(),
+        defaultBannerJson_(),
+        "TRUE",
+        fechaArchivo
+      ];
+      // Escribir por nombre de columna: en hojas de la versión 1 las columnas nuevas quedan al final
+      var lastCol = Math.max(sh.getLastColumn(), PROYECTOS_HEADERS_.length);
+      var headersNow = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+      var ordered = [];
+      for (var c = 0; c < lastCol; c++) ordered.push("");
+      for (var h = 0; h < PROYECTOS_HEADERS_.length; h++) {
+        var ci = colIndex_(headersNow, PROYECTOS_HEADERS_[h]);
+        if (ci >= 0) ordered[ci] = row[h];
+      }
+      var newRow = sh.getLastRow() + 1;
+      var faIdx = colIndex_(headersNow, "fecha_archivo");
+      if (faIdx >= 0) sh.getRange(newRow, faIdx + 1).setNumberFormat("@");
+      sh.getRange(newRow, 1, 1, lastCol).setValues([filaSinFormulas_(ordered)]);
+
+      var project = projectPublic_({
+        project_id: projectId,
+        sheet_name: sheetName,
+        nombre_display: display,
+        hash_admin: hash,
+        created_at: now,
+        cantidad_premios: cantidad,
+        premio_1: premio1,
+        premio_2: premio2,
+        premio_3: premio3,
+        modalidad: vf.modalidad,
+        fecha_sorteo: vf.fecha_sorteo,
+        whatsapp: String(data.whatsapp || "").trim(),
+        sinpe: String(data.sinpe || "").trim(),
+        precio: String(data.precio || "").trim(),
+        banner: JSON.parse(defaultBannerJson_()),
+        activo: true,
+        fecha_archivo: fechaArchivo
+      });
+
+      confirmar_(hash);
+      return { status: "SUCCESS", data: { project: project, hash_admin: hash } };
+    } catch (err) {
+      // Si algo falla, borrar la hoja creada para no dejar rifas huérfanas
+      try {
+        deleteSheetByName_(ss, sheetName);
+      } catch (cleanupErr) {
+        /* ignore */
+      }
+      throw err;
+    }
+  });
 }
 
 function handleGetProject_(data) {
@@ -688,28 +879,34 @@ function handleGetProject_(data) {
 }
 
 function handleUpdateProject_(data) {
-  var p = findProjectById_(data.project_id);
-  if (!p) throw new Error("Proyecto no encontrado.");
-  applyProjectUpdates_(p, data, true, true);
-  return { status: "SUCCESS", data: { project: projectPublic_(findProjectById_(data.project_id)) } };
+  return conBloqueo_(function () {
+    var p = findProjectById_(data.project_id);
+    if (!p) throw new Error("Proyecto no encontrado.");
+    applyProjectUpdates_(p, data, true, true);
+    confirmar_(p.hash_admin);
+    return { status: "SUCCESS", data: { project: projectPublic_(findProjectById_(data.project_id)) } };
+  });
 }
 
 function handleDeleteProject_(data) {
-  var p = findProjectById_(data.project_id);
-  if (!p) throw new Error("Proyecto no encontrado.");
-  var hard = data.hard === true || String(data.hard).toLowerCase() === "true";
-  var sh = ensureProyectosSheet_();
-  if (hard) {
-    var ss = getSs_();
-    var numSh = ss.getSheetByName(p.sheet_name);
-    if (numSh) ss.deleteSheet(numSh);
-    sh.deleteRow(p._row);
-  } else {
-    var headers = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), PROYECTOS_HEADERS_.length)).getValues()[0];
-    var idx = colIndex_(headers, "activo");
-    if (idx >= 0) sh.getRange(p._row, idx + 1).setValue("FALSE");
-  }
-  return { status: "SUCCESS", data: { deleted: true, hard: hard } };
+  return conBloqueo_(function () {
+    var p = findProjectById_(data.project_id);
+    if (!p) throw new Error("Proyecto no encontrado.");
+    var hard = data.hard === true || String(data.hard).toLowerCase() === "true";
+    var sh = ensureProyectosSheet_();
+    if (hard) {
+      var ss = getSs_();
+      var numSh = ss.getSheetByName(p.sheet_name);
+      if (numSh) ss.deleteSheet(numSh);
+      sh.deleteRow(p._row);
+    } else {
+      var headers = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), PROYECTOS_HEADERS_.length)).getValues()[0];
+      var idx = colIndex_(headers, "activo");
+      if (idx >= 0) sh.getRange(p._row, idx + 1).setValue("FALSE");
+    }
+    confirmar_(p.hash_admin);
+    return { status: "SUCCESS", data: { deleted: true, hard: hard } };
+  });
 }
 
 function applyProjectUpdates_(p, data, allowDisplay, isSuper) {
@@ -759,116 +956,278 @@ function applyProjectUpdates_(p, data, allowDisplay, isSuper) {
     setKey("banner_json", JSON.stringify(data.banner));
   }
 
+  var precioAntes = digitos_(p.precio);
+  if (data.precio != null && precioAntes && digitos_(data.precio) !== precioAntes) {
+    guardarPrecioAnterior_(p.sheet_name, precioAntes);
+  }
+
   sh.getRange(p._row, 1, 1, lastCol).setValues([filaSinFormulas_(rowVals)]);
+}
+
+/** La rifa activa de ese enlace, o un error que explica por qué no abre. */
+function rifaVigente_(hash) {
+  var p = findProjectByHash_(hash);
+  if (!p) {
+    if (findAnyProjectByHash_(hash)) {
+      throw errorCon_("Esta rifa ya fue archivada y su enlace dejó de estar activo. Si requiere usarla de nuevo, comuníquese con Chino PC Master.", "ENLACE");
+    }
+    throw errorCon_("Enlace inválido o proyecto inactivo.", "ENLACE");
+  }
+  return p;
+}
+
+/** Lee la rifa y deja su versión en caché con la generación tomada ANTES de leer. */
+function leerRifa_(hash) {
+  var cache = null;
+  var generacion = "0";
+  if (CACHE_HASH_RE_.test(hash)) {
+    try {
+      cache = CacheService.getScriptCache();
+      generacion = cache.get("rg_" + hash) || "0";
+    } catch (e) {
+      cache = null;
+    }
+  }
+  var p = rifaVigente_(hash);
+  var numeros = readNumbers_(p.sheet_name);
+  var project = projectPublic_(p);
+  var version = versionDe_(project, numeros);
+  if (cache) {
+    try {
+      cache.put("rt_" + hash, generacion + "|" + version, CACHE_VERSION_SEG_);
+    } catch (e) {
+      /* sin caché */
+    }
+  }
+  return { project: project, numeros: numeros, version: version };
 }
 
 function handleResolveByHash_(data) {
   var hash = String(data.hash || data.hash_admin || "").trim();
-  var p = findProjectByHash_(hash);
-  if (!p) {
-    if (findAnyProjectByHash_(hash)) {
-      throw new Error("Esta rifa ya fue archivada y su enlace dejó de estar activo. Si requiere usarla de nuevo, comuníquese con Chino PC Master.");
+  return { status: "SUCCESS", data: leerRifa_(hash) };
+}
+
+/** ¿Cambió algo desde «version»? Casi siempre se responde sin abrir la hoja de cálculo. */
+function handleNovedades_(data) {
+  var hash = String(data.hash || data.hash_admin || "").trim();
+  var version = String(data.version || "");
+  var sinCambios = { status: "SUCCESS", data: { sin_cambios: true, version: version } };
+  if (version && CACHE_HASH_RE_.test(hash)) {
+    try {
+      var guardado = CacheService.getScriptCache().getAll(["rg_" + hash, "rt_" + hash]);
+      if (guardado["rt_" + hash] === (guardado["rg_" + hash] || "0") + "|" + version) return sinCambios;
+    } catch (e) {
+      /* sin caché */
     }
-    throw new Error("Enlace inválido o proyecto inactivo.");
   }
-  var numeros = readNumbers_(p.sheet_name);
-  return {
-    status: "SUCCESS",
-    data: {
-      project: projectPublic_(p),
-      numeros: numeros
-    }
-  };
+  var rifa = leerRifa_(hash);
+  if (rifa.version === version) return sinCambios;
+  return { status: "SUCCESS", data: rifa };
+}
+
+function mismoNombre_(a, b) {
+  function limpio(v) {
+    return String(v).replace(/\s+/g, " ").trim().toLowerCase();
+  }
+  return limpio(a) === limpio(b);
+}
+
+function mensajeConflicto_(nums) {
+  var fin = " desde otro teléfono. No se guardó nada. Actualice la página para ver los números al día.";
+  if (nums.length === 1) return "El " + nums[0] + " ya se vendió o cambió" + fin;
+  return "Los números " + nums.slice(0, -1).join(", ") + " y " + nums[nums.length - 1] + " ya se vendieron o cambiaron" + fin;
 }
 
 function handleUpdateNumbers_(data) {
+  return conBloqueo_(function () {
+    return guardarNumeros_(data);
+  });
+}
+
+/** Todo o nada. Llamar solo dentro de conBloqueo_. */
+function guardarNumeros_(data) {
   var hash = String(data.hash || data.hash_admin || "").trim();
-  var p = findProjectByHash_(hash);
-  if (!p) throw new Error("Enlace inválido o proyecto inactivo.");
+  var p = rifaVigente_(hash);
   var lista = data.listaCambios || data.changes || [];
   if (!Array.isArray(lista) || !lista.length) {
     throw new Error("No hay cambios para guardar.");
   }
+  var op = OP_RE_.test(String(data.op || "")) ? String(data.op) : "";
 
-  var ss = getSs_();
-  var sh = ss.getSheetByName(p.sheet_name);
-  if (!sh) throw new Error("Hoja del proyecto no encontrada.");
+  var sh = getNumerosSheet_(p.sheet_name);
+  var hoja = leerHoja_(sh);
+  var indice = {};
+  for (var i = 0; i < hoja.numeros.length; i++) indice[hoja.numeros[i].numero] = i;
 
-  var map = {};
-  var values = sh.getRange(2, 1, 100, 5).getValues();
-  for (var i = 0; i < values.length; i++) {
-    map[pad2_(values[i][0])] = i;
-  }
-
+  // Si un número viene repetido, vale el último
+  var pedidos = {};
   for (var c = 0; c < lista.length; c++) {
-    var item = lista[c];
+    var item = lista[c] || {};
     var num = pad2_(item.num != null ? item.num : item.numero);
-    var idx = map[num];
-    if (idx == null) continue;
-    var estado = String(item.estado != null ? item.estado : values[idx][1]).trim() || "Disponible";
-    if (estado !== "Disponible" && estado !== "Reservado" && estado !== "Pagado") {
-      throw new Error("Estado inválido para el número " + num + ".");
-    }
-    var nombre = item.nombre != null ? String(item.nombre).trim() : String(values[idx][2] || "");
-    var telefono = item.telefono != null ? String(item.telefono).trim() : String(values[idx][3] || "");
-    var contacto = item.contacto != null ? String(item.contacto).trim() : String(values[idx][4] || "");
-    if ((estado === "Reservado" || estado === "Pagado") && !nombre) {
-      throw new Error("El nombre es obligatorio para números reservados o pagados (" + num + ").");
-    }
-    if (estado === "Disponible") {
-      nombre = "";
-      telefono = "";
-      contacto = "";
-    }
-    values[idx][1] = estado;
-    values[idx][2] = nombre;
-    values[idx][3] = telefono;
-    values[idx][4] = contacto;
+    if (indice[num] == null) throw new Error("El número «" + num + "» no existe en esta rifa.");
+    pedidos[indice[num]] = item;
   }
 
-  sh.getRange(2, 1, 100, 1).setNumberFormat("@");
-  sh.getRange(2, 1, 100, 5).setValues(values.map(filaSinFormulas_));
-  return { status: "SUCCESS", data: { updated: lista.length, numeros: readNumbers_(p.sheet_name) } };
+  var filas = Object.keys(pedidos)
+    .map(Number)
+    .sort(function (a, b) {
+      return a - b;
+    });
+  var deseados = {};
+  for (var v = 0; v < filas.length; v++) {
+    var it = pedidos[filas[v]];
+    var antes = hoja.numeros[filas[v]];
+    var estado = String(it.estado != null ? it.estado : antes.estado).trim() || "Disponible";
+    if (estado !== "Disponible" && estado !== "Reservado" && estado !== "Pagado") {
+      throw new Error("Estado inválido para el número " + antes.numero + ".");
+    }
+    var libre = estado === "Disponible";
+    var nuevo = {
+      estado: estado,
+      nombre: libre ? "" : String(it.nombre != null ? it.nombre : antes.nombre).trim(),
+      telefono: libre ? "" : String(it.telefono != null ? it.telefono : antes.telefono).trim(),
+      contacto: libre ? "" : String(it.contacto != null ? it.contacto : antes.contacto).trim()
+    };
+    if (!libre && !nuevo.nombre) {
+      throw new Error("El nombre es obligatorio para números reservados o pagados (" + antes.numero + ").");
+    }
+    deseados[filas[v]] = nuevo;
+  }
+
+  var cambios = [];
+  var conflictos = [];
+  for (var f = 0; f < filas.length; f++) {
+    var fila = filas[f];
+    var actual = hoja.numeros[fila];
+    var quiere = deseados[fila];
+    if (op && actual.op === op) continue; // reintento: ya se había guardado
+    var igual =
+      quiere.estado === actual.estado &&
+      quiere.nombre === actual.nombre &&
+      quiere.telefono === actual.telefono &&
+      quiere.contacto === actual.contacto;
+    var rev = String(pedidos[fila].rev || "");
+    var permitido;
+    if (rev) {
+      permitido = rev === actual.rev;
+    } else {
+      // Página anterior: solo lo que no puede borrar una venta ajena
+      permitido =
+        igual ||
+        actual.estado === "Disponible" ||
+        (mismoNombre_(quiere.nombre, actual.nombre) &&
+          quiere.estado !== "Disponible" &&
+          !(actual.estado === "Pagado" && quiere.estado === "Reservado"));
+    }
+    if (!permitido) conflictos.push(actual.numero);
+    else if (!igual) cambios.push(fila);
+  }
+
+  if (conflictos.length) {
+    throw errorCon_(mensajeConflicto_(conflictos), "CONFLICTO", {
+      conflictos: conflictos,
+      numeros: hoja.numeros,
+      version: versionDe_(projectPublic_(p), hoja.numeros)
+    });
+  }
+
+  if (cambios.length) escribirCambios_(sh, hoja, cambios, deseados, digitos_(p.precio), op);
+  confirmar_(hash);
+  var numeros = readNumbers_(p.sheet_name);
+  return {
+    status: "SUCCESS",
+    data: { updated: filas.length, numeros: numeros, version: versionDe_(projectPublic_(p), numeros) }
+  };
+}
+
+/** Escribe B–E y las columnas nuevas solo en las filas modificadas (nunca la A). */
+function escribirCambios_(sh, hoja, cambios, deseados, precio, op) {
+  var ahora = fechaHora_(new Date());
+  var cols = asegurarColumnas_(sh);
+  var porColumna = { precio_venta: {}, vendido_en: {}, pagado_en: {}, op_id: {} };
+
+  for (var i = 0; i < cambios.length; i++) {
+    var fila = cambios[i];
+    var antes = hoja.numeros[fila];
+    var crudo = hoja.extra[fila];
+    var estado = deseados[fila].estado;
+    var nuevo = { precio_venta: "", vendido_en: "", pagado_en: "", op_id: op };
+    if (estado !== "Disponible") {
+      if (antes.estado === "Disponible") {
+        nuevo.precio_venta = precio ? Number(precio) : "";
+        nuevo.vendido_en = ahora;
+      } else {
+        nuevo.precio_venta = crudo.precio_venta;
+        nuevo.vendido_en = crudo.vendido_en;
+      }
+      if (estado === "Pagado") nuevo.pagado_en = antes.estado === "Pagado" ? crudo.pagado_en : ahora;
+    }
+    // Lo que no cambia no se reescribe: así una fecha o un número de la hoja queda tal cual
+    for (var k = 0; k < NUMEROS_EXTRA_.length; k++) {
+      var nombre = NUMEROS_EXTRA_[k];
+      if (nuevo[nombre] !== crudo[nombre]) porColumna[nombre][fila] = nuevo[nombre];
+    }
+  }
+
+  porTramos_(cambios, function (desde, cuantas) {
+    var bloque = [];
+    for (var j = 0; j < cuantas; j++) {
+      var d = deseados[desde + j];
+      bloque.push(filaSinFormulas_([d.estado, d.nombre, d.telefono, d.contacto]));
+    }
+    sh.getRange(desde + 2, 2, cuantas, 4).setValues(bloque);
+  });
+  for (var n = 0; n < NUMEROS_EXTRA_.length; n++) {
+    escribirColumna_(sh, cols[NUMEROS_EXTRA_[n]], NUMEROS_EXTRA_[n], porColumna[NUMEROS_EXTRA_[n]]);
+  }
 }
 
 function handleUpdateConfig_(data) {
-  var hash = String(data.hash || data.hash_admin || "").trim();
+  return conBloqueo_(function () {
+    var hash = String(data.hash || data.hash_admin || "").trim();
+    var p = rifaVigente_(hash);
+    var cfg = data.config || data;
+    // El sorteo (modalidad y fecha) lo elige el cliente solo en el asistente de primer uso,
+    // mientras la rifa sigue con el premio de relleno «Por definir». Después solo lo cambia el hub.
+    cfg = JSON.parse(JSON.stringify(cfg));
+    var primerUso = String(p.premio_1 || "").trim() === "Por definir";
+    if (!primerUso) {
+      delete cfg.modalidad;
+      delete cfg.fecha_sorteo;
+      delete cfg.fecha;
+    }
+    delete cfg.fecha_archivo;
+    // «Una semana después del sorteo»: el hub crea la rifa con la fecha marcadora 2099-12-31
+    // y aquí se cambia por la real en cuanto el cliente elige el sorteo.
+    var archivoAuto = false;
+    var fechaElegida = String(cfg.fecha_sorteo || cfg.fecha || "").slice(0, 10);
+    if (primerUso && p.fecha_archivo === ARCHIVO_SEMANA_ && /^\d{4}-\d{2}-\d{2}$/.test(fechaElegida)) {
+      var partes = fechaElegida.split("-");
+      var d = new Date(Number(partes[0]), Number(partes[1]) - 1, Number(partes[2]) + 7);
+      var fa = Utilities.formatDate(d, Session.getScriptTimeZone() || "America/Costa_Rica", "yyyy-MM-dd");
+      cfg.fecha_archivo = fa < hoyIso_() ? hoyIso_() : fa;
+      archivoAuto = true;
+    }
+    applyProjectUpdates_(p, cfg, true, archivoAuto);
+    confirmar_(hash);
+    return respuestaProyecto_(hash);
+  });
+}
+
+function respuestaProyecto_(hash) {
   var p = findProjectByHash_(hash);
-  if (!p) throw new Error("Enlace inválido o proyecto inactivo.");
-  var cfg = data.config || data;
-  // El sorteo (modalidad y fecha) lo elige el cliente solo en el asistente de primer uso,
-  // mientras la rifa sigue con el premio de relleno «Por definir». Después solo lo cambia el hub.
-  cfg = JSON.parse(JSON.stringify(cfg));
-  var primerUso = String(p.premio_1 || "").trim() === "Por definir";
-  if (!primerUso) {
-    delete cfg.modalidad;
-    delete cfg.fecha_sorteo;
-    delete cfg.fecha;
-  }
-  delete cfg.fecha_archivo;
-  // «Una semana después del sorteo»: el hub crea la rifa con la fecha marcadora 2099-12-31
-  // y aquí se cambia por la real en cuanto el cliente elige el sorteo.
-  var archivoAuto = false;
-  var fechaElegida = String(cfg.fecha_sorteo || cfg.fecha || "").slice(0, 10);
-  if (primerUso && p.fecha_archivo === ARCHIVO_SEMANA_ && /^\d{4}-\d{2}-\d{2}$/.test(fechaElegida)) {
-    var partes = fechaElegida.split("-");
-    var d = new Date(Number(partes[0]), Number(partes[1]) - 1, Number(partes[2]) + 7);
-    var fa = Utilities.formatDate(d, Session.getScriptTimeZone() || "America/Costa_Rica", "yyyy-MM-dd");
-    cfg.fecha_archivo = fa < hoyIso_() ? hoyIso_() : fa;
-    archivoAuto = true;
-  }
-  applyProjectUpdates_(p, cfg, true, archivoAuto);
-  var updated = findProjectByHash_(hash);
-  return { status: "SUCCESS", data: { project: projectPublic_(updated) } };
+  var project = projectPublic_(p);
+  return { status: "SUCCESS", data: { project: project, version: versionDe_(project, readNumbers_(p.sheet_name)) } };
 }
 
 function handleUpdateBanner_(data) {
-  var hash = String(data.hash || data.hash_admin || "").trim();
-  var p = findProjectByHash_(hash);
-  if (!p) throw new Error("Enlace inválido o proyecto inactivo.");
-  var banner = data.banner != null ? data.banner : data.banner_json;
-  if (banner == null) throw new Error("Falta banner.");
-  applyProjectUpdates_(p, { banner: typeof banner === "string" ? JSON.parse(banner) : banner }, false);
-  var updated = findProjectByHash_(hash);
-  return { status: "SUCCESS", data: { project: projectPublic_(updated) } };
+  return conBloqueo_(function () {
+    var hash = String(data.hash || data.hash_admin || "").trim();
+    var p = rifaVigente_(hash);
+    var banner = data.banner != null ? data.banner : data.banner_json;
+    if (banner == null) throw new Error("Falta banner.");
+    applyProjectUpdates_(p, { banner: typeof banner === "string" ? JSON.parse(banner) : banner }, false);
+    confirmar_(hash);
+    return respuestaProyecto_(hash);
+  });
 }

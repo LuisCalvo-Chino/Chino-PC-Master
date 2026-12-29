@@ -6425,6 +6425,11 @@ body.cpm-rifa-standalone .rifa-public-bar {
     margin-bottom: 1rem;
 }
 .rifa-lista-table tr.is-selected { background: rgba(0, 255, 255, 0.08); }
+.rifa-lista-table tr.is-choque { background: rgba(255, 176, 32, 0.18); }
+.rf-sync { margin: 0; text-align: center; }
+.rf-choque { margin-top: 14px; }
+.rf-choque p { margin-bottom: 8px; }
+.rf-choque .rf-filters { margin-bottom: 8px; }
 
 .rifa-banner-split {
     display: grid;
