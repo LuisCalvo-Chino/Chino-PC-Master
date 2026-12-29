@@ -78,7 +78,7 @@
     let guardando = false;
     let pendiente = null; // última petición sin confirmar: { firma, op }
     const opsSinConfirmar = new Set();
-    let hoja = null; // hoja «Anotar comprador»: { nums, vistas, mixta, choque }
+    let hoja = null; // hoja del número: { modo, nums, vistas, mixta, choque, deBarra }
     let borrador = null; // datos del comprador mientras elige otro número
 
     /* Actualización automática */
@@ -95,7 +95,6 @@
     let fallos = 0;
     let globalesListos = false;
     let huellaCfg = "";
-    let huellaBanner = "";
 
     function $(id) {
         return document.getElementById(id);
@@ -195,11 +194,18 @@
         return out;
     }
 
+    /** Campos de los diseños terminados. Sin ellos la imagen es la clásica y no se agrega nada. */
+    function estiloDe(b) {
+        if (b?.estilo !== "moderno") return {};
+        return { estilo: b.estilo, celda: b.celda || "cuadro", marca: b.marca || "tachado", paleta: b.paleta || "" };
+    }
+
     function mergeBanner(raw) {
         const d = defaultBanner();
         if (!raw || typeof raw !== "object") return d;
         const font = raw.font || d.font;
         return {
+            ...estiloDe(raw),
             bg: Object.assign({}, d.bg, raw.bg || {}),
             font,
             head: Object.assign({}, d.head, raw.head || {}),
@@ -1239,8 +1245,8 @@
         });
     }
 
-    function fillBannerForm(bannerOverride) {
-        const b = mergeBanner(bannerOverride !== undefined ? bannerOverride : project?.banner);
+    function fillBannerForm(banner) {
+        const b = mergeBanner(banner);
         $("bn-bg1").value = b.bg.color1;
         $("bn-bg2").value = b.bg.color2;
         $("bn-grad").checked = !!b.bg.gradient;
@@ -1292,7 +1298,6 @@
         syncHeadMode();
         syncIconUploadPanels();
         syncCustomUi();
-        if (bannerOverride === undefined) huellaBanner = huellaForm("rifa-banner-form");
     }
 
     const TYPO_FONT_IDS = ["bn-f-titulo", "bn-f-p1", "bn-f-p2", "bn-f-p3", "bn-f-precio", "bn-f-mod", "bn-f-wa", "bn-f-sinpe"];
@@ -1337,16 +1342,6 @@
 
     const ICON_URL_IDS = { whatsapp: "bn-i-wa-url", sinpe: "bn-i-sinpe-url", tomado: "bn-i-tomado-url" };
 
-    function resetBannerToDefaults() {
-        const base = defaultBanner();
-        base.head.title = project?.nombre_display || project?.sheet_name || "";
-        base.head.mode = "text";
-        base.head.logoUrl = "";
-        fillBannerForm(base);
-        refreshBannerPreview();
-        showMessage("Estilos del banner restablecidos a valores neutrales por defecto.", "success");
-    }
-
     function syncHeadMode() {
         const modeH = $("bn-head-mode")?.value;
         const tw = $("bn-head-text-wrap");
@@ -1382,7 +1377,13 @@
         $("bn-head-mode").value = modeH;
         syncHeadMode();
         syncCustomUi();
-        refreshBannerPreview();
+        desdeFormulario();
+    }
+
+    /** Las opciones avanzadas cambiaron: ese pasa a ser el diseño. */
+    function desdeFormulario() {
+        const activo = document.activeElement?.id || "";
+        cambiarDiseno(readBannerFromForm(diseno), { clave: activo, desdeForm: true });
     }
 
     function readTypographyFromForm() {
@@ -1423,9 +1424,10 @@
         };
     }
 
-    function readBannerFromForm() {
+    function readBannerFromForm(base) {
         const typography = readTypographyFromForm();
         return {
+            ...estiloDe(base),
             bg: {
                 color1: $("bn-bg1").value,
                 color2: $("bn-bg2").value,
@@ -1494,121 +1496,454 @@
         return "3er Premio";
     }
 
-    function buildBannerHtml(b, forCapture, previewScale) {
-        const bg = b.bg.gradient
-            ? `linear-gradient(${b.bg.orient}, ${b.bg.color1}, ${b.bg.color2})`
-            : b.bg.color1;
-        const n = project?.cantidad_premios || 1;
-        const tTitulo = typoOf(b, "titulo");
-        const tP1 = typoOf(b, "premio1");
-        const tP2 = typoOf(b, "premio2");
-        const tP3 = typoOf(b, "premio3");
-        const tPrecio = typoOf(b, "precio");
-        const tMod = typoOf(b, "modalidadFecha");
-        const tWa = typoOf(b, "whatsapp");
-        const tSinpe = typoOf(b, "sinpe");
+    /* ---------- Vista previa: el mismo dibujante de la descarga ---------- */
+    const vistas = new Map(); // contenedor → { pedido, pintando }
 
-        const premios = [];
-        if (n >= 1 && project?.premio_1) {
-            premios.push({ label: premioLabel(1), t: project.premio_1, c: b.textColors.premio1, typo: tP1 });
-        }
-        if (n >= 2 && project?.premio_2) {
-            premios.push({ label: premioLabel(2), t: project.premio_2, c: b.textColors.premio2, typo: tP2 });
-        }
-        if (n >= 3 && project?.premio_3) {
-            premios.push({ label: premioLabel(3), t: project.premio_3, c: b.textColors.premio3, typo: tP3 });
-        }
+    function liberarCanvas(caja) {
+        caja.querySelectorAll("canvas").forEach((c) => {
+            c.width = c.height = 0;
+            c.remove();
+        });
+    }
 
-        const titleColor = b.textColors.titulo || "#FFFFFF";
-        let headHtml = "";
-        if (b.head.mode === "logo" && b.head.logoUrl) {
-            const logoH = tTitulo.size;
-            // Mantiene la proporción; un logotipo horizontal puede ocupar todo el ancho útil (1000 px)
-            headHtml = `<img src="${escapeAttr(b.head.logoUrl)}" alt="" style="max-width:1000px;height:${logoH}px;width:auto;object-fit:contain;" crossorigin="anonymous" />`;
-        } else {
-            const title = b.head.title || project?.nombre_display || project?.sheet_name || "Rifa";
-            headHtml = `<div style="font-family:${escapeAttr(tTitulo.font)};font-size:${tTitulo.size}px;font-weight:700;color:${escapeAttr(titleColor)};text-align:center;line-height:1.15;word-break:break-word;">${escapeHtml(title)}</div>`;
-        }
-
-        let cells = "";
-        for (let i = 0; i < 100; i++) {
-            const num = String(i).padStart(2, "0");
-            const info = datos[num] || { estado: "Disponible" };
-            const taken = estaTomado(info);
-            const bgc = taken ? b.numberColors.tomadoBg : b.numberColors.disponibleBg;
-            const tc = taken ? b.numberColors.tomadoText : b.numberColors.disponibleText;
-            let inner = num;
-            if (taken) {
-                if (b.icons.tomado.enabled) {
-                    const src = b.icons.tomado.url || DEFAULT_ICON.tomado;
-                    inner = `<img src="${escapeAttr(src)}" alt="" style="width:70%;height:70%;object-fit:contain;" crossorigin="anonymous" />`;
-                } else {
-                    inner = "ø";
+    /**
+     * Dibuja fuera de pantalla y reemplaza, para que no parpadee. Si llegan cambios mientras
+     * dibuja, solo se hace uno más con lo último (cuida la memoria de canvas del iPhone).
+     */
+    async function pintarEn(caja, pedido, alPintar) {
+        let v = vistas.get(caja);
+        if (!v) vistas.set(caja, (v = {}));
+        v.pedido = { pedido, alPintar };
+        if (v.pintando) return;
+        v.pintando = true;
+        const gen = generacion;
+        while (v.pedido && gen === generacion) {
+            const { pedido: hacer, alPintar: listo } = v.pedido;
+            v.pedido = null;
+            const { b, ancho, p } = hacer();
+            try {
+                const dpr = Math.min(2, window.devicePixelRatio || 1);
+                const r = await dibujarBanner(b, (ancho * dpr) / 1080, p);
+                if (gen !== generacion || v.pedido) {
+                    r.canvas.width = r.canvas.height = 0;
+                    continue;
                 }
+                r.canvas.style.width = `${ancho}px`;
+                liberarCanvas(caja);
+                caja.prepend(r.canvas);
+                if (listo) listo(r);
+            } catch (e) {
+                console.warn("[rifa] vista previa", e);
             }
-            cells += `<div style="width:100%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;background:${bgc};color:${tc};font-size:26px;font-weight:700;border-radius:6px;box-sizing:border-box;">${inner}</div>`;
         }
-
-        const waIcon =
-            b.icons.whatsapp.enabled
-                ? `<img src="${escapeAttr(b.icons.whatsapp.url || DEFAULT_ICON.whatsapp)}" style="width:${tWa.size}px;height:${tWa.size}px;object-fit:contain;flex-shrink:0;" crossorigin="anonymous" />`
-                : "";
-        const sinpeIcon =
-            b.icons.sinpe.enabled
-                ? `<img src="${escapeAttr(b.icons.sinpe.url || DEFAULT_ICON.sinpe)}" style="width:${tSinpe.size}px;height:${tSinpe.size}px;object-fit:contain;flex-shrink:0;" crossorigin="anonymous" />`
-                : "";
-
-        const premiosHtml = premios
-            .map(
-                (p) =>
-                    `<div style="font-family:${escapeAttr(p.typo.font)};color:${p.c};font-size:${p.typo.size}px;margin:4px 0;text-align:center;font-weight:700;line-height:1.2;">${escapeHtml(p.label)}: ${escapeHtml(p.t)}</div>`
-            )
-            .join("");
-
-        const precioTxt = `Precio: ${formatColonPrice(project?.precio || "")}`;
-        const fechaLarga = formatFechaLargaEs(project?.fecha_sorteo || "");
-        const modFecha = `${project?.modalidad || ""}${fechaLarga ? ": " + fechaLarga : ""}`;
-        const baseFont = tTitulo.font || b.font || "Inter, sans-serif";
-
-        // Cuadrícula fija 10×10 dentro del ancho útil (1080 - padding)
-        const bannerInner = `<div data-rifa-banner-root="1" style="width:1080px;height:1920px;background:${bg};font-family:${escapeAttr(baseFont)};display:flex;flex-direction:column;align-items:stretch;justify-content:center;padding:40px 40px 48px;box-sizing:border-box;color:#fff;overflow:hidden;">
-            <div style="flex:0 0 auto;display:flex;justify-content:center;margin-bottom:16px;">${headHtml}</div>
-            <div style="flex:0 0 auto;margin-bottom:12px;">${premiosHtml}</div>
-            <div style="flex:0 0 auto;width:100%;max-width:1000px;margin:12px auto 20px;display:grid;grid-template-columns:repeat(10,minmax(0,1fr));grid-template-rows:repeat(10,minmax(0,1fr));gap:6px;aspect-ratio:1/1;align-self:center;">${cells}</div>
-            <div style="flex:0 0 28px;"></div>
-            <div style="flex:0 0 auto;text-align:center;">
-                <div style="font-family:${escapeAttr(tPrecio.font)};color:${b.textColors.costo};font-size:${tPrecio.size}px;font-weight:700;margin:8px 0;">${escapeHtml(precioTxt)}</div>
-                <div style="font-family:${escapeAttr(tMod.font)};color:${b.textColors.modalidadFecha};font-size:${tMod.size}px;margin:8px 0;line-height:1.25;">${escapeHtml(modFecha)}</div>
-                <div style="font-family:${escapeAttr(tWa.font)};display:flex;align-items:center;justify-content:center;gap:12px;margin-top:12px;color:${b.textColors.whatsapp};font-size:${tWa.size}px;">${waIcon}<span>${escapeHtml(project?.whatsapp || "")}</span></div>
-                <div style="font-family:${escapeAttr(tSinpe.font)};display:flex;align-items:center;justify-content:center;gap:12px;margin-top:8px;color:${b.textColors.sinpe};font-size:${tSinpe.size}px;">${sinpeIcon}<span>${escapeHtml(project?.sinpe || "")}</span></div>
-            </div>
-        </div>`;
-
-        if (forCapture) return bannerInner;
-
-        const scale = previewScale || 0.35;
-        const w = Math.round(1080 * scale);
-        const h = Math.round(1920 * scale);
-        return `<div style="width:${w}px;height:${h}px;overflow:hidden;position:relative;flex-shrink:0;">
-            <div style="position:absolute;top:0;left:0;transform:scale(${scale});transform-origin:top left;">${bannerInner}</div>
-        </div>`;
+        v.pintando = false;
     }
 
     function refreshBannerPreview() {
         const stage = $("rifa-banner-stage");
-        if (!stage) return;
-        const b = readBannerFromForm();
-        const ancho = stage.parentElement?.clientWidth || 0;
-        // En el teléfono la vista previa no debe empujar el mensaje fuera de la pantalla
-        const altoMax = window.innerWidth <= 768 ? 400 : 640;
-        const scale = ancho ? Math.max(0.15, Math.min(0.32, (ancho - 2) / 1080, altoMax / 1920)) : 0.3;
-        stage.innerHTML = buildBannerHtml(b, false, scale);
-        stage.style.width = "auto";
-        stage.style.height = "auto";
-        stage.style.overflow = "visible";
-        // Copia pequeña que acompaña mientras se baja por «Personalizar»
-        const mini = $("bn-mini-preview");
-        if (mini && $("rf-banner-advanced")?.open) mini.innerHTML = buildBannerHtml(b, false, 0.1);
+        if (!stage || !diseno || stage.closest(".rifa-adpanel[hidden]")) return;
+        pintarEn(
+            stage,
+            () => {
+                const caja = $("rf-share-preview");
+                const movil = window.innerWidth <= 900;
+                // Mientras edita, la imagen se encoge y queda fija para que quepan los controles
+                const editando = (!!parteElegida || $("rf-banner-advanced").open) && !esVendedor();
+                caja.classList.toggle("is-editando", editando);
+                const altoMax = editando ? Math.min(movil ? 300 : 460, window.innerHeight * (movil ? 0.4 : 0.52)) : movil ? 400 : 640;
+                const escala = Math.max(0.1, Math.min(0.32, (caja.clientWidth - 22) / 1080, altoMax / 1920));
+                return { b: diseno, ancho: Math.round(1080 * escala), p: project };
+            },
+            (r) => {
+                r.canvas.setAttribute("role", "img");
+                r.canvas.setAttribute("aria-label", descripcionImagen(diseno));
+                pintarZonas(r.partes);
+            }
+        );
+        if (!esVendedor()) pintarDisenos("rf-themes", disenoActivo(), diseno, project);
+    }
+
+    function descripcionImagen(b) {
+        const titulo = b.head.title || tituloRifa();
+        return [
+            `Imagen de la rifa: ${titulo}`,
+            precioNumero() ? `Precio: ${colones(precioNumero())} por número` : "",
+            textoSorteo(),
+            project?.whatsapp ? `WhatsApp ${telefonoLegible(project.whatsapp)}` : "",
+            project?.sinpe ? `SINPE Móvil ${telefonoLegible(project.sinpe)}` : ""
+        ]
+            .filter(Boolean)
+            .join(". ");
+    }
+
+    /* ---------- Diseños terminados ---------- */
+    function disenoActivo() {
+        return diseno?.estilo === "moderno" ? bannerExtras.theme || "" : "";
+    }
+
+    /** Un diseño cambia colores, letra, tamaños y celdas; conserva título, logotipo e íconos propios. */
+    function aplicarDiseno(base, id) {
+        const d = DISENOS.find((x) => x.id === id) || DISENOS[0];
+        const b = aplicarPaleta(Object.assign(mergeBanner(base), { estilo: "moderno" }), d.id);
+        b.celda = d.celda;
+        b.marca = d.marca;
+        b.font = d.letra;
+        const tam = TAMANOS.moderno;
+        const logo = b.head.mode === "logo";
+        TYPO_KEYS.forEach((k) => {
+            b.typography[k] = { size: (k === "titulo" && logo ? tam.logo : tam[k])[1], font: d.letra };
+        });
+        b.icons.tomado.enabled = b.icons.tomado.enabled && !!b.icons.tomado.url;
+        return b;
+    }
+
+    function aplicarPaleta(base, id) {
+        const c = PALETAS.find((x) => x.id === id) || PALETAS[0];
+        const b = mergeBanner(base);
+        const moderno = b.estilo === "moderno";
+        b.bg = { color1: c.bg[0], color2: c.bg[1], gradient: c.bg[0] !== c.bg[1], orient: c.bg[2] };
+        b.textColors = {
+            titulo: c.text,
+            // En el moderno el primer premio va sobre un recuadro del color de los números
+            premio1: moderno ? c.disp[0] : c.text,
+            premio2: c.sub,
+            premio3: c.sub,
+            costo: c.text,
+            modalidadFecha: c.sub,
+            whatsapp: c.text,
+            sinpe: c.text
+        };
+        b.numberColors = { disponibleText: c.disp[0], disponibleBg: c.disp[1], tomadoText: c.tom[0], tomadoBg: c.tom[1] };
+        if (moderno) b.paleta = c.id;
+        return b;
+    }
+
+    /** Miniaturas reales con los datos de la rifa; solo se vuelven a dibujar si cambió lo que muestran. */
+    function pintarDisenos(containerId, activo, base, p) {
+        const box = $(containerId);
+        if (!box) return;
+        if (!box.children.length) {
+            box.innerHTML = DISENOS.map(
+                (d) => `<button type="button" class="rf-theme" data-theme="${d.id}" role="radio">
+                    <span class="rf-theme__mini"></span>
+                    <span class="rf-theme__name">${escapeHtml(d.nombre)}</span>
+                </button>`
+            ).join("");
+        }
+        const tomados = Object.keys(datos).filter((n) => estaTomado(datos[n]));
+        // El banner guardado no cambia la miniatura y cambia con cada guardado
+        const firma = JSON.stringify([base.head, base.icons, Object.assign({}, p, { banner: null }), tomados]);
+        box.querySelectorAll("[data-theme]").forEach((btn) => {
+            const id = btn.getAttribute("data-theme");
+            btn.classList.toggle("is-active", id === activo);
+            btn.setAttribute("aria-checked", String(id === activo));
+            if (btn.dataset.firma === firma) return;
+            btn.dataset.firma = firma;
+            pintarEn(btn.querySelector(".rf-theme__mini"), () => ({ b: aplicarDiseno(base, id), ancho: 72, p }));
+        });
+    }
+
+    /* ---------- Editor de la imagen ---------- */
+    function nombreParte(id) {
+        return PARTES.find((x) => x[0] === id)?.[1] || "";
+    }
+
+    /** Botones sobre la imagen, en % según lo que dibujó cada parte. */
+    function pintarZonas(partes) {
+        const caja = $("rf-zonas");
+        if (!caja.children.length) {
+            // El fondo va primero: queda debajo de las demás zonas
+            caja.innerHTML = ["fondo", "titulo", "premios", "numeros", "precio", "contacto"]
+                .map((id) => `<button type="button" class="rf-zona" data-parte="${id}" tabindex="-1" aria-label="Cambiar ${nombreParte(id)}"></button>`)
+                .join("");
+        }
+        const orden = ["titulo", "premios", "numeros", "precio", "contacto"].filter((id) => partes[id]);
+        caja.querySelectorAll("[data-parte]").forEach((z) => {
+            const id = z.getAttribute("data-parte");
+            z.classList.toggle("is-active", id === parteElegida);
+            const i = orden.indexOf(id);
+            if (id === "fondo") z.style.cssText = "top:0;bottom:0;left:0;right:0";
+            else if (i < 0) z.style.display = "none";
+            else {
+                // Cada zona llega hasta la mitad del espacio con su vecina, para que sea fácil tocarla
+                const [y0, y1] = partes[id];
+                const arriba = i ? (partes[orden[i - 1]][1] + y0) / 2 : Math.max(0, y0 - 50);
+                const abajo = i < orden.length - 1 ? (partes[orden[i + 1]][0] + y1) / 2 : Math.min(1920, y1 + 50);
+                z.style.cssText = `top:${(arriba / 19.2).toFixed(2)}%;height:${((abajo - arriba) / 19.2).toFixed(2)}%;left:3%;right:3%`;
+            }
+        });
+    }
+
+    function segmento(acc, etiqueta, opciones, actual) {
+        return `<p class="rf-label">${etiqueta}</p><div class="rf-seg rf-seg--auto" role="group" aria-label="${etiqueta}">${opciones
+            .map(
+                ([v, t]) =>
+                    `<button type="button" data-acc="${acc}" data-val="${v}" class="${v === actual ? "is-active" : ""}" aria-pressed="${v === actual}">${t}</button>`
+            )
+            .join("")}</div>`;
+    }
+
+    function selectorTamano(clave, b) {
+        const pasos = TAMANOS[b.estilo === "moderno" ? "moderno" : "clasico"];
+        // «contacto» no es un texto: WhatsApp y SINPE van juntos
+        const texto = clave === "contacto" ? "whatsapp" : clave;
+        const lista = pasos[texto === "titulo" && b.head.mode === "logo" ? "logo" : texto];
+        const actual = b.typography[texto].size;
+        const cerca = lista.reduce((m, v, i) => (Math.abs(v - actual) < Math.abs(lista[m] - actual) ? i : m), 0);
+        return segmento("tamano", "Tamaño", [["0", "Pequeño"], ["1", "Mediano"], ["2", "Grande"]], String(cerca));
+    }
+
+    function selectorLetra(actual) {
+        const lista = LETRAS.some((f) => f[0] === actual)
+            ? LETRAS
+            : [[actual, actual.split(",")[0].replace(/['"]/g, "")], ...LETRAS];
+        return `<label class="rifa-field"><span class="rifa-field__label">Letra</span><select class="rifa-input" data-campo="letra">${lista
+            .map(([v, t]) => `<option value="${escapeAttr(v)}"${v === actual ? " selected" : ""}>${escapeHtml(t)}</option>`)
+            .join("")}</select></label>`;
+    }
+
+    function controlesParte(id, b) {
+        const moderno = b.estilo === "moderno";
+        if (id === "titulo") {
+            const logo = b.head.mode === "logo";
+            return (
+                segmento("modo", "Arriba va", [["text", "El nombre"], ["logo", "Un logotipo"]], logo ? "logo" : "text") +
+                (logo
+                    ? `<label class="rifa-btn rf-upload"><span>${b.head.logoUrl ? "Cambiar imagen" : "Subir imagen"}</span><input type="file" accept="image/*" data-campo="logo" /></label>`
+                    : `<label class="rifa-field"><span class="rifa-field__label">Texto</span><input type="text" class="rifa-input" maxlength="80" data-campo="titulo" value="${escapeAttr(b.head.title)}" /></label>`) +
+                selectorTamano("titulo", b) +
+                (logo ? "" : selectorLetra(b.typography.titulo.font))
+            );
+        }
+        if (id === "premios") return selectorTamano("premio1", b) + selectorLetra(b.typography.premio1.font);
+        if (id === "numeros") {
+            const marca = b.icons.tomado.enabled ? "icono" : moderno ? b.marca || "tachado" : "signo";
+            const formas = moderno
+                ? [["tachado", "Tachado"], ["x", "Una X"], ["icono", "Un ícono"]]
+                : [["signo", "El signo ø"], ["icono", "Un ícono"]];
+            const colores = coloresVendidos(b);
+            const actual = colores.find((c) => c.tom[0] === b.numberColors.tomadoText && c.tom[1] === b.numberColors.tomadoBg);
+            return (
+                segmento("marca", "Cómo se ven los vendidos", formas, marca) +
+                `<p class="rf-label">Color de los vendidos</p><div class="rf-muestras" role="group" aria-label="Color de los vendidos">${colores
+                    .map((c) => botonMuestra("color", c.id, c.nombre, c.tom[1], c.tom[0], c === actual))
+                    .join("")}</div>`
+            );
+        }
+        if (id === "precio") return selectorTamano("precio", b);
+        if (id === "contacto") {
+            const con = b.icons.whatsapp.enabled || b.icons.sinpe.enabled;
+            return segmento("iconos", "Íconos", [["si", "Con íconos"], ["no", "Sin íconos"]], con ? "si" : "no") + selectorTamano("contacto", b);
+        }
+        return `<p class="rf-label">Colores de la imagen</p><div class="rf-muestras" role="group" aria-label="Colores de la imagen">${PALETAS.map(
+            (c) =>
+                botonMuestra(
+                    "paleta",
+                    c.id,
+                    c.nombre,
+                    `linear-gradient(${c.bg[2]},${c.bg[0]},${c.bg[1]})`,
+                    c.text,
+                    b.bg.color1 === c.bg[0] && b.bg.color2 === c.bg[1] && b.numberColors.disponibleBg === c.disp[1]
+                )
+        ).join("")}</div>`;
+    }
+
+    function botonMuestra(acc, val, nombre, fondo, color, activo) {
+        return `<button type="button" class="rf-muestra${activo ? " is-active" : ""}" data-acc="${acc}" data-val="${val}" aria-pressed="${!!activo}"><span style="background:${fondo};color:${color}" aria-hidden="true">07</span>${nombre}</button>`;
+    }
+
+    function coloresVendidos(b) {
+        const del = PALETAS.find((c) => c.id === b.paleta);
+        return (del ? [{ id: "diseno", nombre: "Del diseño", tom: del.tom }] : []).concat(COLORES_VENDIDOS);
+    }
+
+    function pintarParte() {
+        const panel = $("rf-parte");
+        panel.hidden = !parteElegida;
+        document.querySelectorAll(".rf-partes [data-parte]").forEach((btn) => {
+            const on = btn.getAttribute("data-parte") === parteElegida;
+            btn.classList.toggle("is-active", on);
+            btn.setAttribute("aria-pressed", String(on));
+        });
+        document.querySelectorAll("#rf-zonas [data-parte]").forEach((z) =>
+            z.classList.toggle("is-active", z.getAttribute("data-parte") === parteElegida)
+        );
+        if (!parteElegida) return;
+        $("rf-parte-titulo").textContent = nombreParte(parteElegida);
+        const body = $("rf-parte-body");
+        const foco = body.contains(document.activeElement) ? document.activeElement : null;
+        // No se rehace mientras escribe: se perdería el cursor
+        if (foco && foco.matches('input[type="text"]')) return;
+        const marca = foco?.dataset.acc ? `[data-acc="${foco.dataset.acc}"][data-val="${foco.dataset.val}"]` : foco?.dataset.campo ? `[data-campo="${foco.dataset.campo}"]` : "";
+        body.innerHTML = controlesParte(parteElegida, diseno);
+        if (marca) body.querySelector(marca)?.focus({ preventScroll: true });
+    }
+
+    function elegirParte(id, desdeImagen) {
+        parteElegida = id;
+        pintarParte();
+        refreshBannerPreview();
+        if (!id) return;
+        const quieto = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        $("rf-share-preview").scrollIntoView({ block: "start", behavior: quieto ? "auto" : "smooth" });
+        if (!desdeImagen) $("rf-parte").focus({ preventScroll: true });
+    }
+
+    /** Un cambio hecho con los controles de la parte elegida. */
+    function cambiarParte(acc, val) {
+        let b = mergeBanner(diseno);
+        const moderno = b.estilo === "moderno";
+        const pasos = TAMANOS[moderno ? "moderno" : "clasico"];
+        const poner = (clave, i) => (b.typography[clave].size = pasos[clave === "titulo" && b.head.mode === "logo" ? "logo" : clave][i]);
+        let clave = "";
+        if (acc === "modo") {
+            // Texto y logotipo usan escalas distintas: se conserva el mismo escalón
+            const antes = pasos[b.head.mode === "logo" ? "logo" : "titulo"];
+            const i = antes.reduce((m, v, k) => (Math.abs(v - b.typography.titulo.size) < Math.abs(antes[m] - b.typography.titulo.size) ? k : m), 0);
+            b.head.mode = val;
+            poner("titulo", i);
+        } else if (acc === "tamano") {
+            const i = Number(val);
+            const claves = {
+                titulo: ["titulo"],
+                premios: ["premio1", "premio2", "premio3"],
+                precio: ["precio", "modalidadFecha"],
+                contacto: ["whatsapp", "sinpe"]
+            }[parteElegida];
+            claves.forEach((k) => poner(k, i));
+        } else if (acc === "letra") {
+            (parteElegida === "premios" ? ["premio1", "premio2", "premio3"] : ["titulo"]).forEach((k) => (b.typography[k].font = val));
+        } else if (acc === "titulo") {
+            b.head.title = val;
+            clave = "titulo";
+        } else if (acc === "logo") {
+            b.head.logoUrl = val;
+        } else if (acc === "marca") {
+            b.icons.tomado.enabled = val === "icono";
+            if (moderno && val !== "icono") b.marca = val;
+        } else if (acc === "color") {
+            const c = coloresVendidos(b).find((x) => x.id === val);
+            b.numberColors.tomadoText = c.tom[0];
+            b.numberColors.tomadoBg = c.tom[1];
+        } else if (acc === "iconos") {
+            b.icons.whatsapp.enabled = b.icons.sinpe.enabled = val === "si";
+        } else if (acc === "paleta") {
+            b = aplicarPaleta(b, val);
+        }
+        cambiarDiseno(b, { clave });
+    }
+
+    /* ---------- Cambios, deshacer y guardado automático ---------- */
+    /** Lo guardado pasa por el formulario de opciones avanzadas: así se ve igual que siempre. */
+    function adoptarDiseno(banner) {
+        const b = mergeBanner(banner);
+        fillBannerForm(b);
+        diseno = readBannerFromForm(b);
+    }
+
+    function cambiarDiseno(nuevo, { clave = "", tema, desdeForm = false } = {}) {
+        if (esVendedor() || !diseno) return;
+        const antes = { diseno, theme: bannerExtras.theme || "" };
+        if (!desdeForm) {
+            fillBannerForm(nuevo);
+            nuevo = readBannerFromForm(nuevo);
+        }
+        const theme = tema ?? antes.theme;
+        if (theme === antes.theme && JSON.stringify(nuevo) === JSON.stringify(antes.diseno)) return;
+        // Lo que había antes de usar el editor se guarda una sola vez
+        if (!bannerExtras.original) bannerExtras.original = antes;
+        // Escribir o arrastrar seguido cuenta como un solo paso de «Deshacer»
+        if (!clave || clave !== pasoClave || Date.now() - pasoHora > 1500) {
+            pasos.push(antes);
+            if (pasos.length > 30) pasos.shift();
+        }
+        pasoClave = clave;
+        pasoHora = Date.now();
+        aplicarCambioDiseno(nuevo, theme);
+    }
+
+    function aplicarCambioDiseno(nuevo, theme) {
+        diseno = nuevo;
+        bannerExtras.theme = theme;
+        pintarEditor();
+        programarGuardado();
+    }
+
+    function deshacer() {
+        const paso = pasos.pop();
+        if (!paso) return;
+        pasoClave = "";
+        adoptarDiseno(paso.diseno);
+        aplicarCambioDiseno(diseno, paso.theme);
+    }
+
+    function volverAlOriginal() {
+        const o = bannerExtras.original;
+        if (!o || !confirm("¿Volver al diseño que tenía antes?\nSi cambia de idea, toque «Deshacer».")) return;
+        pasoClave = "";
+        cambiarDiseno(mergeBanner(o.diseno), { tema: o.theme || "" });
+    }
+
+    function pintarEditor() {
+        $("rf-deshacer").disabled = !pasos.length;
+        $("rf-original").disabled = !bannerExtras.original;
+        pintarParte();
+        refreshBannerPreview();
+    }
+
+    function estadoGuardado(texto, conError) {
+        const el = $("rf-diseno-estado");
+        if (!el) return;
+        el.textContent = texto;
+        el.classList.toggle("is-error", !!conError);
+        $("rf-diseno-reintentar").hidden = !conError;
+    }
+
+    function disenoPendiente() {
+        return disenoRev !== disenoGuardado;
+    }
+
+    function programarGuardado() {
+        disenoRev++;
+        estadoGuardado("Guardando…");
+        clearTimeout(disenoTimer);
+        disenoTimer = setTimeout(guardarDiseno, 800);
+    }
+
+    /** Un envío a la vez; lo que cambie mientras tanto sale en el siguiente. */
+    async function guardarDiseno() {
+        clearTimeout(disenoTimer);
+        if (!disenoPendiente() || disenoEnviando) return;
+        const gen = generacion;
+        const rev = disenoRev;
+        disenoEnviando = true;
+        estadoGuardado("Guardando…");
+        try {
+            await guardarBanner(diseno);
+            if (gen !== generacion) return;
+            disenoGuardado = rev;
+            if (!disenoPendiente()) estadoGuardado("Guardado");
+            else {
+                clearTimeout(disenoTimer);
+                disenoTimer = setTimeout(guardarDiseno, 300);
+            }
+        } catch (e) {
+            if (gen === generacion) estadoGuardado("No se guardó", true);
+        } finally {
+            if (gen === generacion) disenoEnviando = false;
+        }
+    }
+
+    /** Al cerrar la página o cambiar de rifa: `keepalive` deja que el envío termine solo. */
+    function guardarAlSalir() {
+        if (!disenoPendiente() || disenoRev === disenoSalida || esVendedor() || !api.gasUrl) return;
+        disenoSalida = disenoRev;
+        fetch(api.gasUrl(), {
+            method: "POST",
+            keepalive: true,
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action: "update_banner", hash: adminHash, banner: Object.assign({}, diseno, bannerExtras) })
+        }).catch(() => {});
     }
 
     async function uploadImageToImgBB(file) {
@@ -1846,12 +2181,18 @@
     }
 
     /** Carga una imagen para el canvas; si falla o tarda, se omite en vez de trabar todo. */
+    const imagenes = new Map();
     function cargarImagen(src) {
+        if (!src) return Promise.resolve(null);
+        // La vista previa se redibuja seguido: cada imagen se baja una sola vez
+        if (!imagenes.has(src)) {
+            imagenes.set(src, pedirImagen(src).then((img) => img || (imagenes.delete(src), null)));
+        }
+        return imagenes.get(src);
+    }
+
+    function pedirImagen(src) {
         return new Promise((resolve) => {
-            if (!src) {
-                resolve(null);
-                return;
-            }
             const img = new Image();
             img.crossOrigin = "anonymous";
             let listo = false;
@@ -1944,16 +2285,192 @@
         return g;
     }
 
+    /** Teléfono como se dicta: 8888-0000. */
+    function telefonoLegible(t) {
+        const d = String(t || "").replace(/\D/g, "");
+        return d.length === 8 ? `${d.slice(0, 4)}-${d.slice(4)}` : String(t || "").trim();
+    }
+
     /**
-     * Dibuja el afiche 1080×1920 directo en un canvas, con el mismo diseño que la vista previa.
+     * Composición de los diseños terminados. `k` reduce todo hasta que quepa; los tamaños
+     * guardados son el punto de partida.
+     */
+    function bloquesModernos({ ctx, b, p, logo, icoWa, icoSinpe, icoTomado }, k) {
+        const W = 1080;
+        const INNER = 1000;
+        const bloques = [];
+        const tam = (clave) => typoOf(b, clave).size * k;
+        const letra = (peso, size, font) => (ctx.font = `${peso} ${size}px ${font}`);
+        /** Líneas centradas; una palabra que no cabe reduce la letra antes de cortarse. */
+        const lineas = (txt, size, peso, font, ancho) => {
+            letra(peso, size, font);
+            const larga = String(txt).split(/\s+/).reduce((m, x) => Math.max(m, ctx.measureText(x).width), 0);
+            if (larga > ancho) size = Math.max(12, (size * ancho) / larga);
+            letra(peso, size, font);
+            return { size, peso, font, filas: partirLineas(ctx, txt, ancho) };
+        };
+        const escribir = (l, color, y) => {
+            letra(l.peso, l.size, l.font);
+            ctx.fillStyle = color;
+            l.filas.forEach((t, i) => ctx.fillText(t, W / 2, y + (i + 0.5) * l.size * 1.2));
+        };
+        const alto = (l) => l.filas.length * l.size * 1.2;
+        const texto = (parte, txt, clave, peso, color, mt, factor) => {
+            const l = lineas(txt, tam(clave) * (factor || 1), peso, typoOf(b, clave).font, INNER);
+            bloques.push({ parte, h: mt * k + alto(l), draw: (y) => escribir(l, color, y + mt * k) });
+        };
+
+        // Título o logotipo
+        if (b.head.mode === "logo" && logo) {
+            const h = Math.min(tam("titulo"), 420);
+            bloques.push({
+                parte: "titulo",
+                h,
+                draw(y) {
+                    const w = Math.min(INNER, (logo.naturalWidth / logo.naturalHeight) * h);
+                    dibujarContenida(ctx, logo, (W - w) / 2, y, w, h);
+                }
+            });
+        } else {
+            const titulo = b.head.title || p?.nombre_display || p?.sheet_name || "Rifa";
+            // Si eligió logotipo y aún no lo sube, el tamaño es de imagen: se limita para texto
+            const factor = b.head.mode === "logo" ? Math.min(1, 80 / typoOf(b, "titulo").size) : 1;
+            texto("titulo", titulo, "titulo", 700, b.textColors.titulo, 0, factor);
+        }
+
+        // Premio 1 en recuadro; los demás debajo
+        const n = p?.cantidad_premios || 1;
+        if (p?.premio_1) {
+            const font = typoOf(b, "premio1").font;
+            const rotulo = lineas(n > 1 ? "1er premio" : "Premio", tam("premio1") * 0.55, 600, font, INNER - 60);
+            const premio = lineas(p.premio_1, tam("premio1"), 700, font, INNER - 60);
+            const dentro = alto(rotulo) + alto(premio);
+            const margen = 14 * k;
+            bloques.push({
+                parte: "premios",
+                h: 20 * k + dentro + margen * 2,
+                draw(y) {
+                    const yy = y + 20 * k;
+                    ctx.fillStyle = b.numberColors.disponibleBg;
+                    rectRedondeado(ctx, (W - INNER) / 2, yy, INNER, dentro + margen * 2, 22);
+                    ctx.fill();
+                    escribir(rotulo, b.textColors.premio1, yy + margen);
+                    escribir(premio, b.textColors.premio1, yy + margen + alto(rotulo));
+                }
+            });
+        }
+        if (n >= 2 && p?.premio_2) texto("premios", `2do premio: ${p.premio_2}`, "premio2", 600, b.textColors.premio2, 10);
+        if (n >= 3 && p?.premio_3) texto("premios", `3er premio: ${p.premio_3}`, "premio3", 600, b.textColors.premio3, 6);
+
+        // Cuadrícula 10×10: solo se encoge si el texto ya se redujo mucho
+        const lado = INNER * Math.min(1, Math.max(0.6, k + 0.25));
+        const GAP = 6;
+        const celda = (lado - GAP * 9) / 10;
+        const radio = b.celda === "circulo" ? celda / 2 : b.celda === "suave" ? celda * 0.28 : celda * 0.1;
+        const cuerpo = Math.round(celda * 0.43);
+        const equis = (x, y, unaSola) => {
+            const m = celda * 0.24;
+            ctx.strokeStyle = b.numberColors.tomadoText;
+            ctx.lineWidth = celda * (unaSola ? 0.07 : 0.085);
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(x + m, y + celda - m);
+            ctx.lineTo(x + celda - m, y + m);
+            if (!unaSola) {
+                ctx.moveTo(x + m, y + m);
+                ctx.lineTo(x + celda - m, y + celda - m);
+            }
+            ctx.stroke();
+        };
+        bloques.push({
+            parte: "numeros",
+            h: 24 * k + lado,
+            draw(y) {
+                const x0 = (W - lado) / 2;
+                const y0 = y + 24 * k;
+                for (let i = 0; i < 100; i++) {
+                    const num = pad2(i);
+                    const tomado = estaTomado(datos[num] || { estado: "Disponible" });
+                    const x = x0 + (i % 10) * (celda + GAP);
+                    const yy = y0 + Math.floor(i / 10) * (celda + GAP);
+                    ctx.fillStyle = tomado ? b.numberColors.tomadoBg : b.numberColors.disponibleBg;
+                    rectRedondeado(ctx, x, yy, celda, celda, radio);
+                    ctx.fill();
+                    if (tomado && b.icons.tomado.enabled && icoTomado) {
+                        dibujarContenida(ctx, icoTomado, x + celda * 0.15, yy + celda * 0.15, celda * 0.7, celda * 0.7);
+                        continue;
+                    }
+                    // Sin el ícono (no cargó) se marca con X: nunca queda como libre
+                    if (tomado && (b.icons.tomado.enabled || b.marca === "x")) {
+                        equis(x, yy, false);
+                        continue;
+                    }
+                    letra(700, cuerpo, typoOf(b, "titulo").font);
+                    ctx.fillStyle = tomado ? b.numberColors.tomadoText : b.numberColors.disponibleText;
+                    ctx.fillText(num, x + celda / 2, yy + celda / 2);
+                    if (tomado) equis(x, yy, true);
+                }
+            }
+        });
+
+        // Precio grande y cuándo se sortea
+        const precio = Number(String(p?.precio || "").replace(/\D/g, ""));
+        if (precio) texto("precio", `${colones(precio)} por número`, "precio", 700, b.textColors.costo, 26);
+        const fecha = formatFechaLargaEs(p?.fecha_sorteo || "");
+        if (fecha) {
+            texto("precio", `Se sortea el ${fecha.charAt(0).toLowerCase()}${fecha.slice(1)}`, "modalidadFecha", 700, b.textColors.modalidadFecha, 8);
+        }
+        const juega = { Chances: "Con Chances", "Loteria Nacional": "Con la Lotería Nacional", RNG: "Sorteo en la app" }[p?.modalidad];
+        if (juega) texto("precio", juega, "modalidadFecha", 400, b.textColors.modalidadFecha, 0);
+
+        // Contacto
+        const contacto = (rotulo, numero, clave, ico, color, mt) => {
+            if (!String(numero || "").trim()) return;
+            const txt = `${rotulo}: ${telefonoLegible(numero)}`;
+            const font = typoOf(b, clave).font;
+            let size = tam(clave);
+            letra(600, size, font);
+            const hueco = ico ? size * 1.1 + 14 : 0;
+            const ancho = ctx.measureText(txt).width;
+            if (ancho + hueco > INNER) size *= (INNER - 20) / (ancho + hueco);
+            bloques.push({
+                parte: "contacto",
+                h: mt * k + size * 1.3,
+                draw(y) {
+                    letra(600, size, font);
+                    ctx.fillStyle = color;
+                    const icono = ico ? size * 1.1 : 0;
+                    const total = (ico ? icono + 14 : 0) + ctx.measureText(txt).width;
+                    let x = (W - total) / 2;
+                    const cy = y + mt * k + size * 0.65;
+                    if (ico) {
+                        dibujarContenida(ctx, ico, x, cy - icono / 2, icono, icono);
+                        x += icono + 14;
+                    }
+                    ctx.textAlign = "left";
+                    ctx.fillText(txt, x, cy);
+                    ctx.textAlign = "center";
+                }
+            });
+        };
+        contacto("Aparte su número", p?.whatsapp, "whatsapp", icoWa, b.textColors.whatsapp, 26);
+        contacto("SINPE Móvil", p?.sinpe, "sinpe", icoSinpe, b.textColors.sinpe, 6);
+        return bloques;
+    }
+
+    /**
+     * Dibuja el afiche 1080×1920 en un canvas; es el único dibujante (vista previa y descarga).
+     * `escala` reduce el canvas y `p` permite ver datos todavía sin guardar.
+     * Devuelve el canvas y la franja vertical [desde, hasta] de cada parte.
      * Antes se fotografiaba el HTML con html2canvas, pero en el iPhone esa copia a veces se
      * quedaba esperando para siempre y el botón no volvía a responder hasta cerrar la pestaña.
      */
-    async function dibujarBanner(b) {
+    async function dibujarBanner(b, escala = 1, p = project) {
+        const moderno = b.estilo === "moderno";
         const W = 1080;
         const H = 1920;
         const INNER = 1000;
-        const n = project?.cantidad_premios || 1;
+        const n = p?.cantidad_premios || 1;
         const tTitulo = typoOf(b, "titulo");
         const tPrecio = typoOf(b, "precio");
         const tMod = typoOf(b, "modalidadFecha");
@@ -1963,7 +2480,7 @@
 
         const premios = [];
         [1, 2, 3].forEach((i) => {
-            const t = project?.[`premio_${i}`];
+            const t = p?.[`premio_${i}`];
             if (n >= i && t) {
                 premios.push({ txt: `${premioLabel(i)}: ${t}`, c: b.textColors[`premio${i}`], typo: typoOf(b, `premio${i}`) });
             }
@@ -1982,25 +2499,28 @@
                 `400 ${tMod.size}px ${tMod.font}`,
                 `400 ${tWa.size}px ${tWa.font}`,
                 `400 ${tSinpe.size}px ${tSinpe.font}`,
-                ...premios.map((p) => `700 ${p.typo.size}px ${p.typo.font}`)
+                ...premios.map((x) => `700 ${x.typo.size}px ${x.typo.font}`),
+                ...(moderno ? [`600 ${tWa.size}px ${tWa.font}`, `600 ${tSinpe.size}px ${tSinpe.font}`] : [])
             ])
         ]);
 
         const canvas = document.createElement("canvas");
-        canvas.width = W;
-        canvas.height = H;
+        canvas.width = Math.round(W * escala);
+        canvas.height = Math.round(H * escala);
         const ctx = canvas.getContext("2d");
+        if (escala !== 1) ctx.scale(canvas.width / W, canvas.height / H);
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         const fuente = (peso, t) => `${peso} ${t.size}px ${t.font}`;
 
         // Cada bloque mide su alto primero; luego todo se centra en vertical como el flex del HTML.
         const bloques = [];
-        const texto = (txt, t, peso, color, lh, mt, mb) => {
+        const texto = (parte, txt, t, peso, color, lh, mt, mb) => {
             ctx.font = fuente(peso, t);
             const lineas = partirLineas(ctx, txt, INNER);
             const alto = lineas.length * t.size * lh;
             bloques.push({
+                parte,
                 h: mt + alto + mb,
                 draw(y) {
                     ctx.font = fuente(peso, t);
@@ -2012,6 +2532,7 @@
         const fila = (txt, t, ico, color, mt) => {
             const alto = Math.max(ico ? t.size : 0, t.size * 1.2);
             bloques.push({
+                parte: "contacto",
                 h: mt + alto,
                 draw(y) {
                     ctx.font = fuente(400, t);
@@ -2035,6 +2556,7 @@
         if (usaLogo) {
             const h = tTitulo.size;
             bloques.push({
+                parte: "titulo",
                 h: h + 16,
                 draw(y) {
                     if (!logo) return;
@@ -2044,13 +2566,13 @@
                 }
             });
         } else {
-            const title = b.head.title || project?.nombre_display || project?.sheet_name || "Rifa";
-            texto(title, tTitulo, 700, b.textColors.titulo || "#FFFFFF", 1.15, 0, 16);
+            const title = b.head.title || p?.nombre_display || p?.sheet_name || "Rifa";
+            texto("titulo", title, tTitulo, 700, b.textColors.titulo || "#FFFFFF", 1.15, 0, 16);
         }
 
         // Premios (separados 4 px, con 12 px antes de la cuadrícula)
-        premios.forEach((p, i) =>
-            texto(p.txt, p.typo, 700, p.c, 1.2, 4, i === premios.length - 1 ? 4 + 12 : 0)
+        premios.forEach((x, i) =>
+            texto("premios", x.txt, x.typo, 700, x.c, 1.2, 4, i === premios.length - 1 ? 4 + 12 : 0)
         );
         if (!premios.length) bloques.push({ h: 12, draw() {} });
 
@@ -2058,6 +2580,7 @@
         const GAP = 6;
         const celda = (INNER - GAP * 9) / 10;
         bloques.push({
+            parte: "numeros",
             h: 12 + INNER + 20,
             draw(y) {
                 const x0 = (W - INNER) / 2;
@@ -2084,21 +2607,32 @@
         bloques.push({ h: 28, draw() {} });
 
         // Precio, modalidad y fecha, WhatsApp y SINPE
-        const fechaLarga = formatFechaLargaEs(project?.fecha_sorteo || "");
-        texto(`Precio: ${formatColonPrice(project?.precio || "")}`, tPrecio, 700, b.textColors.costo, 1.2, 8, 0);
-        texto(`${project?.modalidad || ""}${fechaLarga ? ": " + fechaLarga : ""}`, tMod, 400, b.textColors.modalidadFecha, 1.25, 8, 0);
-        fila(project?.whatsapp || "", tWa, icoWa, b.textColors.whatsapp, 12);
-        fila(project?.sinpe || "", tSinpe, icoSinpe, b.textColors.sinpe, 8);
+        const fechaLarga = formatFechaLargaEs(p?.fecha_sorteo || "");
+        texto("precio", `Precio: ${formatColonPrice(p?.precio || "")}`, tPrecio, 700, b.textColors.costo, 1.2, 8, 0);
+        texto("precio", `${p?.modalidad || ""}${fechaLarga ? ": " + fechaLarga : ""}`, tMod, 400, b.textColors.modalidadFecha, 1.25, 8, 0);
+        fila(p?.whatsapp || "", tWa, icoWa, b.textColors.whatsapp, 12);
+        fila(p?.sinpe || "", tSinpe, icoSinpe, b.textColors.sinpe, 8);
+
+        const sumar = (lista) => lista.reduce((s, x) => s + x.h, 0);
+        let lista = bloques;
+        if (moderno) {
+            const recursos = { ctx, b, p, logo, icoWa, icoSinpe, icoTomado };
+            let k = 1;
+            lista = bloquesModernos(recursos, k);
+            while (sumar(lista) > H - 80 && k > 0.15) lista = bloquesModernos(recursos, (k -= 0.04));
+        }
 
         ctx.fillStyle = fondoBanner(ctx, b, W, H);
         ctx.fillRect(0, 0, W, H);
-        const total = bloques.reduce((s, x) => s + x.h, 0);
+        const total = sumar(lista);
         let y = 40 + (H - 40 - 48 - total) / 2;
-        bloques.forEach((x) => {
+        const partes = {};
+        lista.forEach((x) => {
             x.draw(y);
+            if (x.parte) partes[x.parte] = [partes[x.parte] ? partes[x.parte][0] : y, y + x.h];
             y += x.h;
         });
-        return canvas;
+        return { canvas, partes };
     }
 
     function estaTomado(info) {
@@ -2114,7 +2648,7 @@
         showMessage("Creando la imagen…", "info");
         let canvas = null;
         try {
-            canvas = await dibujarBanner(readBannerFromForm());
+            canvas = (await dibujarBanner(diseno)).canvas;
             return await canvasToBlob(canvas, "image/jpeg", 0.92);
         } finally {
             // El iPhone limita la memoria total de los canvas: se libera en cuanto hay JPG.
@@ -2203,13 +2737,80 @@
     /* ========== RIFA DE QUIEN LA ORGANIZA (#r/<hash>) ========== */
 
     /** Estilos listos para la imagen: un toque y queda armonizada. */
-    const THEMES = [
-        { id: "claro", nombre: "Claro", bg: ["#F7F7F7", "#E4E4E4", "to bottom"], text: "#1F1F1F", sub: "#4A4A4A", disp: ["#1F1F1F", "#FFFFFF"], tom: ["#9A9A9A", "#D2D2D2"] },
-        { id: "noche", nombre: "Noche", bg: ["#0B1D3A", "#16161A", "to bottom"], text: "#FFFFFF", sub: "#A9C7FF", disp: ["#0B1D3A", "#FFFFFF"], tom: ["#5A6B85", "#1E2B44"] },
-        { id: "navidad", nombre: "Navidad", bg: ["#B3121D", "#0F5132", "to bottom"], text: "#FFFFFF", sub: "#FFE9A8", disp: ["#B3121D", "#FFFFFF"], tom: ["#7FA58D", "#0B3D26"] },
-        { id: "fiesta", nombre: "Fiesta", bg: ["#7B2FF7", "#F107A3", "135deg"], text: "#FFFFFF", sub: "#FFE3F6", disp: ["#7B2FF7", "#FFFFFF"], tom: ["#E9B8F0", "#8E2A9E"] },
-        { id: "oceano", nombre: "Océano", bg: ["#00B4DB", "#005F86", "to bottom"], text: "#FFFFFF", sub: "#E0F7FF", disp: ["#005F86", "#FFFFFF"], tom: ["#8CCBE0", "#00506F"] },
-        { id: "dorado", nombre: "Dorado", bg: ["#141414", "#3A2F12", "to bottom"], text: "#F5D77A", sub: "#E8E0C8", disp: ["#141414", "#F5D77A"], tom: ["#6E6346", "#2B2616"] }
+    /* Paletas completas: texto ≥ 4.5 sobre el fondo, número libre ≥ 4.5 y marca de vendido ≥ 3.
+       bg = [color1, color2, dirección]; disp y tom = [texto, fondo] de la celda libre y vendida. */
+    const PALETAS = [
+        { id: "claro", nombre: "Claro", bg: ["#F7F7F7", "#E4E4E4", "to bottom"], text: "#1F1F1F", sub: "#4A4A4A", disp: ["#1F1F1F", "#FFFFFF"], tom: ["#4A4A4A", "#C9C9C9"] },
+        { id: "noche", nombre: "Noche", bg: ["#0B1D3A", "#16161A", "to bottom"], text: "#FFFFFF", sub: "#A9C7FF", disp: ["#0B1D3A", "#FFFFFF"], tom: ["#D5DEF0", "#3B4A66"] },
+        { id: "navidad", nombre: "Navidad", bg: ["#B3121D", "#0F5132", "to bottom"], text: "#FFFFFF", sub: "#FFE9A8", disp: ["#B3121D", "#FFFFFF"], tom: ["#FFFFFF", "#0B3D26"] },
+        { id: "fiesta", nombre: "Fiesta", bg: ["#6A1FE0", "#B8006E", "135deg"], text: "#FFFFFF", sub: "#FFE3F6", disp: ["#5B14C9", "#FFFFFF"], tom: ["#FFFFFF", "#3D0A5C"] },
+        { id: "oceano", nombre: "Océano", bg: ["#006F8E", "#00405C", "to bottom"], text: "#FFFFFF", sub: "#E0F7FF", disp: ["#005F86", "#FFFFFF"], tom: ["#FFFFFF", "#022C40"] },
+        { id: "dorado", nombre: "Dorado", bg: ["#141414", "#3A2F12", "to bottom"], text: "#F5D77A", sub: "#E8E0C8", disp: ["#141414", "#F5D77A"], tom: ["#D9CFA8", "#4F4628"] },
+        { id: "jardin", nombre: "Jardín", bg: ["#F4F9EC", "#DCEBC8", "to bottom"], text: "#1E3D1A", sub: "#3E5A2E", disp: ["#1E3D1A", "#FFFFFF"], tom: ["#FFFFFF", "#4F7A3A"] },
+        { id: "neon", nombre: "Neón", bg: ["#0D0221", "#1B0B3B", "to bottom"], text: "#4DF3FF", sub: "#FFB8F0", disp: ["#0D0221", "#4DF3FF"], tom: ["#FF8AE2", "#2E1A57"] },
+        { id: "vino", nombre: "Vino", bg: ["#6B0F2A", "#2B0410", "to bottom"], text: "#FFFFFF", sub: "#F6C9D4", disp: ["#6B0F2A", "#FFFFFF"], tom: ["#F6C9D4", "#4A0A1D"] },
+        { id: "sol", nombre: "Sol", bg: ["#FFF6CC", "#FFD166", "to bottom"], text: "#3A2200", sub: "#5C3A00", disp: ["#3A2200", "#FFFFFF"], tom: ["#FFFFFF", "#8A5A00"] }
+    ];
+
+    /* Diseños terminados: usan la paleta del mismo id */
+    const DISENOS = [
+        { id: "claro", nombre: "Claro", letra: "Inter, sans-serif", celda: "cuadro", marca: "tachado" },
+        { id: "noche", nombre: "Noche", letra: "Inter, sans-serif", celda: "circulo", marca: "x" },
+        { id: "navidad", nombre: "Navidad", letra: "Georgia, serif", celda: "suave", marca: "x" },
+        { id: "fiesta", nombre: "Fiesta", letra: "Inter, sans-serif", celda: "circulo", marca: "tachado" },
+        { id: "oceano", nombre: "Océano", letra: "Inter, sans-serif", celda: "suave", marca: "tachado" },
+        { id: "dorado", nombre: "Dorado", letra: "Georgia, serif", celda: "cuadro", marca: "x" },
+        { id: "jardin", nombre: "Jardín", letra: "Inter, sans-serif", celda: "suave", marca: "tachado" },
+        { id: "neon", nombre: "Neón", letra: "Orbitron, sans-serif", celda: "cuadro", marca: "x" }
+    ];
+
+    /* Tamaños Pequeño, Mediano y Grande de cada texto */
+    const TAMANOS = {
+        moderno: {
+            titulo: [68, 88, 112],
+            logo: [130, 190, 260],
+            premio1: [52, 64, 78],
+            premio2: [34, 40, 48],
+            premio3: [34, 40, 48],
+            precio: [64, 80, 96],
+            modalidadFecha: [32, 38, 44],
+            whatsapp: [36, 42, 50],
+            sinpe: [36, 42, 50]
+        },
+        clasico: {
+            titulo: [44, 56, 72],
+            logo: [110, 160, 220],
+            premio1: [28, 36, 44],
+            premio2: [24, 30, 36],
+            premio3: [24, 30, 36],
+            precio: [32, 40, 50],
+            modalidadFecha: [22, 26, 32],
+            whatsapp: [24, 30, 38],
+            sinpe: [24, 30, 38]
+        }
+    };
+
+    /* Solo letras que el sitio carga o que traen los teléfonos */
+    const LETRAS = [
+        ["Inter, sans-serif", "Inter"],
+        ["Georgia, serif", "Clásica"],
+        ["Orbitron, sans-serif", "Moderna"],
+        ["'Roboto Mono', monospace", "De máquina"]
+    ];
+
+    const COLORES_VENDIDOS = [
+        { id: "rojo", nombre: "Rojo", tom: ["#FFFFFF", "#B3261E"] },
+        { id: "verde", nombre: "Verde", tom: ["#FFFFFF", "#1E6B3A"] },
+        { id: "negro", nombre: "Negro", tom: ["#FFFFFF", "#1F1F1F"] }
+    ];
+
+    const PARTES = [
+        ["titulo", "Título o logotipo"],
+        ["premios", "Premios"],
+        ["numeros", "Números"],
+        ["precio", "Precio y fecha"],
+        ["contacto", "Contacto"],
+        ["fondo", "Fondo"]
     ];
 
     const MSG_DEFAULTS = {
@@ -2222,19 +2823,38 @@
     let bannerExtras = {};
     let filtroNumeros = "todos";
     let filtroCompradores = "todos";
+    /** Clave → cuántos debía: quien se acaba de cobrar no se mueve ni sale de «Deben». */
+    const cobrados = new Map();
+    let pasoSiguiente = null;
+    let hitoVisto = null;
+    let hitoTimer = 0;
     let sheetEstado = "Reservado";
     let msgTocado = false;
     let wzStep = 0;
     let wzPremios = 1;
-    let wzTheme = "claro";
+    let wzTheme = ""; // diseño elegido en el asistente; vacío = dejar la imagen como está
     let wzObligatorio = false;
+
+    /* Editor de la imagen */
+    let diseno = null; // diseño que se ve y se descarga
+    let parteElegida = "";
+    let pasos = []; // «Deshacer» de esta sesión
+    let pasoClave = "";
+    let pasoHora = 0;
+    let disenoRev = 0;
+    let disenoGuardado = 0;
+    let disenoSalida = 0;
+    let disenoEnviando = false;
+    let disenoTimer = 0;
 
     function extrasDe(raw) {
         const r = raw && typeof raw === "object" ? raw : {};
         return {
             theme: typeof r.theme === "string" ? r.theme : "",
             setup: r.setup && typeof r.setup === "object" ? r.setup : null,
-            mensaje: r.mensaje && typeof r.mensaje === "object" ? r.mensaje : null
+            mensaje: r.mensaje && typeof r.mensaje === "object" ? r.mensaje : null,
+            // { diseno, theme } de antes de usar el editor; `diseno` no lleva extras
+            ...(r.original?.diseno ? { original: r.original } : {})
         };
     }
 
@@ -2243,53 +2863,19 @@
         if (esVendedor()) return banner;
         bannerExtras = Object.assign({}, bannerExtras, extrasNuevos || {});
         const completo = Object.assign({}, banner, bannerExtras);
+        const gen = generacion;
         epoca++;
         const res = await api.post({ action: "update_banner", hash: adminHash, banner: completo });
+        if (gen !== generacion) return completo;
         epoca++;
         project = res.data?.project || project;
         if (project) project.banner = completo;
-        huellaBanner = huellaForm("rifa-banner-form");
         return completo;
     }
 
-    function aplicarTema(base, themeId) {
-        const t = THEMES.find((x) => x.id === themeId) || THEMES[0];
-        const b = mergeBanner(base);
-        b.bg = { color1: t.bg[0], color2: t.bg[1], gradient: t.bg[0] !== t.bg[1], orient: t.bg[2] };
-        b.textColors = {
-            titulo: t.text,
-            premio1: t.text,
-            premio2: t.sub,
-            premio3: t.sub,
-            costo: t.text,
-            modalidadFecha: t.sub,
-            whatsapp: t.text,
-            sinpe: t.text
-        };
-        b.numberColors = { disponibleText: t.disp[0], disponibleBg: t.disp[1], tomadoText: t.tom[0], tomadoBg: t.tom[1] };
-        return b;
-    }
-
-    function themeSwatches(containerId, current, onPick) {
-        const box = $(containerId);
-        if (!box) return;
-        box.innerHTML = THEMES.map((t) => {
-            const bg = t.bg[0] === t.bg[1] ? t.bg[0] : `linear-gradient(${t.bg[2]}, ${t.bg[0]}, ${t.bg[1]})`;
-            return `<button type="button" class="rf-theme${t.id === current ? " is-active" : ""}" data-theme="${t.id}" role="radio" aria-checked="${t.id === current}">
-                <span class="rf-theme__swatch" style="background:${bg}"><span style="background:${t.disp[1]};color:${t.disp[0]}">07</span><span style="background:${t.tom[1]};color:${t.tom[0]}">ø</span></span>
-                <span class="rf-theme__name">${escapeHtml(t.nombre)}</span>
-            </button>`;
-        }).join("");
-        box.onclick = (ev) => {
-            const btn = ev.target.closest("[data-theme]");
-            if (!btn) return;
-            box.querySelectorAll("[data-theme]").forEach((b) => {
-                const on = b === btn;
-                b.classList.toggle("is-active", on);
-                b.setAttribute("aria-checked", String(on));
-            });
-            onPick(btn.getAttribute("data-theme"));
-        };
+    /** Un solo juego de iconos, definido en rifa.html; siempre van junto a su palabra. */
+    function icono(nombre, clase) {
+        return `<svg class="rf-ico${clase ? " " + clase : ""}" viewBox="0 0 24 24" aria-hidden="true"><use href="#rf-i-${nombre}"/></svg>`;
     }
 
     /* ---------- Datos derivados ---------- */
@@ -2343,14 +2929,28 @@
             grupos.forEach((g) => (g.nums = g.nums.filter((x) => claveVendedor(datos[x.n]) === vendio)));
             grupos = grupos.filter((g) => g.nums.length);
         }
-        return grupos.map((g) => {
-            const apartados = g.nums.filter((x) => x.estado === "Reservado").map((x) => x.n);
-            const pagados = g.nums.filter((x) => x.estado === "Pagado").map((x) => x.n);
-            const debe = apartados.reduce((s, n) => s + precioDe(datos[n]), 0);
-            // «pend» es lo que de verdad falta cobrar; fuera de las grupales es igual a «apartados»
-            const avisados = apartados.filter((n) => esPorConfirmar(datos[n]));
-            const pend = apartados.filter((n) => !avisados.includes(n));
-            return Object.assign(g, { apartados, pagados, debe, avisados, pend });
+        return grupos.map(resumirGrupo);
+    }
+
+    function resumirGrupo(g) {
+        const apartados = g.nums.filter((x) => x.estado === "Reservado").map((x) => x.n);
+        const pagados = g.nums.filter((x) => x.estado === "Pagado").map((x) => x.n);
+        const debe = apartados.reduce((s, n) => s + precioDe(datos[n]), 0);
+        // «pend» es lo que de verdad falta cobrar; fuera de las grupales es igual a «apartados»
+        const avisados = apartados.filter((n) => esPorConfirmar(datos[n]));
+        const pend = apartados.filter((n) => !avisados.includes(n));
+        return Object.assign(g, { apartados, pagados, debe, avisados, pend });
+    }
+
+    /** Los números de la hoja como un solo comprador; null si no hay venta o son de personas distintas. */
+    function grupoDeNums(nums) {
+        const con = nums.filter((n) => ["Reservado", "Pagado"].includes(datos[n].estado) && datos[n].nombre);
+        if (!con.length || new Set(con.map((n) => claveNombre(datos[n].nombre))).size !== 1) return null;
+        return resumirGrupo({
+            clave: "hoja",
+            nombre: datos[con[0]].nombre.trim(),
+            telefono: con.map((n) => datos[n].telefono).find(Boolean) || "",
+            nums: con.map((n) => ({ n, estado: datos[n].estado }))
         });
     }
 
@@ -2432,6 +3032,213 @@
         $("rf-money-due").textContent = colones(porCobrar - porConf);
         $("rf-money-conf-wrap").hidden = !porConf;
         $("rf-money-conf").textContent = colones(porConf);
+        const avisados = Object.keys(datos).filter((n) => esPorConfirmar(datos[n])).length;
+        $("rf-leyenda-conf").hidden = !avisados;
+        $("rf-leyenda-conf").querySelector("strong").textContent = String(avisados);
+        renderSiguiente();
+        programarHito();
+    }
+
+    /* ---------- Siguiente paso: una sola cosa, la primera que aplique ---------- */
+    function irACompradores(filtro) {
+        setFiltroCompradores(filtro);
+        filtroVendio = "todos";
+        $("rf-buyer-search").value = "";
+        showAdTab("compradores");
+    }
+
+    function vendidosTotal() {
+        const s = countStats();
+        return s.reservado + s.pagado + s.ajeno;
+    }
+
+    function siguientePaso() {
+        const vendedor = esVendedor();
+        const paso = (icon, texto, ir) => ({ icon, texto, ir });
+        const equipo = () => showAdTab("equipo");
+        const confirmar = !vendedor && esGrupal() && dineroActivo() ? porConfirmar().length : 0;
+        if (confirmar) return paso("confirmar", `Confirme ${confirmar} ${confirmar === 1 ? "pago" : "pagos"}`, equipo);
+        const sinCobrar = numerosVendidos().filter((n) => datos[n].estado === "Reservado" && !esPorConfirmar(datos[n]));
+        if (sinCobrar.length) {
+            const personas = compradores().filter((g) => g.pend.length).length;
+            const monto = sumaPrecios(sinCobrar);
+            const quienes = personas ? ` a ${personas} ${personas === 1 ? "persona" : "personas"}` : "";
+            return paso("cobrar", `Cobre${monto ? " " + colones(monto) : ""}${quienes}`, () => irACompradores("deben"));
+        }
+        if (vendedor) {
+            const debe = (dineroActivo() && project.vendedor?.cuenta?.por_entregar) || 0;
+            if (debe > 0) return paso("entregar", `Entregue ${colones(debe)} a quien organiza`, () => irACompradores("todos"));
+        } else if (esGrupal() && dineroActivo()) {
+            const conDinero = vendedores.filter((v) => (v.cuenta?.por_entregar || 0) > 0);
+            const total = conDinero.reduce((t, v) => t + v.cuenta.por_entregar, 0);
+            if (total) {
+                return paso("entregar", `Reciba ${colones(total)} de sus vendedores`, () => {
+                    showAdTab("equipo");
+                    $("rf-vend-lista").querySelector(`[data-vend-id="${conDinero[0].id}"]`)?.scrollIntoView({ block: "center" });
+                });
+            }
+        }
+        const compartir = () => showAdTab("compartir");
+        const vendidos = vendidosTotal();
+        if (vendidos === 100) {
+            const hecho = vendedor ? "" : "Todo vendido y cobrado. ";
+            return paso("compartir", `${hecho}Comparta que se vendió completa`, () => void compartirCompleta());
+        }
+        if (!vendidos) return paso("compartir", "Comparta su rifa para vender el primero", compartir);
+        const quedan = 100 - vendidos;
+        return paso("compartir", `${quedan === 1 ? "Queda 1 número" : `Quedan ${quedan} números`}: comparta su rifa`, compartir);
+    }
+
+    function renderSiguiente() {
+        const btn = $("rf-siguiente");
+        if (!btn || !project) return;
+        pasoSiguiente = siguientePaso();
+        const html = `${icono(pasoSiguiente.icon)}<span>${escapeHtml(pasoSiguiente.texto)}</span><span aria-hidden="true">›</span>`;
+        if (btn.dataset.huella !== html) {
+            btn.dataset.huella = html;
+            btn.innerHTML = html;
+        }
+        btn.hidden = false;
+    }
+
+    /* ---------- Avisos de avance (25, 50, 75 y 100 vendidos) ---------- */
+    function nivelActual() {
+        return Math.floor(vendidosTotal() / 25) * 25;
+    }
+
+    function guardarHito(nivel) {
+        hitoVisto = nivel;
+        try {
+            localStorage.setItem("cpm_rifa_hito_" + adminHash, String(nivel));
+        } catch (e) {
+            /* sin almacenamiento: se recuerda mientras la página siga abierta */
+        }
+    }
+
+    /** La primera vez en este teléfono solo se anota dónde va la rifa. */
+    function iniciarHito() {
+        let visto = null;
+        try {
+            visto = localStorage.getItem("cpm_rifa_hito_" + adminHash);
+        } catch (e) {
+            visto = null;
+        }
+        if (visto === null) guardarHito(nivelActual());
+        else hitoVisto = Number(visto) || 0;
+        programarHito();
+    }
+
+    function programarHito() {
+        clearTimeout(hitoTimer);
+        hitoTimer = setTimeout(mostrarHito, 600);
+    }
+
+    /** Nunca interrumpe: mientras haya algo abierto, a medias o escribiéndose, vuelve a probar luego. */
+    function mostrarHito() {
+        if (hitoVisto === null || nivelActual() <= hitoVisto || $("rifa-admin")?.hidden !== false) return;
+        const ocupado =
+            guardando ||
+            bannerBusy ||
+            seleccion.size ||
+            $("rifa-banner-result") ||
+            document.querySelector("#rifa-admin .rf-modal:not([hidden]), #rf-wizard:not([hidden])") ||
+            document.activeElement?.matches("textarea, input:not([type=radio]):not([type=checkbox])");
+        if (ocupado) {
+            programarHito();
+            return;
+        }
+        const nivel = nivelActual();
+        const vendidos = vendidosTotal();
+        const quedan = 100 - vendidos;
+        guardarHito(nivel);
+        $("rf-hito-title").textContent = nivel === 100 ? "¡Vendida completa!" : "¡Qué buen avance!";
+        $("rf-hito-num").textContent = String(vendidos);
+        $("rf-hito-txt").textContent =
+            nivel === 100
+                ? "Se vendieron los 100 números."
+                : `números vendidos. ${quedan === 1 ? "Queda 1" : `Quedan ${quedan}`}.`;
+        $("rf-hito-compartir").querySelector("span").textContent = nivel === 100 ? "Compartir la imagen" : "Compartir la rifa";
+        $("rf-hito-seguir").textContent = nivel === 100 ? "Cerrar" : "Seguir vendiendo";
+        openModal("rf-hito");
+    }
+
+    function dibujarCompleta(b) {
+        const W = 1080;
+        const H = 1920;
+        const fuente = typoOf(b, "titulo").font || "Inter, sans-serif";
+        const canvas = document.createElement("canvas");
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext("2d");
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        const premios = [1, 2, 3]
+            .filter((i) => (project.cantidad_premios || 1) >= i && project[`premio_${i}`])
+            .map((i) => (project.cantidad_premios > 1 ? `${premioLabel(i)}: ` : "") + project[`premio_${i}`]);
+        const c = b.textColors;
+        // En los diseños nuevos «premio1» es el color sobre su recuadro, no sobre el fondo
+        const cPremio = b.estilo === "moderno" ? c.titulo : c.premio1;
+        // [texto, tamaño, peso, color, espacio antes]
+        const bloques = [
+            [tituloRifa(), 72, 700, c.titulo, 0],
+            ["¡Vendida completa!", 140, 800, c.titulo, 80],
+            ["¡Gracias por apoyar!", 60, 700, c.premio2, 60],
+            [premios.length > 1 ? "Premios" : "Premio", 40, 400, c.premio2, 120],
+            ...premios.map((p) => [p, 58, 700, cPremio, 24]),
+            [textoSorteo(), 46, 400, c.modalidadFecha, 120]
+        ].filter((x) => x[0]);
+        const medir = (escala) =>
+            bloques.map(([txt, tam, peso, color, antes]) => {
+                const t = Math.round(tam * escala);
+                ctx.font = `${peso} ${t}px ${fuente}`;
+                const lineas = partirLineas(ctx, txt, W - 140);
+                return { lineas, font: ctx.font, color, antes: antes * escala, lh: t * 1.2 };
+            });
+        const alto = (lista) => lista.reduce((s, x) => s + x.antes + x.lineas.length * x.lh, 0);
+        let escala = 1;
+        let lista = medir(escala);
+        while (alto(lista) > H - 200 && escala > 0.3) lista = medir((escala -= 0.05));
+        ctx.fillStyle = fondoBanner(ctx, b, W, H);
+        ctx.fillRect(0, 0, W, H);
+        let y = (H - alto(lista)) / 2;
+        lista.forEach((x) => {
+            y += x.antes;
+            ctx.font = x.font;
+            ctx.fillStyle = x.color;
+            x.lineas.forEach((l) => {
+                ctx.fillText(l, W / 2, y);
+                y += x.lh;
+            });
+        });
+        return canvas;
+    }
+
+    async function compartirCompleta() {
+        if (bannerBusy) return;
+        bannerBusy = true;
+        const gen = generacion;
+        showMessage("Creando la imagen…", "info");
+        let canvas = null;
+        try {
+            const b = diseno;
+            await cargarFuentes([700, 800, 400].map((p) => `${p} 60px ${typoOf(b, "titulo").font}`));
+            if (gen !== generacion) return;
+            canvas = dibujarCompleta(b);
+            const blob = await canvasToBlob(canvas, "image/jpeg", 0.92);
+            if (gen !== generacion) return;
+            const sorteo = textoSorteo();
+            showMessage("Imagen lista.", "success");
+            openBannerResult(
+                blob,
+                nombreArchivoImagen().replace(/\.jpg$/, "_completa.jpg"),
+                `¡La rifa «${tituloRifa()}» se vendió completa! Gracias por apoyar. 🎉${sorteo ? " " + sorteo + "." : ""}`
+            );
+        } catch (e) {
+            showMessage(e.message || String(e), "error");
+        } finally {
+            if (canvas) canvas.width = canvas.height = 0;
+            bannerBusy = false;
+        }
     }
 
     /* ---------- Pestañas ---------- */
@@ -2448,6 +3255,7 @@
             p.classList.toggle("is-active", match);
         });
         if (name !== "numeros") limpiarSeleccion();
+        if (name !== "compartir") void guardarDiseno();
         if (name === "compartir") {
             refreshBannerPreview();
             renderMensaje();
@@ -2489,7 +3297,8 @@
             if (!coincideFiltro(n, info)) btn.classList.add("is-dim");
             const ajeno = estado === "Vendido";
             const quien = ajeno ? "Vendido" : info.nombre ? info.nombre.trim().split(/\s+/)[0] : "";
-            btn.innerHTML = `<span class="rf-num__n">${n}</span>${quien ? `<span class="rf-num__who">${escapeHtml(quien)}</span>` : ""}`;
+            const marca = ajeno ? "" : porConfirmar ? "confirmar" : { Disponible: "libre", Reservado: "apartado", Pagado: "pagado" }[estado];
+            btn.innerHTML = `${marca ? icono(marca, "rf-num__i") : ""}<span class="rf-num__n">${n}</span>${quien ? `<span class="rf-num__who">${escapeHtml(quien)}</span>` : ""}`;
             const estadoTxt = ajeno ? "vendido" : porConfirmar ? "por confirmar" : estado === "Pagado" ? "pagado" : estado === "Reservado" ? "apartado" : "libre";
             btn.setAttribute("aria-label", `${n}, ${estadoTxt}${info.nombre ? " por " + info.nombre : ""}`);
             if (!ajeno) btn.setAttribute("aria-pressed", String(seleccion.has(n)));
@@ -2501,19 +3310,32 @@
         syncSelbar();
     }
 
-    function toggleSelect(n) {
+    /** Un toque abre la venta o la ficha; con una selección en curso, agrega o quita. */
+    function tocarNumero(n) {
         if (datos[n]?.estado === "Vendido") {
             showMessage(`El ${n} lo vendió otra persona.`, "info");
             return;
         }
-        if (seleccion.has(n)) seleccion.delete(n);
-        else seleccion.add(n);
+        if (seleccion.size) {
+            if (seleccion.has(n)) seleccion.delete(n);
+            else seleccion.add(n);
+            if (!seleccion.size) borrador = null;
+            renderGrid();
+            return;
+        }
+        if (guardando) {
+            showMessage("Espere un momento, estamos guardando.", "info");
+            return;
+        }
+        seleccion.add(n);
         renderGrid();
+        abrirHoja();
     }
 
     function limpiarSeleccion() {
         if (!seleccion.size) return;
         seleccion.clear();
+        borrador = null;
         renderGrid();
     }
 
@@ -2524,13 +3346,11 @@
         bar.hidden = nums.length === 0;
         document.body.classList.toggle("rf-has-selbar", nums.length > 0);
         if (!nums.length) return;
-        $("rf-selbar-count").textContent = nums.length === 1 ? "1 número" : `${nums.length} números`;
-        $("rf-selbar-nums").textContent = nums.length <= 8 ? nums.join(" · ") : nums.slice(0, 8).join(" · ") + " …";
-        const todosLibres = nums.every((n) => (datos[n]?.estado || "Disponible") === "Disponible");
-        $("rf-selbar-go").textContent = todosLibres ? "Anotar comprador" : "Ver / cambiar";
+        $("rf-selbar-count").textContent = nums.length <= 6 ? nums.join(", ") : `${nums.slice(0, 5).join(", ")} … (${nums.length})`;
+        $("rf-selbar-nums").textContent = "Toque otros números";
     }
 
-    /* ---------- Hoja «Anotar comprador» ---------- */
+    /* ---------- Hoja del número: vender, ficha, cambiar datos y «Listo» ---------- */
     function setSheetEstado(e) {
         sheetEstado = e;
         document.querySelectorAll(".rf-estado__opt").forEach((b) => {
@@ -2624,21 +3444,144 @@
 
     function pintarCabeceraHoja() {
         const nums = hoja.nums;
+        const uno = nums.length === 1;
         $("rf-sheet-title").textContent =
-            nums.length === 1 ? `Número ${nums[0]}` : `Números ${listaNumerosTexto(nums)}`;
-        const tomados = nums.filter((n) => hoja.vistas[n].estado !== "Disponible");
+            hoja.modo === "listo"
+                ? "Listo"
+                : hoja.modo === "venta"
+                  ? `Vender ${uno ? "el " + nums[0] : "los números " + listaNumerosTexto(nums)}`
+                  : `${uno ? "Número" : "Números"} ${listaNumerosTexto(nums)}`;
+        const tomados = hoja.modo === "listo" ? [] : nums.filter((n) => hoja.vistas[n].estado !== "Disponible");
         const cur = $("rf-sheet-current");
         cur.hidden = !tomados.length;
         cur.innerHTML = tomados
             .map((n) => {
                 const d = hoja.vistas[n];
                 const e = d.estado === "Pagado" ? "pagado" : "apartado";
-                const texto = esPorConfirmar(d) ? "Por confirmar" : e;
+                const porConf = esPorConfirmar(d);
+                const texto = porConf ? "Por confirmar" : e;
                 const venta = esGrupal() ? ` <small>· ${escapeHtml(textoVenta(d))}</small>` : "";
-                return `<div><span class="rf-dot rf-dot--${e}"></span><strong>${n}</strong> — ${escapeHtml(d.nombre)} <small>(${texto})</small>${venta}</div>`;
+                const extra = hoja.modo === "ficha" ? [d.telefono || "Sin teléfono", d.contacto].filter(Boolean).join(" · ") : "";
+                return `<div>${icono(porConf ? "confirmar" : e, "rf-est--" + (porConf ? "apartado" : e))}<span><strong>${n}</strong> — ${escapeHtml(d.nombre)} <small>(${texto})</small>${venta}${extra ? `<br /><small>${escapeHtml(extra)}</small>` : ""}</span></div>`;
             })
             .join("");
         pintarDinero();
+        pintarAcciones();
+    }
+
+    /** Botones de la venta: cada uno guarda de una vez, según quién cobra. */
+    function opcionesVenta() {
+        const op = (estado, dinero, texto, icon) => ({ estado, dinero, html: `${icono(icon)}<span>${texto}</span>` });
+        const apartado = op("Reservado", "", "Apartado", "apartado");
+        if (!dineroActivo() || !esVendedor()) return [apartado, op("Pagado", "", "Pagado", "pagado")];
+        if (project.cobro === "vendedor") return [apartado, op("Pagado", "vendedor", "Pagado", "pagado")];
+        return [apartado, op("Pagado", "organizador", "Ya hizo el SINPE", "confirmar"), op("Pagado", "vendedor", "Me pagó en efectivo", "cobrar")];
+    }
+
+    function htmlAcciones() {
+        const boton = (atributo, texto, primario) =>
+            `<button type="button" class="rifa-btn rifa-btn--lg${primario ? " rifa-btn--primary" : ""}" ${atributo}>${texto}</button>`;
+        const otro = '<button type="button" class="rf-linkbtn" data-hoja="otro">+ Otro número</button>';
+        if (hoja.modo === "editar") return hoja.nums.every((n) => bloqueada(datos[n])) ? "" : otro;
+        if (hoja.modo === "venta") {
+            const ventas = opcionesVenta().map((o, i) => boton(`data-vender="${i}"`, o.html, o.estado === "Pagado"));
+            return `${otro}<div class="rf-vender">${ventas.join("")}</div>`;
+        }
+        if (hoja.modo === "ficha") {
+            const g = grupoDeNums(hoja.nums);
+            const acciones = g ? botonesCobro(g, "hoja") + botonComprobante(g, "hoja") : "";
+            const espera = g && esVendedor() && g.avisados.length ? '<p class="rf-wz-note">Quien organiza debe confirmar que llegó.</p>' : "";
+            const editar = hoja.nums.every((n) => bloqueada(datos[n])) ? "" : boton('data-hoja="editar"', "Cambiar datos");
+            return `${espera}<div class="rf-vender">${acciones}${editar}</div>`;
+        }
+        if (hoja.modo === "listo") {
+            const g = grupoDeNums(hoja.nums);
+            const enviar = !g
+                ? ""
+                : telefonoWa(g.telefono)
+                  ? boton('data-buyer-wa="hoja"', `${icono("comprobante")}<span>Enviar comprobante por WhatsApp</span>`, true)
+                  : boton('data-buyer-copiar="hoja"', `${icono("comprobante")}<span>Copiar comprobante</span>`, true);
+            return `<p class="rf-listo" role="status">${escapeHtml(hoja.texto)}</p><div class="rf-vender">${enviar}${boton('data-hoja="vender"', "Vender otro")}${boton('data-hoja="cerrar"', "Cerrar")}</div>`;
+        }
+        return "";
+    }
+
+    /** Solo se rehace si cambió: no se pierde «Intentar de nuevo» con una actualización. */
+    function pintarAcciones() {
+        const box = $("rf-sheet-acciones");
+        const html = htmlAcciones();
+        if (box.dataset.huella === html) return;
+        box.dataset.huella = html;
+        box.innerHTML = html;
+    }
+
+    function mostrarListo(nums) {
+        const estados = nums.map((n) => (esPorConfirmar(datos[n]) ? "confirmar" : datos[n].estado));
+        const uno = nums.length === 1;
+        const palabras = {
+            Pagado: ["pagado", "pagados"],
+            Reservado: ["apartado", "apartados"],
+            confirmar: ["por confirmar", "por confirmar"]
+        };
+        const como = new Set(estados).size === 1 ? palabras[estados[0]] : null;
+        const g = grupoDeNums(nums);
+        seleccion.clear();
+        borrador = null;
+        hoja = { modo: "listo", nums, vistas: {}, mixta: false, deBarra: false };
+        nums.forEach((n) => (hoja.vistas[n] = Object.assign({}, datos[n])));
+        hoja.texto = `${elNumeros(nums)} ${uno ? "quedó" : "quedaron"} ${como ? como[uno ? 0 : 1] : uno ? "guardado" : "guardados"}${g ? " a nombre de " + g.nombre : ""}.`;
+        $("rf-sheet-mixta").hidden = true;
+        pintarCabeceraHoja();
+        pintarChoque(null);
+        refrescarVistas();
+    }
+
+    async function onHojaAccion(ev) {
+        const btn = ev.target.closest("button");
+        // El segundo clic de un doble toque no cae en el botón que apareció debajo
+        if (!btn || !hoja || ev.detail > 1 || guardando) return;
+        const que = btn.dataset.hoja;
+        if (btn.dataset.vender) {
+            const opcion = opcionesVenta()[Number(btn.dataset.vender)];
+            if (opcion) await guardarSeleccion(Object.assign({ btn }, opcion));
+        } else if (que === "otro") {
+            // Lo escrito acompaña a una venta nueva; el nombre de un número vendido no pasa a otro
+            if (hoja.modo === "venta") guardarBorrador();
+            hoja = null;
+            closeModal("rf-sheet");
+            renderGrid();
+        } else if (que === "editar") {
+            hoja.modo = "editar";
+            $("rf-sheet-nota").open = true;
+            pintarCabeceraHoja();
+        } else if (que === "vender") {
+            cancelarHoja();
+            showAdTab("numeros");
+        } else if (que === "cerrar") {
+            cancelarHoja();
+        } else {
+            const accion = ACCIONES_COMPRADOR.find((a) => btn.hasAttribute("data-buyer-" + a));
+            const g = grupoDeNums(hoja.nums);
+            if (!accion || !g) return;
+            if (accion === "wa" || accion === "copiar") {
+                enviarComprobante(g, accion);
+                return;
+            }
+            const abierta = hoja;
+            const nums = hoja.nums.slice();
+            const botones = Array.from($("rf-sheet-acciones").querySelectorAll("button"));
+            botones.forEach((b) => (b.disabled = true));
+            await onCompradorCobro(g, accion, btn, () => {
+                if (accion !== "nollego") {
+                    mostrarListo(nums);
+                    return;
+                }
+                refrescarVistas();
+                abrirHoja({ deBarra: abierta.deBarra });
+                showMessage(`${elNumeros(nums)} volvió a apartado.`, "success");
+            });
+            if (hoja === abierta) botones.forEach((b) => (b.disabled = !!hoja.choque));
+        }
     }
 
     /* ---------- Dinero en la hoja (rifa grupal) ---------- */
@@ -2683,17 +3626,19 @@
         const activo = !!hoja && dineroActivo();
         const cerrados = activo ? hoja.nums.filter((n) => bloqueada(hoja.vistas[n])) : [];
         const todos = cerrados.length > 0 && cerrados.length === hoja.nums.length;
+        const editar = hoja?.modo === "editar";
         const bloqueo = $("rf-sheet-bloqueo");
-        bloqueo.hidden = !cerrados.length;
+        bloqueo.hidden = !cerrados.length || !(editar || hoja.modo === "ficha");
         bloqueo.textContent = cerrados.length
             ? `${elNumeros(cerrados)} ya ${cerrados.length > 1 ? "están pagados y confirmados" : "está pagado y confirmado"}. Pida el cambio a quien organiza la rifa.`
             : "";
-        $("rf-sheet-como").hidden = todos;
-        document.querySelector("#rf-sheet .rf-estado").hidden = todos;
-        $("rf-sheet-fields").hidden = todos || sheetEstado === "Disponible" || !!hoja?.mixta;
+        $("rf-sheet-como").hidden = !editar || todos;
+        document.querySelector("#rf-sheet .rf-estado").hidden = !editar || todos;
+        $("rf-sheet-fields").hidden = editar ? todos || sheetEstado === "Disponible" || hoja.mixta : hoja?.modo !== "venta";
+        $("rf-sheet-editar").hidden = !editar;
         $("rifa-sel-guardar").hidden = todos;
-        $("rf-sheet-dinero").hidden = !(sheetEstado === "Pagado" && ventasConDinero().length);
-        const avisado = activo && sheetEstado === "Reservado" && hoja.nums.some((n) => esPorConfirmar(hoja.vistas[n]));
+        $("rf-sheet-dinero").hidden = !(editar && sheetEstado === "Pagado" && ventasConDinero().length);
+        const avisado = editar && activo && sheetEstado === "Reservado" && hoja.nums.some((n) => esPorConfirmar(hoja.vistas[n]));
         const aviso = $("rf-sheet-aviso");
         aviso.hidden = !avisado;
         aviso.textContent = !avisado
@@ -2703,7 +3648,7 @@
               : "Sigue por confirmar. Toque «Apartado» para quitar el aviso.";
     }
 
-    function abrirHoja() {
+    function abrirHoja({ deBarra = false, editar = false } = {}) {
         if ([...seleccion].some((n) => datos[n]?.estado === "Vendido")) {
             hoja = null;
             closeModal("rf-sheet");
@@ -2715,24 +3660,25 @@
             showMessage("Espere un momento, estamos guardando.", "info");
             return;
         }
-        hoja = { nums, vistas: {}, mixta: false, choque: false, elegido: "", tocoApartado: false };
-        nums.forEach((n) => (hoja.vistas[n] = Object.assign({}, datos[n])));
         const tomados = nums.filter((n) => datos[n].estado !== "Disponible");
+        const modo = editar ? "editar" : !tomados.length ? "venta" : nums.length === 1 ? "ficha" : "editar";
+        hoja = { modo, nums, vistas: {}, mixta: false, choque: false, elegido: "", tocoApartado: false, deBarra };
+        nums.forEach((n) => (hoja.vistas[n] = Object.assign({}, datos[n])));
         // Prellenar si todos los tomados son de la misma persona
         const lista = compradores();
         const claves = new Set(tomados.map((n) => lista.find((g) => g.nums.some((x) => x.n === n))?.clave || ""));
         hoja.mixta = claves.size > 1;
         const persona = claves.size === 1 ? lista.find((g) => claves.has(g.clave)) : null;
-        const previo = tomados.length ? null : borrador;
-        const de = persona || previo;
+        const de = persona || (tomados.length ? null : borrador);
         $("rifa-sel-nombre").value = de ? de.nombre : "";
         $("rifa-sel-tel").value = de ? de.telefono : "";
         $("rifa-sel-contacto").value = de ? de.contacto : "";
-        $("rf-sheet-mixta").hidden = !hoja.mixta;
+        $("rf-sheet-nota").open = modo === "editar" || !!de?.contacto;
+        $("rf-sheet-mixta").hidden = !hoja.mixta || modo !== "editar";
         const editables = nums.filter((n) => !bloqueada(datos[n]));
         const estados = new Set(editables.map((n) => datos[n].estado));
-        const estado = estados.size === 1 && !estados.has("Disponible") ? [...estados][0] : "Reservado";
-        setSheetEstado(previo ? previo.estado : estado);
+        setSheetEstado(estados.size === 1 && !estados.has("Disponible") ? [...estados][0] : "Reservado");
+        delete $("rf-sheet-acciones").dataset.huella;
         pintarCabeceraHoja();
         pintarChoque(null);
         // Autocompletar con compradores existentes
@@ -2743,15 +3689,20 @@
                 .join("");
         }
         openModal("rf-sheet");
+        document.querySelector("#rf-sheet .rf-modal__box").scrollTop = 0;
+        // Dentro del mismo toque, para que el teléfono abra el teclado
+        if (modo === "venta" && !$("rifa-sel-nombre").value) $("rifa-sel-nombre").focus({ preventScroll: true });
     }
 
     /** Cierre pedido por la persona (X, Cancelar, fondo o Escape). */
     function cancelarHoja() {
         if (guardando) return;
+        // Una selección armada en la cuadrícula se conserva; la de un solo toque se suelta
+        if (hoja && !hoja.deBarra) seleccion.clear();
         hoja = null;
         borrador = null;
         closeModal("rf-sheet");
-        if ([...seleccion].some((n) => datos[n]?.estado === "Vendido")) renderGrid();
+        renderGrid();
     }
 
     function crear(tag, clase, texto) {
@@ -2770,7 +3721,8 @@
 
     /** Compara lo que la persona vio con lo que hay ahora en los números de la hoja. */
     function revisarHoja() {
-        if (!hoja || guardando || $("rf-sheet")?.hidden !== false) return;
+        if (!hoja || guardando || hoja.modo === "listo" || $("rf-sheet")?.hidden !== false) return;
+        pintarAcciones();
         const vendidos = [];
         const cambiados = [];
         hoja.nums.forEach((n) => {
@@ -2794,6 +3746,7 @@
         if (hoja) hoja.choque = !!choque;
         const save = $("rifa-sel-guardar");
         if (save) save.disabled = !!choque || guardando;
+        $("rf-sheet-acciones").querySelectorAll("button").forEach((b) => (b.disabled = !!choque || guardando));
         if (!choque) return;
         const { vendidos, cambiados } = choque;
         if (vendidos.length) {
@@ -2821,9 +3774,10 @@
             const resto = hoja.nums.filter((n) => !vendidos.includes(n));
             if (resto.length && !cambiados.length) {
                 acciones.appendChild(
-                    boton(`Guardar solo ${elNumeros(resto).toLowerCase()}`, "rifa-btn rifa-btn--sm", () => {
+                    // En la venta todavía no se ha dicho cómo queda: se sigue y se toca el botón
+                    boton(`${hoja.modo === "venta" ? "Seguir" : "Guardar"} solo ${hoja.modo === "venta" ? "con " : ""}${elNumeros(resto).toLowerCase()}`, "rifa-btn rifa-btn--sm", () => {
                         quitarDeHoja(vendidos);
-                        void guardarSeleccion();
+                        if (hoja.modo === "editar") void guardarSeleccion();
                     })
                 );
             }
@@ -2843,7 +3797,7 @@
                           : `${d.estado === "Pagado" ? "pagado" : "apartado"}${d.nombre ? " por " + d.nombre : ""}`;
                 box.appendChild(crear("p", "", `Ahora el ${n} está ${como}.`));
             });
-            box.appendChild(boton("Ver cómo quedó", "rifa-btn rifa-btn--sm", abrirHoja));
+            box.appendChild(boton("Ver cómo quedó", "rifa-btn rifa-btn--sm", () => abrirHoja({ deBarra: hoja.deBarra })));
         }
         box.scrollIntoView({ block: "nearest" });
     }
@@ -2854,6 +3808,8 @@
             delete hoja.vistas[n];
         });
         hoja.nums = hoja.nums.filter((n) => !nums.includes(n));
+        // Desde la ficha se pasó a un número libre: ahora es una venta
+        if (hoja.modo === "ficha" && hoja.nums.every((n) => hoja.vistas[n].estado === "Disponible")) hoja.modo = "venta";
         pintarCabeceraHoja();
         pintarChoque(null);
         renderGrid();
@@ -2876,13 +3832,16 @@
         renderGrid();
     }
 
-    function verLibres() {
+    function guardarBorrador() {
         borrador = {
             nombre: $("rifa-sel-nombre").value.trim(),
             telefono: $("rifa-sel-tel").value.trim(),
-            contacto: $("rifa-sel-contacto").value.trim(),
-            estado: sheetEstado
+            contacto: $("rifa-sel-contacto").value.trim()
         };
+    }
+
+    function verLibres() {
+        guardarBorrador();
         hoja.nums.filter((n) => datos[n].estado !== "Disponible" && hoja.vistas[n].estado === "Disponible").forEach((n) => seleccion.delete(n));
         hoja = null;
         closeModal("rf-sheet");
@@ -2891,16 +3850,17 @@
         setFiltroNumeros("libres");
     }
 
-    async function guardarSeleccion() {
+    /** `venta` = {estado, dinero, html, btn} desde un botón de venta; sin él, lo elegido en «Cambiar datos». */
+    async function guardarSeleccion(venta) {
         if (guardando || !hoja || hoja.choque || !hoja.nums.length) return;
-        const estado = sheetEstado;
+        const estado = venta ? venta.estado : sheetEstado;
         const nombre = $("rifa-sel-nombre").value.trim();
         const telefono = $("rifa-sel-tel").value.trim();
         const contacto = $("rifa-sel-contacto").value.trim();
         const { vistas, mixta, elegido, tocoApartado } = hoja;
         const nums = hoja.nums.filter((n) => !bloqueada(vistas[n]));
         if (!nums.length) return;
-        const conDinero = estado === "Pagado" ? ventasConDinero() : [];
+        const conDinero = !venta && estado === "Pagado" ? ventasConDinero() : [];
         if (!elegido && conDinero.some((n) => !dineroPorDefecto(vistas[n]))) {
             showMessage("Elija quién recibió el dinero.", "error");
             return;
@@ -2929,11 +3889,13 @@
                           ? { nombre: v.nombre, telefono: v.telefono, contacto: v.contacto }
                           : { nombre, telefono, contacto };
                 const c = Object.assign({ num, estado }, persona, { rev: v.rev });
-                if (conDinero.includes(num)) {
+                if (venta?.dinero) {
+                    c.dinero = venta.dinero;
+                } else if (conDinero.includes(num)) {
                     const d = elegido || dineroPorDefecto(v);
                     // En lo ya pagado solo se envía si cambia quién tiene el dinero
                     if (v.estado !== "Pagado" || d !== (v.dinero || "organizador")) c.dinero = d;
-                } else if (estado === "Reservado" && tocoApartado && esPorConfirmar(v)) {
+                } else if (!venta && estado === "Reservado" && tocoApartado && esPorConfirmar(v)) {
                     c.dinero = "";
                 }
                 return c;
@@ -2946,16 +3908,16 @@
             return;
         }
         if (!cambiosDelicados(cambios, vistas).every((d) => confirm(d.pregunta))) return;
-        const estadoTxt = { Pagado: ["pagado", "pagados"], Reservado: ["apartado", "apartados"], Disponible: ["libre", "libres"] }[estado];
-        let okMsg =
-            nums.length === 1
-                ? `El número ${nums[0]} quedó ${estadoTxt[0]}.`
-                : `Los números ${listaNumerosTexto(nums)} quedaron ${estadoTxt[1]}.`;
+        const botones = Array.from($("rf-sheet-acciones").querySelectorAll("button"));
+        botones.forEach((b) => (b.disabled = true));
+        const abierta = hoja;
         try {
-            const enviado = await enviarCambios(cambios, {
-                boton: $("rifa-sel-guardar"),
-                etiqueta: estado === "Disponible" ? "Liberar" : "Guardar"
-            });
+            const enviado = await enviarCambios(
+                cambios,
+                venta
+                    ? { boton: venta.btn, etiqueta: venta.html }
+                    : { boton: $("rifa-sel-guardar"), etiqueta: estado === "Disponible" ? "Liberar" : "Guardar" }
+            );
             if (!enviado) return;
         } catch (e) {
             if (e.code === "CONFLICTO") {
@@ -2964,19 +3926,24 @@
             }
             showMessage(e.message || String(e), "error");
             return;
+        } finally {
+            if (hoja === abierta) botones.forEach((b) => (b.disabled = !!hoja.choque));
+        }
+        // Una venta o un cobro terminan en «Listo», con el comprobante a un toque
+        if (estado !== "Disponible" && cambios.some((c) => "dinero" in c || c.estado !== vistas[c.num].estado)) {
+            mostrarListo(nums);
+            return;
         }
         borrador = null;
         hoja = null;
         closeModal("rf-sheet");
         seleccion.clear();
         refrescarVistas();
-        if (estado !== "Disponible" && nums.every((n) => esPorConfirmar(datos[n]))) {
-            okMsg =
-                nums.length === 1
-                    ? `El número ${nums[0]} quedó por confirmar.`
-                    : `Los números ${listaNumerosTexto(nums)} quedaron por confirmar.`;
-        }
-        showMessage(okMsg, "success");
+        const quedo = estado === "Disponible" ? ["libre", "libres"] : ["guardado", "guardados"];
+        showMessage(
+            nums.length === 1 ? `El número ${nums[0]} quedó ${quedo[0]}.` : `Los números ${listaNumerosTexto(nums)} quedaron ${quedo[1]}.`,
+            "success"
+        );
     }
 
     /* ---------- Envío de cambios ---------- */
@@ -3026,7 +3993,7 @@
         epoca++;
         const gen = generacion;
         const hash = adminHash;
-        let texto = etiqueta;
+        let contenido = etiqueta;
         if (btn) {
             btn.disabled = true;
             btn.textContent = "Guardando…";
@@ -3046,7 +4013,7 @@
                     return true;
                 } catch (e) {
                     if (gen !== generacion) return false;
-                    if (e.sinConfirmar) texto = "Intentar de nuevo";
+                    if (e.sinConfirmar) contenido = "Intentar de nuevo";
                     if (e.code !== "CONFLICTO" || !e.data?.numeros) throw e;
                     datos = numerosFromApi(e.data.numeros);
                     tomarVendedores(e.data);
@@ -3063,7 +4030,7 @@
             clearTimeout(lento);
             if (btn) {
                 btn.disabled = false;
-                btn.textContent = texto;
+                btn.innerHTML = contenido;
             }
             if (gen === generacion) {
                 guardando = false;
@@ -3216,16 +4183,21 @@
         const libre = (id, huella) => !$(id).contains(document.activeElement) && huellaForm(id) === huella;
         const asistente = !$("rf-wizard").hidden;
         const cfgLibre = !asistente && libre("rifa-config-form", huellaCfg);
-        const bannerLibre = !asistente && libre("rifa-banner-form", huellaBanner);
+        // Con cambios sin guardar o un campo en uso, la imagen no se pisa
+        const escribiendo = $("rf-share-estilos").contains(document.activeElement) && document.activeElement.matches("input, select");
+        const bannerLibre = !asistente && !disenoPendiente() && !escribiendo;
         project = nuevo;
         if (asistente) return;
         prepararAccesoDirecto();
         if (cfgLibre) fillConfigForm();
         else pintarDatosRifa();
         if (bannerLibre) {
+            const antes = JSON.stringify(diseno);
             bannerExtras = extrasDe(project.banner);
-            fillBannerForm();
-            themeSwatches("rf-themes", bannerExtras.theme || "", onThemeShare);
+            adoptarDiseno(project.banner);
+            // Cambiado desde otro teléfono: los pasos de «Deshacer» ya no aplican
+            if (JSON.stringify(diseno) !== antes) pasos = [];
+            pintarEditor();
         }
     }
 
@@ -3440,7 +4412,7 @@
     }
 
     const CIFRAS_HTML =
-        '<div class="rf-money"><div><span>Vendidos</span><strong data-cifra="vendidos"></strong></div><div><span>Cobrado</span><strong data-cifra="cobrado"></strong></div><div><span>Falta cobrar</span><strong data-cifra="falta"></strong></div></div>';
+        `<div class="rf-money"><div><span>Vendidos</span><strong data-cifra="vendidos"></strong></div><div><span>${icono("pagado")} Cobrado</span><strong data-cifra="cobrado"></strong></div><div><span>${icono("apartado")} Falta cobrar</span><strong data-cifra="falta"></strong></div></div>`;
 
     function cifrasHtml(pares) {
         return `<div class="rf-money">${pares.map(([k, t]) => `<div><span>${t}</span><strong data-cifra="${k}"></strong></div>`).join("")}</div>`;
@@ -3448,17 +4420,17 @@
 
     const CIFRAS_TOTAL_HTML = cifrasHtml([
         ["vendidos", "Vendidos"],
-        ["tengo", "Ya lo tengo"],
-        ["fuera", "Lo tienen los vendedores"],
-        ["avisado", "Dicen que pagaron"],
-        ["falta", "Falta cobrar"]
+        ["tengo", `${icono("pagado")} Ya lo tengo`],
+        ["fuera", `${icono("entregar")} Lo tienen los vendedores`],
+        ["avisado", `${icono("confirmar")} Dicen que pagaron`],
+        ["falta", `${icono("apartado")} Falta cobrar`]
     ]);
 
     const DINERO_VENDEDOR_HTML = (id) => `<div>
                     <p class="rf-vend-saldo" data-vend-saldo></p>
                     <div class="rf-buyer__actions">
-                        <button type="button" class="rifa-btn rifa-btn--sm rifa-btn--primary" data-vend-todo="${id}">Me entregó todo</button>
-                        <button type="button" class="rifa-btn rifa-btn--sm" data-vend-parte="${id}">Me entregó una parte</button>
+                        <button type="button" class="rifa-btn rifa-btn--sm rifa-btn--primary" data-vend-todo="${id}">${icono("entregar")}Me entregó todo</button>
+                        <button type="button" class="rifa-btn rifa-btn--sm" data-vend-parte="${id}">${icono("entregar")}Me entregó una parte</button>
                     </div>
                     <form class="rf-form rf-vend-editar" data-vend-parte-form="${id}" novalidate hidden>
                         <label class="rifa-field"><span class="rifa-field__label">¿Cuánto le entregó?</span><input type="text" class="rifa-input" data-vend-monto inputmode="numeric" maxlength="12" autocomplete="off" /></label>
@@ -3485,7 +4457,9 @@
     function pintarDineroVendedor(el, v) {
         const debe = v.cuenta?.por_entregar || 0;
         const saldo = el.querySelector("[data-vend-saldo]");
-        saldo.textContent = debe > 0 ? `Por entregar ${colones(debe)}` : debe < 0 ? `Entregó ${colones(-debe)} de más` : "Al día";
+        saldo.innerHTML =
+            icono(debe > 0 ? "entregar" : "pagado") +
+            (debe > 0 ? ` Por entregar ${colones(debe)}` : debe < 0 ? ` Entregó ${colones(-debe)} de más` : " Al día");
         saldo.classList.toggle("is-due", debe > 0);
         el.querySelector("[data-vend-todo]").hidden = debe <= 0;
         el.querySelector("[data-vend-parte]").hidden = debe <= 0;
@@ -3529,14 +4503,14 @@
         badge.textContent = cuantos ? String(cuantos) : "";
         badge.setAttribute("aria-label", `${cuantos} ${cuantos === 1 ? "comprador" : "compradores"} por confirmar`);
         const html = lista.length
-            ? `<section class="rf-card" aria-label="Por confirmar"><h3>Por confirmar</h3>${lista
+            ? `<section class="rf-card" aria-label="Por confirmar"><h3>${icono("confirmar")} Por confirmar</h3>${lista
                   .map((x) => {
                       const id = `="${escapeAttr(x.clave)}" data-conf-vend="${escapeAttr(x.vend)}"`;
                       return `<div class="rf-conf">
                         <p><strong>${escapeHtml(x.nombre)}</strong> · ${x.nums.join(", ")} · <strong>${colones(sumaPrecios(x.nums))}</strong><br /><small>Avisó ${escapeHtml(nombreVendedor(x.vend))}</small></p>
                         <div class="rf-buyer__actions">
-                            <button type="button" class="rifa-btn rifa-btn--sm rifa-btn--primary" data-conf-si${id}>Sí, me llegó</button>
-                            <button type="button" class="rifa-btn rifa-btn--sm" data-conf-no${id}>No me llegó</button>
+                            <button type="button" class="rifa-btn rifa-btn--sm rifa-btn--primary" data-conf-si${id}>${icono("pagado")}Sí, me llegó</button>
+                            <button type="button" class="rifa-btn rifa-btn--sm" data-conf-no${id}>${icono("apartado")}No me llegó</button>
                         </div>
                     </div>`;
                   })
@@ -3648,7 +4622,7 @@
                 <p class="rf-card__sub" data-vend-tel></p>
                 ${conDinero ? cifrasHtml([["vendidos", "Vendidos"], ["falta", "Falta cobrar"]]) + DINERO_VENDEDOR_HTML(id) : CIFRAS_HTML}
                 <div class="rf-buyer__actions">
-                    <button type="button" class="rifa-btn rifa-btn--sm rifa-btn--primary" data-vend-wa="${id}">Enviar enlace por WhatsApp</button>
+                    <button type="button" class="rifa-btn rifa-btn--sm rifa-btn--primary" data-vend-wa="${id}">${icono("compartir")}Enviar enlace por WhatsApp</button>
                     ${verVentas}
                 </div>
                 <details>
@@ -3910,6 +4884,7 @@
 
     function setFiltroCompradores(filtro) {
         filtroCompradores = filtro;
+        cobrados.clear();
         document.querySelectorAll("[data-bfilter]").forEach((c) => c.classList.toggle("is-active", c.getAttribute("data-bfilter") === filtro));
     }
 
@@ -3933,10 +4908,11 @@
         const grupal = esGrupal();
         const todos = compradores(filtroVendio);
         let lista = todos;
-        if (filtroCompradores === "deben") lista = lista.filter((g) => g.apartados.length);
+        if (filtroCompradores === "deben") lista = lista.filter((g) => g.apartados.length || cobrados.has(g.clave));
         if (filtroCompradores === "pagaron") lista = lista.filter((g) => !g.apartados.length);
         if (q) lista = lista.filter((g) => claveNombre(g.nombre).includes(q) || g.nums.some((x) => x.n.includes(q)));
-        lista.sort((a, b) => b.apartados.length - a.apartados.length || a.nombre.localeCompare(b.nombre, "es"));
+        const peso = (g) => cobrados.get(g.clave) ?? g.apartados.length;
+        lista.sort((a, b) => peso(b) - peso(a) || a.nombre.localeCompare(b.nombre, "es"));
 
         if (!lista.length) {
             const vacio = todos.length
@@ -3952,7 +4928,7 @@
                 const chips = g.nums
                     .map(
                         (x) =>
-                            `<span class="rf-chipnum estado-${x.estado.toLowerCase()}${g.avisados.includes(x.n) ? " is-avisado" : ""}">${x.n}</span>`
+                            `<span class="rf-chipnum estado-${x.estado.toLowerCase()}">${icono(g.avisados.includes(x.n) ? "confirmar" : x.estado === "Pagado" ? "pagado" : "apartado")}${x.n}</span>`
                     )
                     .join("");
                 const debe = g.apartados.length;
@@ -3960,16 +4936,15 @@
                 const monto = sumaPrecios(g.pend);
                 const montoConf = sumaPrecios(g.avisados);
                 const estadoTxt = faltan
-                    ? `<span class="rf-buyer__due">Debe ${monto ? colones(monto) + " · " : ""}${faltan} ${faltan === 1 ? "número" : "números"}</span>`
+                    ? `<span class="rf-buyer__due">${icono("apartado")} Debe ${monto ? colones(monto) + " · " : ""}${faltan} ${faltan === 1 ? "número" : "números"}</span>`
                     : debe
-                      ? `<span class="rf-buyer__due">Por confirmar${montoConf ? " · " + colones(montoConf) : ""}</span>`
-                      : '<span class="rf-buyer__ok">✓ Pagó todo</span>';
+                      ? `<span class="rf-buyer__due">${icono("confirmar")} Por confirmar${montoConf ? " · " + colones(montoConf) : ""}</span>`
+                      : `<span class="rf-buyer__ok">${icono("pagado")} Pagó todo</span>`;
                 const soloConf = debe > 0 && !faltan;
                 const notaConf = [
                     g.avisados.length && faltan ? `Por confirmar: ${g.avisados.join(", ")} · ${colones(montoConf)}` : "",
                     soloConf && esVendedor() ? "Quien organiza debe confirmar que llegó." : ""
                 ].join("");
-                const wa = telefonoWa(g.telefono);
                 const key = escapeAttr(g.clave);
                 return `<article class="rf-buyer${debe ? " is-due" : ""}">
                     <div class="rf-buyer__head">
@@ -3984,7 +4959,7 @@
                     ${notaConf ? `<p class="rf-buyer__vendio">${notaConf}</p>` : ""}
                     <div class="rf-buyer__actions">
                         ${botonesCobro(g, key)}
-                        ${wa && !soloConf ? `<button type="button" class="rifa-btn rifa-btn--sm" data-buyer-wa="${key}">${debe ? "Recordar pago" : "Confirmar pago"} por WhatsApp</button>` : ""}
+                        ${botonComprobante(g, key)}
                         <button type="button" class="rifa-btn rifa-btn--sm" data-buyer-edit="${key}">Editar</button>
                     </div>
                 </article>`;
@@ -4001,7 +4976,7 @@
         return compradores(filtroVendio).find((g) => g.clave === clave);
     }
 
-    const ACCIONES_COMPRADOR = ["pay", "llego", "nollego", "tiene", "aviso", "mio", "wa", "edit"];
+    const ACCIONES_COMPRADOR = ["pay", "llego", "nollego", "tiene", "aviso", "mio", "wa", "copiar", "edit"];
     const LLEGO = { cambio: { estado: "Pagado", dinero: "organizador" }, hecho: ["quedó pagado", "quedaron pagados"] };
     const NO_LLEGO = { cambio: { estado: "Reservado", dinero: "" }, hecho: ["volvió a apartado", "volvieron a apartado"] };
     const AVISO = { cambio: { estado: "Reservado", dinero: "avisado" }, hecho: ["quedó por confirmar", "quedaron por confirmar"] };
@@ -4010,8 +4985,9 @@
     /** Botones de cobro del comprador; fuera de las grupales, solo «Marcar pagado». */
     function botonesCobro(g, key) {
         if (!g.apartados.length) return "";
+        const iconos = { pay: "cobrar", llego: "pagado", nollego: "apartado", tiene: "cobrar", aviso: "confirmar", mio: "cobrar" };
         const b = (accion, texto, primario) =>
-            `<button type="button" class="rifa-btn rifa-btn--sm${primario ? " rifa-btn--primary" : ""}" data-buyer-${accion}="${key}">${texto}</button>`;
+            `<button type="button" class="rifa-btn rifa-btn--sm${primario ? " rifa-btn--primary" : ""}" data-buyer-${accion}="${key}">${icono(iconos[accion])}${texto}</button>`;
         const marcar = b("pay", "Marcar pagado", true);
         if (!dineroActivo()) return marcar;
         if (esVendedor()) {
@@ -4029,8 +5005,24 @@
         return (primero ? tiene + llego : llego + tiene) + (g.avisados.length ? b("nollego", "No me llegó") : "");
     }
 
-    /** Guarda el mismo cambio en varios números de un comprador, sin abrir la hoja. */
-    async function cobrar(nombre, nums, { cambio, hecho }, btn) {
+    /** Recordatorio de lo que falta pagar o comprobante; sin teléfono solo se puede copiar el comprobante. */
+    function botonComprobante(g, key) {
+        const falta = g.pend.length > 0;
+        const b = (accion, icon, texto) =>
+            `<button type="button" class="rifa-btn rifa-btn--sm" data-buyer-${accion}="${key}">${icono(icon)}${texto}</button>`;
+        if (telefonoWa(g.telefono)) {
+            return falta ? b("wa", "compartir", "Recordar pago por WhatsApp") : b("wa", "comprobante", "Enviar comprobante por WhatsApp");
+        }
+        return falta ? "" : b("copiar", "comprobante", "Copiar comprobante");
+    }
+
+    function enviarComprobante(g, accion) {
+        if (accion === "copiar") void copiarTexto(mensajeComprador(g), "Comprobante copiado. Péguelo en el chat.");
+        else window.open(`https://wa.me/${telefonoWa(g.telefono)}?text=${encodeURIComponent(mensajeComprador(g))}`, "_blank", "noopener");
+    }
+
+    /** Guarda el mismo cambio en varios números de un comprador; `alGuardar` reemplaza el aviso. */
+    async function cobrar(nombre, nums, { cambio, hecho }, btn, alGuardar) {
         const cambios = nums.map((n) =>
             Object.assign(
                 { num: n },
@@ -4039,7 +5031,11 @@
             )
         );
         try {
-            if (!(await enviarCambios(cambios, { boton: btn, etiqueta: btn.textContent }))) return;
+            if (!(await enviarCambios(cambios, { boton: btn, etiqueta: btn.innerHTML }))) return;
+            if (alGuardar) {
+                alGuardar();
+                return;
+            }
             refrescarVistas();
             showMessage(`${nombre}: ${listaNumerosTexto(nums)} ${hecho[nums.length > 1 ? 1 : 0]}.`, "success");
         } catch (e) {
@@ -4058,28 +5054,48 @@
         }
     }
 
-    async function onCompradorCobro(g, accion, btn) {
-        if (accion === "pay") await cobrar(g.nombre, g.apartados, { cambio: { estado: "Pagado" }, hecho: LLEGO.hecho }, btn);
-        else if (accion === "llego") await cobrar(g.nombre, g.apartados, LLEGO, btn);
-        else if (accion === "nollego") await cobrar(g.nombre, g.avisados, NO_LLEGO, btn);
-        else if (accion === "tiene") await cobrar(g.nombre, g.pend.filter((n) => ventaDeVendedor(datos[n])), COBRADO, btn);
-        else if (accion === "aviso") await cobrar(g.nombre, g.pend, AVISO, btn);
-        else if (accion === "mio") await cobrar(g.nombre, g.pend, COBRADO, btn);
+    async function onCompradorCobro(g, accion, btn, alGuardar) {
+        const cobro = (nums, como) => cobrar(g.nombre, nums, como, btn, alGuardar);
+        if (accion === "pay") await cobro(g.apartados, { cambio: { estado: "Pagado" }, hecho: LLEGO.hecho });
+        else if (accion === "llego") await cobro(g.apartados, LLEGO);
+        else if (accion === "nollego") await cobro(g.avisados, NO_LLEGO);
+        else if (accion === "tiene") await cobro(g.pend.filter((n) => ventaDeVendedor(datos[n])), COBRADO);
+        else if (accion === "aviso") await cobro(g.pend, AVISO);
+        else if (accion === "mio") await cobro(g.pend, COBRADO);
     }
 
+    /** Con «cada vendedor cobra», el dinero va al SINPE de quien vendió, también si escribe quien organiza. */
+    function textoSinpe(nums) {
+        const porSinpe = new Map();
+        nums.forEach((n) => {
+            const v = !esVendedor() && project?.cobro === "vendedor" && vendedores.find((x) => x.id === datos[n].vendedor);
+            const sinpe = (v ? v.sinpe || v.whatsapp : project?.sinpe) || "";
+            if (sinpe) porSinpe.set(sinpe, [...(porSinpe.get(sinpe) || []), n]);
+        });
+        if (!porSinpe.size) return "";
+        if (porSinpe.size === 1) return ` Puede pagar por SINPE Móvil al ${[...porSinpe.keys()][0]}.`;
+        return ` Puede pagar por SINPE Móvil: ${[...porSinpe].map(([sinpe, ns]) => `${listaNumerosTexto(ns)} al ${sinpe}`).join("; ")}.`;
+    }
+
+    /** Recordatorio o comprobante, según lo que falte; lo por confirmar no se da por recibido. */
     function mensajeComprador(g) {
         const nombre = g.nombre.split(/\s+/)[0];
+        const cuales = (nums) => `${nums.length > 1 ? "los números" : "el número"} ${listaNumerosTexto(nums)}`;
+        const monto = (nums) => (sumaPrecios(nums) ? colones(sumaPrecios(nums)) : "");
+        const rifa = `de la rifa «${tituloRifa()}»`;
+        const sorteo = textoSorteo() ? ` ${textoSorteo()}.` : "";
+        const porConf = g.avisados.length ? ` Por confirmar: ${listaNumerosTexto(g.avisados)}.` : "";
         if (g.pend.length) {
-            const nums = listaNumerosTexto(g.pend);
-            const plural = g.pend.length > 1;
-            const debe = sumaPrecios(g.pend);
-            const total = debe ? ` Total: ${colones(debe)}.` : "";
-            const sinpe = project?.sinpe ? ` Puede pagar por SINPE Móvil al ${project.sinpe}.` : "";
-            return `¡Hola ${nombre}! Le recuerdo que tiene ${plural ? "apartados los números" : "apartado el número"} ${nums} de la rifa «${tituloRifa()}».${total}${sinpe} ¡Muchas gracias!`;
+            const total = monto(g.pend) ? ` Por pagar: ${monto(g.pend)}.` : "";
+            const sinpe = textoSinpe(g.pend);
+            return `¡Hola ${nombre}! Tiene ${g.pend.length > 1 ? "apartados" : "apartado"} ${cuales(g.pend)} ${rifa}.${total}${porConf}${sinpe}${sorteo} ¡Muchas gracias!`;
         }
-        const nums = listaNumerosTexto(g.pagados);
-        const sorteo = textoSorteo();
-        return `¡Hola ${nombre}! Confirmo su pago de ${g.pagados.length > 1 ? "los números" : "el número"} ${nums} de la rifa «${tituloRifa()}».${sorteo ? " " + sorteo + "." : ""} ¡Mucha suerte! 🍀`;
+        if (g.pagados.length) {
+            const total = monto(g.pagados) ? ` (${monto(g.pagados)})` : "";
+            return `¡Hola ${nombre}! Comprobante: ${cuales(g.pagados)} ${rifa}, ${g.pagados.length > 1 ? "pagados" : "pagado"}${total}.${porConf}${sorteo} ¡Mucha suerte! 🍀`;
+        }
+        const total = monto(g.avisados) ? `: ${monto(g.avisados)}` : "";
+        return `¡Hola ${nombre}! Anoté su aviso de pago por ${cuales(g.avisados)} ${rifa}${total}, por confirmar.${sorteo} ¡Muchas gracias!`;
     }
 
     /* ---------- Compartir: mensaje ---------- */
@@ -4445,20 +5461,24 @@
         return cfg;
     }
 
+    /** La imagen como quedará al terminar el asistente. */
+    function wzDiseno(cfg) {
+        const b = wzTheme ? aplicarDiseno(diseno, wzTheme) : mergeBanner(diseno);
+        if (!bannerExtras.setup?.done) b.head.mode = "text";
+        // El título sigue al nombre de la rifa, salvo que se haya escrito otro
+        if (!bannerExtras.setup?.done || !b.head.title || b.head.title === tituloRifa()) b.head.title = cfg.nombre_display || tituloRifa();
+        return b;
+    }
+
     function wzPreview() {
         const box = $("wz-preview");
         if (!box) return;
         const cfg = wzCfg();
-        const b = aplicarTema(project?.banner, wzTheme);
-        b.head.title = cfg.nombre_display || tituloRifa();
         // La vista previa usa los datos recién escritos, aunque todavía no se hayan guardado
-        const guardado = project;
-        project = Object.assign({}, project, cfg);
-        try {
-            box.innerHTML = buildBannerHtml(b, false, 0.2);
-        } finally {
-            project = guardado;
-        }
+        const p = Object.assign({}, project, cfg);
+        const b = wzDiseno(cfg);
+        pintarEn(box, () => ({ b, ancho: window.innerWidth <= 768 ? 180 : 216, p }));
+        pintarDisenos("wz-themes", wzTheme || disenoActivo(), b, p);
     }
 
     function wzFill() {
@@ -4483,14 +5503,11 @@
         $("wz-whatsapp").value = project?.whatsapp || "";
         $("wz-cobro-wrap").hidden = !dineroActivo();
         document.querySelectorAll('input[name="wz-cobro"]').forEach((r) => (r.checked = r.value === (project?.cobro || "organizador")));
-        wzTheme = bannerExtras.theme || "claro";
+        // Una rifa nueva estrena diseño moderno; una ya configurada solo cambia si toca otro
+        wzTheme = bannerExtras.setup?.done ? "" : bannerExtras.theme || "claro";
         wirePrecioInput($("wz-precio"));
         wzSyncPremios();
         wzSyncFecha();
-        themeSwatches("wz-themes", wzTheme, (id) => {
-            wzTheme = id;
-            wzPreview();
-        });
     }
 
     function wzShow(step) {
@@ -4532,13 +5549,19 @@
 
     async function wzGuardar() {
         const cfg = wzCfg();
+        const b = wzDiseno(cfg);
+        const extras = { theme: wzTheme || bannerExtras.theme, setup: { done: true, at: new Date().toISOString() } };
+        const cambiaImagen = wzTheme && bannerExtras.setup?.done;
+        if (cambiaImagen && !bannerExtras.original) extras.original = { diseno, theme: bannerExtras.theme || "" };
         const aviso = await guardarConfig(cfg, $("rf-wz-next"));
-        const b = aplicarTema(project?.banner, wzTheme);
-        b.head = Object.assign({}, b.head, { mode: "text", title: cfg.nombre_display });
-        await guardarBanner(b, { theme: wzTheme, setup: { done: true, at: new Date().toISOString() } });
-        fillBannerForm();
-        themeSwatches("rf-themes", wzTheme, onThemeShare);
-        refreshBannerPreview();
+        clearTimeout(disenoTimer);
+        const rev = disenoRev;
+        adoptarDiseno(b);
+        pasos = [];
+        await guardarBanner(diseno, extras);
+        disenoGuardado = rev;
+        estadoGuardado("");
+        pintarEditor();
         if (aviso) showMessage(aviso, "success");
     }
 
@@ -4589,28 +5612,10 @@
         cerrarAsistente();
         if (bannerExtras.setup?.done) return;
         try {
-            await guardarBanner(mergeBanner(project?.banner), { setup: { done: true, at: new Date().toISOString(), saltado: true } });
+            await guardarBanner(diseno, { setup: { done: true, at: new Date().toISOString(), saltado: true } });
         } catch (e) {
             /* si no se pudo guardar, el asistente vuelve a ofrecerse la próxima vez */
         }
-    }
-
-    /* ---------- Estilo desde «Compartir» ---------- */
-    let themeSaveTimer = 0;
-    function onThemeShare(id) {
-        const b = aplicarTema(readBannerFromForm(), id);
-        fillBannerForm(b);
-        refreshBannerPreview();
-        bannerExtras.theme = id;
-        clearTimeout(themeSaveTimer);
-        themeSaveTimer = setTimeout(async () => {
-            try {
-                await guardarBanner(readBannerFromForm(), { theme: id });
-                showMessage("Estilo guardado.", "success");
-            } catch (e) {
-                showMessage(e.message || String(e), "error");
-            }
-        }, 600);
     }
 
     /** Oyentes de window y document: una sola vez, aunque la pantalla se vuelva a crear. */
@@ -4629,13 +5634,22 @@
             window.__cpmInstallPrompt = e;
         });
         document.addEventListener("visibilitychange", () => {
-            if (document.hidden) clearTimeout(temporizador);
-            else consultarPronto();
+            if (document.hidden) {
+                clearTimeout(temporizador);
+                void guardarDiseno();
+            } else {
+                consultarPronto();
+                void guardarDiseno();
+            }
         });
+        window.addEventListener("pagehide", guardarAlSalir);
         window.addEventListener("pageshow", consultarPronto);
         window.addEventListener("online", consultarPronto);
         window.addEventListener("hashchange", () => {
-            if (vigilando && window.location.hash !== hashVigilado) detenerVigilancia();
+            if (vigilando && window.location.hash !== hashVigilado) {
+                guardarAlSalir();
+                detenerVigilancia();
+            }
         });
         const toque = () => {
             const estabaQuieto = Date.now() - ultimoToque > 180000;
@@ -4664,14 +5678,25 @@
         // Números
         $("rifa-numbers-grid")?.addEventListener("click", (ev) => {
             const b = ev.target.closest("[data-num]");
-            if (b) toggleSelect(b.dataset.num);
+            if (b) tocarNumero(b.dataset.num);
         });
         $("rf-search")?.addEventListener("input", renderGrid);
         document.querySelectorAll("[data-filter]").forEach((chip) => {
             chip.addEventListener("click", () => setFiltroNumeros(chip.getAttribute("data-filter")));
         });
         $("rf-selbar-clear")?.addEventListener("click", limpiarSeleccion);
-        $("rf-selbar-go")?.addEventListener("click", abrirHoja);
+        $("rf-selbar-go")?.addEventListener("click", () => abrirHoja({ deBarra: true }));
+        $("rf-siguiente")?.addEventListener("click", () => pasoSiguiente?.ir());
+        $("rf-sheet-acciones")?.addEventListener("click", (ev) => void onHojaAccion(ev));
+        $("rf-hito-seguir")?.addEventListener("click", () => {
+            closeModal("rf-hito");
+            showAdTab("numeros");
+        });
+        $("rf-hito-compartir")?.addEventListener("click", () => {
+            closeModal("rf-hito");
+            if (hitoVisto === 100) void compartirCompleta();
+            else showAdTab("compartir");
+        });
 
         // Hoja y modales
         document.querySelectorAll(".rf-estado__opt").forEach((b) => {
@@ -4700,6 +5725,8 @@
         });
         document.querySelectorAll(".rf-modal").forEach((m) => {
             m.addEventListener("click", (ev) => {
+                // El segundo clic del doble toque que abrió la hoja no la cierra
+                if (ev.detail > 1) return;
                 if (ev.target === m || ev.target.closest("[data-close]")) cerrarModalUsuario(m.id);
             });
         });
@@ -4708,6 +5735,7 @@
         $("rf-buyer-search")?.addEventListener("input", renderCompradores);
         $("rf-buyer-vendio")?.addEventListener("change", () => {
             filtroVendio = $("rf-buyer-vendio").value;
+            cobrados.clear();
             renderCompradores();
         });
         $("rf-vend-form")?.addEventListener("submit", (ev) => {
@@ -4729,15 +5757,16 @@
             const key = accion && btn.getAttribute("data-buyer-" + accion);
             const g = key ? compradorPorClave(key) : null;
             if (!g) return;
-            if (accion === "wa") {
-                window.open(`https://wa.me/${telefonoWa(g.telefono)}?text=${encodeURIComponent(mensajeComprador(g))}`, "_blank", "noopener");
+            if (accion === "wa" || accion === "copiar") {
+                enviarComprobante(g, accion);
             } else if (accion === "edit") {
                 seleccion = new Set(g.nums.map((x) => x.n));
                 showAdTab("numeros");
                 seleccion = new Set(g.nums.map((x) => x.n));
                 renderGrid();
-                abrirHoja();
+                abrirHoja({ editar: true });
             } else {
+                cobrados.set(g.clave, g.apartados.length);
                 await onCompradorCobro(g, accion, btn);
             }
         });
@@ -4766,7 +5795,7 @@
         $("rf-msg-save")?.addEventListener("click", async () => {
             const o = opcionesMensaje();
             try {
-                await guardarBanner(readBannerFromForm(), { mensaje: o });
+                await guardarBanner(diseno, { mensaje: o });
                 showMessage("Guardado: la próxima vez el mensaje empieza así.", "success");
             } catch (e) {
                 showMessage(e.message || String(e), "error");
@@ -4778,7 +5807,7 @@
             btn.addEventListener("click", () => {
                 $("bn-grad").checked = btn.getAttribute("data-bg-modo") === "degradado";
                 syncCustomUi();
-                refreshBannerPreview();
+                desdeFormulario();
             });
         });
         document.querySelectorAll("[data-head-modo]").forEach((btn) => {
@@ -4787,7 +5816,6 @@
         $("bn-font-all")?.addEventListener("change", () => {
             const v = $("bn-font-all").value;
             TYPO_FONT_IDS.forEach((id) => ensureFontSelectOptions($(id), v));
-            refreshBannerPreview();
         });
         $("bn-font-each")?.addEventListener("change", () => {
             // Al volver a «una sola letra», todos los textos toman la elegida arriba
@@ -4796,19 +5824,17 @@
                 TYPO_FONT_IDS.forEach((id) => ensureFontSelectOptions($(id), v));
             }
             syncCustomUi();
-            refreshBannerPreview();
         });
         ["bn-i-wa", "bn-i-sinpe", "bn-i-tomado"].forEach((id) => {
-            $(id)?.addEventListener("change", () => {
-                syncIconUploadPanels();
-                refreshBannerPreview();
-            });
+            $(id)?.addEventListener("change", syncIconUploadPanels);
         });
+        // Estos oyentes van después de los de cada control: leen el formulario ya ajustado
         $("rifa-banner-form")?.addEventListener("input", () => {
             syncCustomUi();
-            refreshBannerPreview();
+            desdeFormulario();
         });
-        $("rifa-banner-form")?.addEventListener("change", () => refreshBannerPreview());
+        $("rifa-banner-form")?.addEventListener("change", desdeFormulario);
+        $("rifa-banner-form")?.addEventListener("submit", (ev) => ev.preventDefault());
         syncIconUploadPanels();
 
         // Al elegir el archivo se sube solo: no hay un segundo botón «Subir»
@@ -4822,8 +5848,7 @@
             try {
                 $("bn-logo-url").value = await uploadImageToImgBB(file);
                 syncCustomUi();
-                refreshBannerPreview();
-                showMessage("Logotipo listo. Toque «Guardar diseño» para conservarlo.", "success");
+                desdeFormulario();
             } catch (e) {
                 showMessage(e.message || String(e), "error");
             } finally {
@@ -4834,7 +5859,7 @@
         $("bn-logo-clear")?.addEventListener("click", () => {
             $("bn-logo-url").value = "";
             syncCustomUi();
-            refreshBannerPreview();
+            desdeFormulario();
         });
 
         document.querySelectorAll("[data-icon-file]").forEach((input) => {
@@ -4846,8 +5871,8 @@
                 try {
                     $(ICON_URL_IDS[kind]).value = await uploadImageToImgBB(file);
                     syncCustomUi();
-                    refreshBannerPreview();
-                    showMessage("Ícono listo. Toque «Guardar diseño» para conservarlo.", "success");
+                    desdeFormulario();
+                    showMessage("Ícono listo.", "success");
                 } catch (e) {
                     showMessage(e.message || String(e), "error");
                 } finally {
@@ -4859,23 +5884,55 @@
             btn.addEventListener("click", () => {
                 $(ICON_URL_IDS[btn.getAttribute("data-icon-reset")]).value = "";
                 syncCustomUi();
-                refreshBannerPreview();
+                desdeFormulario();
             });
         });
         $("rf-banner-advanced")?.addEventListener("toggle", () => refreshBannerPreview());
 
-        $("rifa-banner-save")?.addEventListener("click", async () => {
+
+        // Editor: tocar la imagen o la lista, controles de la parte y diseños terminados
+        $("rf-share-estilos")?.addEventListener("click", (ev) => {
+            const parte = ev.target.closest("[data-parte]");
+            if (parte) return elegirParte(parte.getAttribute("data-parte"));
+            const accion = ev.target.closest("[data-acc]");
+            if (accion) return cambiarParte(accion.getAttribute("data-acc"), accion.getAttribute("data-val"));
+            const tema = ev.target.closest("#rf-themes [data-theme]");
+            if (tema) {
+                const id = tema.getAttribute("data-theme");
+                cambiarDiseno(aplicarDiseno(diseno, id), { tema: id });
+            }
+        });
+        $("rf-zonas")?.addEventListener("click", (ev) => {
+            const zona = ev.target.closest("[data-parte]");
+            if (zona) elegirParte(zona.getAttribute("data-parte"), true);
+        });
+        $("rf-parte")?.addEventListener("input", (ev) => {
+            if (ev.target.dataset.campo === "titulo") cambiarParte("titulo", ev.target.value);
+        });
+        $("rf-parte")?.addEventListener("change", async (ev) => {
+            const el = ev.target;
+            if (el.dataset.campo === "letra") cambiarParte("letra", el.value);
+            if (el.dataset.campo !== "logo" || !el.files?.[0]) return;
+            const gen = generacion;
+            const rotulo = el.previousElementSibling;
+            rotulo.textContent = "Subiendo…";
             try {
-                await guardarBanner(readBannerFromForm());
-                showMessage("Diseño de la imagen guardado.", "success");
+                const url = await uploadImageToImgBB(el.files[0]);
+                if (gen === generacion) cambiarParte("logo", url);
             } catch (e) {
+                rotulo.textContent = "Subir imagen";
                 showMessage(e.message || String(e), "error");
             }
         });
-
-        $("rifa-banner-reset")?.addEventListener("click", () => {
-            if (!confirm("¿Volver al diseño básico?\nNo se guarda hasta que toque «Guardar diseño».")) return;
-            resetBannerToDefaults();
+        $("rf-parte-cerrar")?.addEventListener("click", () => elegirParte(""));
+        $("rf-deshacer")?.addEventListener("click", deshacer);
+        $("rf-original")?.addEventListener("click", volverAlOriginal);
+        $("rf-diseno-reintentar")?.addEventListener("click", () => void guardarDiseno());
+        $("wz-themes")?.addEventListener("click", (ev) => {
+            const tema = ev.target.closest("[data-theme]");
+            if (!tema) return;
+            wzTheme = tema.getAttribute("data-theme");
+            wzPreview();
         });
 
         // Ajustes
@@ -4953,7 +6010,34 @@
         generacion++;
         epoca++;
         detenerVigilancia();
-        clearTimeout(themeSaveTimer);
+        // Cambio de enlace sin recargar: lo pendiente se envía antes de olvidar la rifa
+        if (api) guardarAlSalir();
+        clearTimeout(disenoTimer);
+        diseno = null;
+        parteElegida = "";
+        pasos = [];
+        pasoClave = "";
+        disenoRev = disenoGuardado = disenoSalida = 0;
+        disenoEnviando = false;
+        estadoGuardado("");
+        vistas.clear();
+        ["rifa-banner-stage", "wz-preview"].forEach((id) => $(id) && liberarCanvas($(id)));
+        ["rf-themes", "wz-themes"].forEach((id) => {
+            const box = $(id);
+            if (!box) return;
+            liberarCanvas(box);
+            box.replaceChildren();
+        });
+        $("rf-zonas")?.replaceChildren();
+        $("rf-parte-body")?.replaceChildren();
+        if ($("rf-parte")) $("rf-parte").hidden = true;
+        $("rf-banner-advanced")?.removeAttribute("open");
+        clearTimeout(hitoTimer);
+        hitoVisto = null;
+        pasoSiguiente = null;
+        if ($("rf-siguiente")) $("rf-siguiente").hidden = true;
+        delete $("rf-sheet-acciones")?.dataset.huella;
+        $("rf-sheet-acciones")?.replaceChildren();
         guardando = false;
         pendiente = null;
         opsSinConfirmar.clear();
@@ -4978,7 +6062,7 @@
         delete $("rf-cobro-form")?.dataset.actual;
         delete $("rf-vend-confirmar")?.dataset.huella;
         $("rf-vend-confirmar")?.replaceChildren();
-        ["rf-tab-badge", "rf-mi-dinero", "rf-cobro-card", "rf-money-conf-wrap"].forEach((id) => $(id) && ($(id).hidden = true));
+        ["rf-leyenda-conf", "rf-tab-badge", "rf-mi-dinero", "rf-cobro-card", "rf-money-conf-wrap"].forEach((id) => $(id) && ($(id).hidden = true));
         $("rf-mi-historial")?.removeAttribute("open");
         const agregar = $("rf-vend-agregar");
         if (agregar) {
@@ -5016,15 +6100,16 @@
             bannerExtras = extrasDe(project?.banner);
             prepararAccesoDirecto();
             fillConfigForm();
-            fillBannerForm();
+            adoptarDiseno(project?.banner);
             wireAdminEvents();
-            themeSwatches("rf-themes", bannerExtras.theme || "", onThemeShare);
+            pintarEditor();
             cargarOpcionesMensaje();
             aplicarRol();
             renderGrid();
             renderLista();
             renderEquipo();
             showAdTab("numeros");
+            iniciarHito();
             iniciarVigilancia();
             finalizeSplash(true);
             if (!esVendedor() && (!bannerExtras.setup?.done || configIncompleta(project))) abrirAsistente();

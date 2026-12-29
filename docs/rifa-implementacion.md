@@ -66,7 +66,7 @@ Publica/despliega el sitio (GitHub Pages) para que los cambios de HTML/JS/CSS es
 
 El hub `#rifa` exige sesión en Chino PC Master con **permiso Rifa** (`permisos.rifa`), configurable desde Admin de usuarios.
 
-El link `#r/<hash>` es **público**: no requiere login del sitio; el hash es el secreto de acceso.
+El enlace `#r/<hash>` es **público**: no requiere iniciar sesión; el hash es el secreto de acceso, tanto el de quien organiza como el de cada vendedor.
 
 ## 5. Uso del hub
 
@@ -85,70 +85,140 @@ El link `#r/<hash>` es **público**: no requiere login del sitio; el hash es el 
 | Lotería Nacional | Domingo (sorteo 7:30 p.m.) |
 | RNG del App | Cualquier día |
 
-## 6. Link de quien organiza (`#r/<hash>`)
+## 6. Tipos de rifa, roles y permisos
 
-Mini app pensada para el teléfono (barra de secciones abajo; pestañas arriba en computadora). El instructivo público para quien organiza está en la página **Rifas Digitales** (`#rifas-digitales`).
+| | Individual | Grupal |
+|---|---|---|
+| Enlaces | Uno, de quien organiza | Uno de quien organiza y uno por vendedor (hasta 50) |
+| Columna `tipo` | vacía o `individual` | `grupal` |
+| Paso de una a otra | Hub → botón «Grupal» (`super_convertir_grupal`). No se puede volver a individual | — |
 
-- **Asistente de primera vez** — nombre, premios, precio y sorteo, SINPE y WhatsApp, estilo de la imagen y pasos para el acceso directo. Aparece mientras `banner_json.setup.done` no sea `true` o falten datos (premio «Por definir», sin precio o sin SINPE); en ese caso no se puede saltar. La fecha del sorteo debe ser de hoy en adelante y a más tardar la `fecha_archivo`.
-- **Rifa nueva desde el hub** — el hub solo pide la hoja y el archivado: «una semana después del sorteo» o «sin fecha». La primera opción guarda la fecha marcadora `2099-12-31`; cuando el cliente elige el sorteo, la fecha real (sorteo + 7 días) la pone el Apps Script al guardar el asistente (versión con ese cambio) o, si no, el hub al cargar la lista. Cambiar el sorteo desde el hub mueve el archivado si seguía siendo sorteo + 7. Como el Apps Script exige premio, modalidad y fecha para crearla, se envían valores de relleno (`premio_1: "Por definir"`, modalidad `RNG`, fecha de hoy, sin precio ni SINPE) que el cliente reemplaza en el asistente.
-- **Sorteo fijo** — modalidad y fecha solo se eligen en el asistente de primer uso; Ajustes y el asistente reabierto los muestran sin poder cambiarlos. Desde el hub, el botón del lápiz en la columna «Sorteo» los cambia (`super_update_project`). El Apps Script (desde esta versión) también ignora modalidad y fecha en `update_config` cuando la rifa ya no tiene el premio de relleno.
-- **Resumen** — vendidos de 100, libres/apartados/pagados, recaudado y por cobrar (precio × números).
-- **Números** — cuadrícula con colores (libre, apartado, pagado) y nombre del comprador; búsqueda y filtros; selección de varios números y hoja «Anotar comprador» (autocompleta compradores existentes).
-- **Compradores** — números agrupados por persona, lo que debe, «Marcar pagado», recordatorio o confirmación de pago por WhatsApp; «Ver todos los números en cuadrícula» (tabla editable y CSV), destacado.
-- **Compartir** — botones rápidos al inicio y al final (compartir imagen y mensaje, descargar imagen, enviar solo texto por WhatsApp, copiar mensaje); imagen 1080×1920 dibujada en canvas con seis estilos de un toque y el editor «Personalizar colores, letras y logotipo» (vista previa en vivo, una letra para todo o una por texto, logotipo que se sube al elegirlo); mensaje armado solo (saludo, despedida y qué incluir; números libres y vendidos sin marcar por defecto). La imagen se muestra en una ventana y cada acción (compartir, guardar en Fotos, descargar, copiar) es un toque nuevo, como exige el iPhone.
-- **Ajustes** — datos de la rifa (incluido el nombre visible; el sorteo se muestra fijo), acceso directo, copiar el enlace privado y volver a abrir el asistente.
-- **Sorteo** — solo si modalidad = RNG; animación ~7 s y exclusión de ganadores previos.
+Al convertirla en grupal se conservan las ventas, el enlace y el diseño. Lo vendido antes figura como «Venta anterior».
 
-**Acceso directo:** la página cambia su manifest por uno propio de la rifa (`start_url` = el link `#r/…`, nombre de la rifa) para que el ícono abra directo esa rifa. En Android Chrome se ofrece el botón de instalación nativo cuando el navegador lo permite; si no, y en iPhone, se muestran los pasos según el teléfono.
+### Qué puede hacer cada quien
 
-**Datos extra en `banner_json`:** además del diseño se guardan `theme` (estilo elegido), `setup` (asistente terminado) y `mensaje` (saludo, despedida y opciones). No requieren cambios en el Apps Script.
+| Acción | Hub (llave maestra) | Organiza | Vende |
+|---|---|---|---|
+| Crear, archivar, reactivar, eliminar, convertir en grupal | Sí | No | No |
+| Cambiar modalidad y fecha del sorteo | Sí | Solo en el asistente | No |
+| Vender un número libre | — | Sí | Sí |
+| Ver nombre y teléfono de un comprador | — | Todos | Solo los de sus ventas |
+| Cambiar o liberar una venta | — | Todas | Las propias, mientras el dinero no esté confirmado ni entregado |
+| Confirmar que llegó un SINPE | — | Sí | No: solo avisa |
+| Registrar o anular entregas de dinero | — | Sí | No: solo ve las suyas |
+| Agregar, editar, desactivar vendedores | — | Sí | No |
+| Editar datos, forma de cobro y diseño de la imagen | — | Sí | No |
+| Compartir imagen y mensaje | — | Con su WhatsApp y SINPE | Con los suyos |
+| Pestaña Sorteo (modalidad `RNG`) | — | Sí | No |
 
-## 7. Modelo de datos
+Los permisos se revisan en el Apps Script (`soloOrganizador_`, `accesoPorHash_`, `vistaRifa_`). Al vendedor nunca le llegan datos de compradores ajenos, enlaces de otros vendedores ni, cuando cada vendedor cobra, el SINPE de quien organiza.
 
-### Hoja `Proyectos`
+## 7. Estados
 
-Columnas: `project_id`, `sheet_name`, `nombre_display`, `hash_admin`, `created_at`, `cantidad_premios`, `premio_1`–`premio_3`, `modalidad`, `fecha_sorteo`, `whatsapp`, `sinpe`, `precio`, `banner_json`, `activo`, `fecha_archivo` (v2, `YYYY-MM-DD` o vacío).
+### Del número
 
-Una rifa está **vigente** si `activo` es verdadero y hoy no es posterior a `fecha_archivo`.
+| En pantalla | `estado` | `dinero` | Significado |
+|---|---|---|---|
+| Libre | `Disponible` | vacío | Se puede vender |
+| Apartado | `Reservado` | vacío | Tiene comprador, falta el pago |
+| Por confirmar | `Reservado` | `avisado` | El vendedor avisó del SINPE; quien organiza debe confirmar |
+| Pagado | `Pagado` | `organizador` | El dinero lo tiene quien organiza |
+| Pagado | `Pagado` | `vendedor` | Lo tiene el vendedor y debe entregarlo |
+| Pagado | `Pagado` | vacío | Individual, o venta anterior: cuenta como de quien organiza |
+| Vendido | `Vendido` | vacío | Solo lo ve un vendedor, en números de otra persona. No se guarda en la hoja |
 
-### Hoja por rifa (`sheet_name`)
+Cada estado tiene un icono fijo, siempre con su palabra; los iconos se definen una vez en `rifa.html` (`rf-i-*`) y se pintan con `icono()`.
 
-| numero | estado | nombre | telefono | contacto |
-|--------|--------|--------|----------|----------|
-| 00–99 | Disponible / Reservado / Pagado | … | … | … |
+### Del dinero en las grupales (`cobro`)
 
-## 8. Acciones API (POST JSON)
+- **Todo llega al SINPE de quien organiza** (`organizador` o vacío): el vendedor elige «Apartado», «Ya hizo el SINPE» (queda por confirmar) o «Me pagó en efectivo» (lo debe entregar).
+- **Cada vendedor cobra** (`vendedor`): el vendedor elige «Apartado» o «Pagado» y luego entrega. Imagen, mensaje y recordatorios llevan el SINPE de quien vendió.
+- Cambiar la forma no modifica las ventas ya hechas.
+- Por entregar = cobrado − entregas no anuladas. Una entrega no se borra: se marca `anulada`.
 
-Auth hub: `masterPin`. Auth admin: `hash`.
+### Del vendedor
 
-- `super_list_projects` (v2: `include_inactive: true` devuelve también las archivadas, con `vencida` y `archive_supported`), `super_create_project` (v2: `fecha_archivo`), `super_get_project`, `super_update_project` (v2: `fecha_archivo`), `super_delete_project` (`hard: false` archiva, `hard: true` elimina)
-- `super_reactivate_project` (v2): `project_id`, `fecha_archivo` (`""` = sin fecha)
-- `resolve_by_hash` / `get_project_data`
-- `update_numbers`, `update_config`, `update_banner`
-- `ping`
+Activo o desactivado. Con el enlace desactivado ya no entra ni guarda; sus ventas y su dinero por entregar se conservan. «Enlace nuevo» invalida el anterior.
 
-Respuesta exitosa: `{ "status": "SUCCESS", "data": { … } }`.
+### Del guardado
 
-## 9. Checklist de prueba
+- **Al día**: la pantalla consulta cambios con `novedades` y se actualiza sin cerrar ni borrar lo que se escribe.
+- **Guardando…**: los botones quedan bloqueados; un doble toque envía una sola vez.
+- **Intentar de nuevo**: no hubo respuesta. Se reenvía la misma operación (`op`), que no se duplica.
+- **Choque**: otra persona vendió ese número. No se guarda nada, se conserva lo escrito y se ofrecen números libres.
 
-- [ ] `CPM_RIFA_GAS_URL` responde a `ping`
-- [ ] Hub lista proyectos con la llave correcta y rechaza llave incorrecta
-- [ ] Crear rifa Chances con fecha martes/viernes OK; domingo falla
-- [ ] Link `#r/…` abre Cuadrícula sin login
-- [ ] Reservar/pagar números y ver reflejo en Lista y Sheet
-- [ ] Descargar CSV y JPG del banner
-- [ ] Modalidad RNG muestra pestaña Sorteo y sortea sin repetir ganadores
+### De la rifa
+
+Sin configurar (abre el asistente) → vigente → completa (100 vendidos) → archivada (`activo` falso o `fecha_archivo` vencida: los enlaces dejan de abrir).
+
+## 8. Pantallas del enlace `#r/<hash>`
+
+- **Asistente de primera vez** — nombre, premios, precio y sorteo, SINPE y WhatsApp, diseño de la imagen y acceso directo. Aparece mientras `banner_json.setup.done` no sea `true` o falten datos. La fecha del sorteo es de hoy en adelante y a más tardar la `fecha_archivo`.
+- **Rifa nueva desde el hub** — el hub pide la hoja, el tipo y el archivado. «Una semana después del sorteo» guarda la fecha marcadora `2099-12-31`, que se reemplaza por sorteo + 7 días al terminar el asistente. Premio, modalidad y fecha llevan valores de relleno que el cliente reemplaza.
+- **Sorteo fijo** — modalidad y fecha solo se eligen en el asistente; después se cambian desde el hub.
+- **Números** — resumen de ventas y dinero, franja de **siguiente paso** (una sola cosa: confirmar, cobrar, recibir o entregar, compartir), búsqueda, filtros y cuadrícula.
+  - Tocar un número libre abre «Vender el N»: nombre, teléfono, nota y un botón por forma de pago, que guarda de una vez. «+ Otro número» agrega números a la misma venta.
+  - Tocar un número vendido abre su ficha: cobrar, recordar o enviar comprobante, y «Cambiar datos» (estado, quién recibió el dinero, comprador, liberar, elegir varios).
+  - Después de vender o cobrar aparece «Listo», con el comprobante por WhatsApp.
+- **Compradores** — números por persona, lo que debe, cobro en un toque, recordatorio y comprobante; filtro por vendedor; «Ver todos los números en cuadrícula» (tabla y CSV). El vendedor ve además «Mi dinero».
+- **Equipo** (organizador de grupal) — pagos por confirmar, totales, y cada vendedor con sus ventas, su cuenta, entregas, enlace y WhatsApp.
+- **Compartir** — imagen 1080×1920 y mensaje, con botones rápidos. La imagen se muestra en una ventana y cada acción es un toque nuevo, como exige el iPhone.
+  - Diseños terminados, paletas y edición por partes (título, premios, números, precio y fecha, contacto, fondo) al tocar la imagen.
+  - Se guarda solo; «Deshacer» y «Volver al diseño original». «Opciones avanzadas» conserva el control detallado.
+  - `estilo: "moderno"` indica un diseño nuevo. Sin ese campo se dibuja el diseño clásico, idéntico al de antes.
+- **Ajustes** — datos de la rifa, forma de cobro (grupal), acceso directo, enlace privado y asistente.
+- **Sorteo** — solo con modalidad `RNG`: animación de 7 s, sin repetir ganadores mientras la página siga abierta. El resultado no se guarda.
+- **Avisos de avance** — al llegar a 25, 50, 75 y 100 vendidos, una vez por enlace y teléfono (`localStorage`, clave `cpm_rifa_hito_<hash>`). Esperan a que no haya nada abierto. Al llegar a 100 se ofrece la imagen «¡Vendida completa!».
+
+**Acceso directo:** la página cambia su manifest por uno propio de la rifa (`start_url` = el enlace `#r/…`). En Android Chrome se ofrece el botón nativo; si no, y en iPhone, se muestran los pasos.
+
+## 9. Modelo de datos
+
+Las columnas nuevas siempre van al final y se crean solas. Se localizan por nombre, no por posición (salvo A–E de cada rifa).
+
+- **`Proyectos`**: `project_id`, `sheet_name`, `nombre_display`, `hash_admin`, `created_at`, `cantidad_premios`, `premio_1`–`premio_3`, `modalidad`, `fecha_sorteo`, `whatsapp`, `sinpe`, `precio`, `banner_json`, `activo`, `fecha_archivo`, `tipo`, `cobro`, `cobro_desde`.
+- **Una hoja por rifa**: `numero`, `estado`, `nombre`, `telefono`, `contacto`, `precio_venta`, `vendido_en`, `pagado_en`, `op_id`, `vendedor`, `dinero`. Cada venta conserva su precio aunque luego cambie el de la rifa.
+- **`Vendedores de rifas`**: `vendedor_id`, `project_id`, `nombre`, `whatsapp`, `hash`, `activo`, `creado_en`, `op_id`, `sinpe` (vacío = su WhatsApp).
+- **`Entregas de rifas`**: `entrega_id`, `project_id`, `vendedor_id`, `monto`, `fecha`, `anulada`, `op_id`.
+
+`banner_json` guarda el diseño y además `theme`, `setup` (asistente terminado), `mensaje` (saludo, despedida y qué incluir), `estilo` y `original` (el diseño previo al editor nuevo).
+
+## 10. Acciones API (POST JSON)
+
+Las escrituras pasan por un candado (`conBloqueo_`) y se confirman al terminar.
+
+| Acción | Acceso |
+|---|---|
+| `ping` | Libre |
+| `super_list_projects`, `super_create_project`, `super_get_project`, `super_update_project`, `super_delete_project` (`hard: false` archiva), `super_reactivate_project`, `super_convertir_grupal` | `masterPin` |
+| `resolve_by_hash` / `get_project_data`, `novedades` | Cualquier enlace vigente |
+| `update_numbers` (`listaCambios` con `rev`, `op`, `dinero`) | Organiza o vende, con las reglas del punto 6 |
+| `update_config`, `update_banner` | Organiza |
+| `vendedor_agregar`, `vendedor_cambiar`, `entrega_registrar`, `entrega_anular` | Organiza, solo en grupales |
+
+Respuesta exitosa: `{ "status": "SUCCESS", "data": { … } }`. Errores con código: `CONFLICTO` (trae los números actuales), `PERMISO`, `MONTO`.
+
+**Publicar:** primero el Apps Script (nueva versión sobre la misma implementación), que debe funcionar con la página anterior; después la página, subiendo las versiones de caché de `index.html`.
+
+## 11. Lista de prueba
+
+Con el emulador local, nunca contra el Apps Script real:
+
+- [ ] Vender, cobrar y enviar comprobante: individual, organiza, y vende en las dos formas de cobro
+- [ ] Doble toque, internet lento, respuesta perdida y «Intentar de nuevo» sin duplicar
+- [ ] Dos personas venden el mismo número: gana una, la otra conserva lo escrito
+- [ ] Un vendedor no ve compradores ajenos ni cambia lo confirmado o entregado
+- [ ] Enlace desactivado, cambiado o inexistente muestra un mensaje claro
+- [ ] Rifa anterior al cambio: mismas ventas y misma imagen
+- [ ] Entrega total, parcial y anulada; ninguna se repite con doble toque
+- [ ] Editor de la imagen: guardado, error y reintento, Deshacer, volver al original
+- [ ] Avisos de avance una sola vez y sin tapar lo que está abierto
 - [ ] Rifa nueva abre el asistente; al terminarlo no vuelve a aparecer
-- [ ] Compartir genera la imagen y el mensaje con los números libres actuales
-- [ ] (v2) Crear con archivado y ver la fecha en Activas; rifa vencida no abre su link y aparece en Archivadas
-- [ ] (v2) Reactivar con fecha nueva y sin fecha; eliminar una archivada
+- [ ] Hub: llave incorrecta rechazada, archivar, reactivar y convertir en grupal
 
-## Archivos tocados en el sitio
+## Archivos
 
-- `rifa.html`, `assets/rifa.js`, `assets/rifa-api.js`
-- `rifas-digitales.html` (instructivo público) e `imagenes/rifas/` (capturas con datos de demostración)
-- `assets/gas-rifa-Código.js.txt`
-- `assets/app.js` (rutas `#r/` y carga de scripts)
-- `index.html` (`CPM_RIFA_GAS_URL`)
-- `style.css` (hub + admin)
-- `docs/rifa-implementacion.md` (este documento)
+- `rifa.html`, `assets/rifa.js`, `assets/rifa-api.js`, `style.css` (hub y enlace)
+- `assets/gas-rifa-Código.js.txt` (Apps Script)
+- `assets/app.js` (rutas `#r/`), `index.html` (`CPM_RIFA_GAS_URL` y versiones de caché)
+- `rifas-digitales.html` e `imagenes/rifas/` (guía pública, con datos de demostración)

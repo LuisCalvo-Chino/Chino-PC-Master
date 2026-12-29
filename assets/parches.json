@@ -1,6 +1,6 @@
 {
     "_comentario": "Bitácora pública de Chino PC Master. Un parche por día: si ya existe el parche del día, se le agregan los cambios y se actualiza su hora a la más reciente; si no, se agrega un objeto al INICIO del arreglo «parches» (el más reciente arriba). Campos: fecha (ISO con zona -06:00), producto (id de la lista «productos», o un arreglo de ids si ese día se tocaron varias áreas), titulo, resumen y cambios[] con tipo nuevo | mejorado | corregido | nota; en un parche de varias áreas, cada cambio lleva también su «producto». Escribe en lenguaje de usuario: qué cambia para quien usa la herramienta.",
-    "actualizado": "2026-12-29T06:31:00-06:00",
+    "actualizado": "2026-12-29T09:16:00-06:00",
     "productos": [
         {
             "id": "angeles",
@@ -48,11 +48,35 @@
     "parches": [
         {
             "id": "2026-12-29-rifa-ventas-protegidas",
-            "fecha": "2026-12-29T06:31:00-06:00",
+            "fecha": "2026-12-29T09:16:00-06:00",
             "producto": "rifa",
-            "titulo": "Las ventas de su rifa quedan protegidas y la pantalla se actualiza sola",
-            "resumen": "Varias personas pueden vender al mismo tiempo: cada número queda para quien lo anotó primero, y los demás ven el cambio en su teléfono.",
+            "titulo": "Vender es más rápido, la imagen de su rifa estrena diseños y sus ventas quedan protegidas",
+            "resumen": "Anote una venta en tres toques, elija entre 8 diseños para su imagen y venda con otras personas al mismo tiempo: cada número queda para quien lo anotó primero.",
             "cambios": [
+                {
+                    "tipo": "nuevo",
+                    "texto": "Ocho diseños terminados para la imagen de su rifa. Toque una parte de la imagen para cambiar solo esa parte."
+                },
+                {
+                    "tipo": "nuevo",
+                    "texto": "La imagen se guarda sola, con «Deshacer» y «Volver al diseño original». Las imágenes que ya tenía se ven igual hasta que usted las cambie."
+                },
+                {
+                    "tipo": "nuevo",
+                    "texto": "Una franja le muestra el siguiente paso de su rifa, por ejemplo a cuántas personas les puede cobrar."
+                },
+                {
+                    "tipo": "nuevo",
+                    "texto": "La rifa le avisa al llegar a 25, 50, 75 y 100 números vendidos. Con los 100, le prepara la imagen «¡Vendida completa!» para compartir."
+                },
+                {
+                    "tipo": "mejorado",
+                    "texto": "Vender es más rápido: toque el número, escriba el nombre y elija apartado o pagado. Al terminar puede enviar el comprobante con un toque."
+                },
+                {
+                    "tipo": "mejorado",
+                    "texto": "Cada estado de un número tiene su icono y su palabra, para reconocerlo sin depender del color."
+                },
                 {
                     "tipo": "nuevo",
                     "texto": "Si otra persona ya vendió el número, la rifa le avisa «El 25 ya se vendió» y le muestra números libres para elegir. Lo que usted escribió se conserva."
