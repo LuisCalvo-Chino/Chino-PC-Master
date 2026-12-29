@@ -394,6 +394,10 @@
     margin-top: 40px;
 }
 
+#angeles-secretos .as-video + .as-split {
+    margin-top: 48px;
+}
+
 #angeles-secretos .as-video video {
     display: block;
     width: 100%;
