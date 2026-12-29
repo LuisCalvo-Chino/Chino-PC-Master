@@ -68,6 +68,7 @@
     let filtroVendio = "todos";
     let vendOcupado = false;
     let vendOp = null; // { firma, op } del último «Agregar vendedor» sin confirmar
+    let entregaOp = null; // { firma, op } de la última entrega sin confirmar
     let seleccion = new Set();
     let rngWinners = [];
     let rngBusy = false;
@@ -350,7 +351,8 @@
             vendido_en: row.vendido_en || "",
             pagado_en: row.pagado_en || "",
             op: String(row.op || ""),
-            vendedor: String(row.vendedor || "")
+            vendedor: String(row.vendedor || ""),
+            dinero: String(row.dinero || "")
         });
         (list || []).forEach((row) => {
             map[pad2(row.numero != null ? row.numero : "")] = fila(row);
@@ -1193,7 +1195,7 @@
 
     function descargarCsv() {
         const grupal = esGrupal();
-        const lines = ["numero,estado,nombre,telefono,contacto,precio" + (grupal ? ",vendedor,vendido_en" : "")];
+        const lines = ["numero,estado,nombre,telefono,contacto,precio" + (grupal ? ",vendedor,vendido_en" : "") + (dineroActivo() ? ",dinero" : "")];
         for (let i = 0; i < 100; i++) {
             const n = pad2(i);
             const info = datos[n] || {};
@@ -1202,6 +1204,14 @@
             if (grupal) {
                 const vendido = info.estado && info.estado !== "Disponible";
                 fila.push(vendido ? nombreVendedor(claveVendedor(info)) : "", vendido ? info.vendido_en || "" : "");
+            }
+            if (dineroActivo()) {
+                let dinero = "";
+                if (esPorConfirmar(info)) dinero = "Por confirmar";
+                else if (info.estado === "Pagado") {
+                    dinero = info.dinero === "vendedor" ? `Lo tiene ${nombreVendedor(claveVendedor(info))}` : "Lo tengo";
+                }
+                fila.push(dinero);
             }
             const cells = fila.map((c) => `"${String(c).replace(/"/g, '""')}"`);
             lines.push(cells.join(","));
@@ -2337,7 +2347,10 @@
             const apartados = g.nums.filter((x) => x.estado === "Reservado").map((x) => x.n);
             const pagados = g.nums.filter((x) => x.estado === "Pagado").map((x) => x.n);
             const debe = apartados.reduce((s, n) => s + precioDe(datos[n]), 0);
-            return Object.assign(g, { apartados, pagados, debe });
+            // «pend» es lo que de verdad falta cobrar; fuera de las grupales es igual a «apartados»
+            const avisados = apartados.filter((n) => esPorConfirmar(datos[n]));
+            const pend = apartados.filter((n) => !avisados.includes(n));
+            return Object.assign(g, { apartados, pagados, debe, avisados, pend });
         });
     }
 
@@ -2414,7 +2427,11 @@
         const money = $("rf-money");
         if (money) money.hidden = !(precioNumero() || pagado || porCobrar);
         $("rf-money-paid").textContent = colones(pagado);
-        $("rf-money-due").textContent = colones(porCobrar);
+        // Al vendedor lo que está por confirmar se le muestra aparte: ya no lo tiene que cobrar
+        const porConf = esVendedor() ? sumaPrecios(Object.keys(datos).filter((n) => esPorConfirmar(datos[n]))) : 0;
+        $("rf-money-due").textContent = colones(porCobrar - porConf);
+        $("rf-money-conf-wrap").hidden = !porConf;
+        $("rf-money-conf").textContent = colones(porConf);
     }
 
     /* ---------- Pestañas ---------- */
@@ -2466,12 +2483,14 @@
             btn.type = "button";
             btn.className = "rf-num estado-" + estado.toLowerCase();
             btn.dataset.num = n;
+            const porConfirmar = esPorConfirmar(info);
+            if (porConfirmar) btn.classList.add("is-avisado");
             if (seleccion.has(n)) btn.classList.add("is-selected");
             if (!coincideFiltro(n, info)) btn.classList.add("is-dim");
             const ajeno = estado === "Vendido";
             const quien = ajeno ? "Vendido" : info.nombre ? info.nombre.trim().split(/\s+/)[0] : "";
             btn.innerHTML = `<span class="rf-num__n">${n}</span>${quien ? `<span class="rf-num__who">${escapeHtml(quien)}</span>` : ""}`;
-            const estadoTxt = ajeno ? "vendido" : estado === "Pagado" ? "pagado" : estado === "Reservado" ? "apartado" : "libre";
+            const estadoTxt = ajeno ? "vendido" : porConfirmar ? "por confirmar" : estado === "Pagado" ? "pagado" : estado === "Reservado" ? "apartado" : "libre";
             btn.setAttribute("aria-label", `${n}, ${estadoTxt}${info.nombre ? " por " + info.nombre : ""}`);
             if (!ajeno) btn.setAttribute("aria-pressed", String(seleccion.has(n)));
             frag.appendChild(btn);
@@ -2526,6 +2545,7 @@
             save.textContent = e === "Disponible" ? "Liberar" : "Guardar";
             save.classList.toggle("rifa-btn--danger", e === "Disponible");
         }
+        syncHojaDinero();
     }
 
     function openModal(id) {
@@ -2547,8 +2567,9 @@
     }
 
     function difiere(a, b) {
-        return ["estado", "nombre", "telefono", "contacto"].some(
-            (k) => String(a[k] || "").trim() !== String(b[k] || "").trim()
+        // «dinero» solo cuenta cuando se está enviando: la lista completa no lo maneja
+        return ["estado", "nombre", "telefono", "contacto", "dinero"].some(
+            (k) => (k !== "dinero" || k in a) && String(a[k] || "").trim() !== String(b[k] || "").trim()
         );
     }
 
@@ -2612,10 +2633,74 @@
             .map((n) => {
                 const d = hoja.vistas[n];
                 const e = d.estado === "Pagado" ? "pagado" : "apartado";
+                const texto = esPorConfirmar(d) ? "Por confirmar" : e;
                 const venta = esGrupal() ? ` <small>· ${escapeHtml(textoVenta(d))}</small>` : "";
-                return `<div><span class="rf-dot rf-dot--${e}"></span><strong>${n}</strong> — ${escapeHtml(d.nombre)} <small>(${e})</small>${venta}</div>`;
+                return `<div><span class="rf-dot rf-dot--${e}"></span><strong>${n}</strong> — ${escapeHtml(d.nombre)} <small>(${texto})</small>${venta}</div>`;
             })
             .join("");
+        pintarDinero();
+    }
+
+    /* ---------- Dinero en la hoja (rifa grupal) ---------- */
+    /** Números de la hoja a los que se les pregunta quién recibió el dinero. */
+    function ventasConDinero() {
+        if (!hoja || !dineroActivo()) return [];
+        return hoja.nums.filter((n) => ventaDeVendedor(hoja.vistas[n]) && !bloqueada(hoja.vistas[n]));
+    }
+
+    /** "" = hay que elegir: la venta es de antes de cambiar la forma de cobro y sigue sin pagar. */
+    function dineroPorDefecto(info) {
+        if (info.dinero === "vendedor" || info.dinero === "organizador") return info.dinero;
+        if (info.dinero === "avisado" || info.estado === "Pagado") return "organizador";
+        if (info.estado !== "Disponible" && anteriorAlCambio(info)) return "";
+        return project.cobro;
+    }
+
+    function pintarDinero() {
+        const box = $("rf-dinero-opts");
+        if (!box) return;
+        const nums = ventasConDinero();
+        if (nums.length) {
+            const defectos = new Set(nums.map((n) => dineroPorDefecto(hoja.vistas[n])));
+            const marcado = hoja.elegido || (defectos.size === 1 ? [...defectos][0] : "");
+            const nombres = new Set(nums.map((n) => nombreVendedor(claveVendedor(hoja.vistas[n]))));
+            const opciones = esVendedor()
+                ? [["vendedor", "Yo", ""], ["organizador", "Quien organiza", "Queda por confirmar"]]
+                : [["organizador", "Yo", ""], ["vendedor", nombres.size === 1 ? [...nombres][0] : "El vendedor de cada número", ""]];
+            box.innerHTML = opciones
+                .map(
+                    ([valor, texto, nota]) =>
+                        `<label class="rf-radio-card"><input type="radio" name="rf-dinero" value="${valor}"${valor === marcado ? " checked" : ""} /><span><strong>${escapeHtml(texto)}</strong>${nota ? `<small>${nota}</small>` : ""}</span></label>`
+                )
+                .join("");
+        } else {
+            box.replaceChildren();
+        }
+        syncHojaDinero();
+    }
+
+    function syncHojaDinero() {
+        const activo = !!hoja && dineroActivo();
+        const cerrados = activo ? hoja.nums.filter((n) => bloqueada(hoja.vistas[n])) : [];
+        const todos = cerrados.length > 0 && cerrados.length === hoja.nums.length;
+        const bloqueo = $("rf-sheet-bloqueo");
+        bloqueo.hidden = !cerrados.length;
+        bloqueo.textContent = cerrados.length
+            ? `${elNumeros(cerrados)} ya ${cerrados.length > 1 ? "están pagados y confirmados" : "está pagado y confirmado"}. Pida el cambio a quien organiza la rifa.`
+            : "";
+        $("rf-sheet-como").hidden = todos;
+        document.querySelector("#rf-sheet .rf-estado").hidden = todos;
+        $("rf-sheet-fields").hidden = todos || sheetEstado === "Disponible" || !!hoja?.mixta;
+        $("rifa-sel-guardar").hidden = todos;
+        $("rf-sheet-dinero").hidden = !(sheetEstado === "Pagado" && ventasConDinero().length);
+        const avisado = activo && sheetEstado === "Reservado" && hoja.nums.some((n) => esPorConfirmar(hoja.vistas[n]));
+        const aviso = $("rf-sheet-aviso");
+        aviso.hidden = !avisado;
+        aviso.textContent = !avisado
+            ? ""
+            : hoja.tocoApartado
+              ? "Se quita el aviso de pago."
+              : "Sigue por confirmar. Toque «Apartado» para quitar el aviso.";
     }
 
     function abrirHoja() {
@@ -2630,7 +2715,7 @@
             showMessage("Espere un momento, estamos guardando.", "info");
             return;
         }
-        hoja = { nums, vistas: {}, mixta: false, choque: false };
+        hoja = { nums, vistas: {}, mixta: false, choque: false, elegido: "", tocoApartado: false };
         nums.forEach((n) => (hoja.vistas[n] = Object.assign({}, datos[n])));
         const tomados = nums.filter((n) => datos[n].estado !== "Disponible");
         // Prellenar si todos los tomados son de la misma persona
@@ -2644,8 +2729,9 @@
         $("rifa-sel-tel").value = de ? de.telefono : "";
         $("rifa-sel-contacto").value = de ? de.contacto : "";
         $("rf-sheet-mixta").hidden = !hoja.mixta;
-        const estados = new Set(tomados.map((n) => datos[n].estado));
-        const estado = tomados.length === nums.length && estados.size === 1 ? [...estados][0] : "Reservado";
+        const editables = nums.filter((n) => !bloqueada(datos[n]));
+        const estados = new Set(editables.map((n) => datos[n].estado));
+        const estado = estados.size === 1 && !estados.has("Disponible") ? [...estados][0] : "Reservado";
         setSheetEstado(previo ? previo.estado : estado);
         pintarCabeceraHoja();
         pintarChoque(null);
@@ -2752,7 +2838,9 @@
                 const como =
                     d.estado === "Disponible"
                         ? "libre"
-                        : `${d.estado === "Pagado" ? "pagado" : "apartado"}${d.nombre ? " por " + d.nombre : ""}`;
+                        : esPorConfirmar(d)
+                          ? `por confirmar${d.nombre ? " de " + d.nombre : ""}`
+                          : `${d.estado === "Pagado" ? "pagado" : "apartado"}${d.nombre ? " por " + d.nombre : ""}`;
                 box.appendChild(crear("p", "", `Ahora el ${n} está ${como}.`));
             });
             box.appendChild(boton("Ver cómo quedó", "rifa-btn rifa-btn--sm", abrirHoja));
@@ -2809,7 +2897,14 @@
         const nombre = $("rifa-sel-nombre").value.trim();
         const telefono = $("rifa-sel-tel").value.trim();
         const contacto = $("rifa-sel-contacto").value.trim();
-        const { nums, vistas, mixta } = hoja;
+        const { vistas, mixta, elegido, tocoApartado } = hoja;
+        const nums = hoja.nums.filter((n) => !bloqueada(vistas[n]));
+        if (!nums.length) return;
+        const conDinero = estado === "Pagado" ? ventasConDinero() : [];
+        if (!elegido && conDinero.some((n) => !dineroPorDefecto(vistas[n]))) {
+            showMessage("Elija quién recibió el dinero.", "error");
+            return;
+        }
         const libres = nums.filter((n) => vistas[n].estado === "Disponible");
         if (mixta && estado !== "Disponible" && libres.length) {
             const varios = libres.length > 1;
@@ -2833,7 +2928,15 @@
                         : mixta
                           ? { nombre: v.nombre, telefono: v.telefono, contacto: v.contacto }
                           : { nombre, telefono, contacto };
-                return Object.assign({ num, estado }, persona, { rev: v.rev });
+                const c = Object.assign({ num, estado }, persona, { rev: v.rev });
+                if (conDinero.includes(num)) {
+                    const d = elegido || dineroPorDefecto(v);
+                    // En lo ya pagado solo se envía si cambia quién tiene el dinero
+                    if (v.estado !== "Pagado" || d !== (v.dinero || "organizador")) c.dinero = d;
+                } else if (estado === "Reservado" && tocoApartado && esPorConfirmar(v)) {
+                    c.dinero = "";
+                }
+                return c;
             })
             .filter((c) => difiere(c, vistas[c.num]));
         if (!cambios.length) {
@@ -2844,7 +2947,7 @@
         }
         if (!cambiosDelicados(cambios, vistas).every((d) => confirm(d.pregunta))) return;
         const estadoTxt = { Pagado: ["pagado", "pagados"], Reservado: ["apartado", "apartados"], Disponible: ["libre", "libres"] }[estado];
-        const okMsg =
+        let okMsg =
             nums.length === 1
                 ? `El número ${nums[0]} quedó ${estadoTxt[0]}.`
                 : `Los números ${listaNumerosTexto(nums)} quedaron ${estadoTxt[1]}.`;
@@ -2867,6 +2970,12 @@
         closeModal("rf-sheet");
         seleccion.clear();
         refrescarVistas();
+        if (estado !== "Disponible" && nums.every((n) => esPorConfirmar(datos[n]))) {
+            okMsg =
+                nums.length === 1
+                    ? `El número ${nums[0]} quedó por confirmar.`
+                    : `Los números ${listaNumerosTexto(nums)} quedaron por confirmar.`;
+        }
         showMessage(okMsg, "success");
     }
 
@@ -2932,6 +3041,7 @@
                     if (gen !== generacion) return false;
                     datos = numerosFromApi((res.data || res).numeros);
                     tomarVendedores(res.data || res);
+                    tomarCuentas(res.data || res);
                     marcarAlDia();
                     return true;
                 } catch (e) {
@@ -2940,6 +3050,7 @@
                     if (e.code !== "CONFLICTO" || !e.data?.numeros) throw e;
                     datos = numerosFromApi(e.data.numeros);
                     tomarVendedores(e.data);
+                    tomarCuentas(e.data);
                     const choques = (e.data.conflictos || []).map(pad2);
                     // Si el choque es con una venta propia que sí llegó, se reenvía sobre ella
                     const propio = !reenviado && choques.length && choques.every((n) => opsSinConfirmar.has(datos[n].op));
@@ -2969,6 +3080,7 @@
         renderEquipo();
         if (!$("rf-share-preview")?.closest("[hidden]")) refreshBannerPreview();
         renderMensaje();
+        syncCobro();
         revisarHoja();
     }
 
@@ -3131,6 +3243,99 @@
         if (Array.isArray(d?.vendedores)) vendedores = d.vendedores;
     }
 
+    /** En las grupales cada guardado trae las cuentas al día dentro de los datos de la rifa. */
+    function tomarCuentas(d) {
+        if (d?.project?.cobro && d.project.tipo === "grupal") aplicarProyecto(d.project);
+    }
+
+    /* ---------- Dinero (rifa grupal; con un Apps Script viejo no llega «cobro») ---------- */
+    function dineroActivo() {
+        return !!project?.cobro && project.tipo === "grupal" && (esVendedor() || Array.isArray(vendedores));
+    }
+
+    function esPorConfirmar(info) {
+        return info?.estado === "Reservado" && info.dinero === "avisado" && dineroActivo();
+    }
+
+    /** Al vendedor no le llega su propio id: todo lo que no es ajeno es suyo. */
+    function ventaDeVendedor(info) {
+        if (esVendedor()) return info.estado !== "Vendido";
+        return !!info.vendedor && info.vendedor !== "organizador";
+    }
+
+    /** Pagado que el vendedor ya no puede tocar. */
+    function bloqueada(info) {
+        return esVendedor() && dineroActivo() && info.estado === "Pagado" && info.dinero !== "vendedor";
+    }
+
+    function anteriorAlCambio(info) {
+        return !!project.cobro_desde && String(info.vendido_en || "") < project.cobro_desde;
+    }
+
+    function sumaPrecios(nums) {
+        return nums.reduce((t, n) => t + precioDe(datos[n]), 0);
+    }
+
+    /** Ajustes y campos que dependen de la forma de cobro. */
+    function syncCobro() {
+        const card = $("rf-cobro-card");
+        if (!card) return;
+        const ver = dineroActivo() && !esVendedor();
+        card.hidden = !ver;
+        $("rf-vend-sinpe-wrap").hidden = !(ver && project.cobro === "vendedor");
+        if (!ver) return;
+        const form = $("rf-cobro-form");
+        const marcado = form.querySelector("input:checked")?.value;
+        // Una elección sin guardar no se pisa
+        if (!marcado || marcado === form.dataset.actual) form.querySelector(`input[value="${project.cobro}"]`).checked = true;
+        form.dataset.actual = project.cobro;
+    }
+
+    /** Con ventas anotadas, cambiar la forma se confirma con las cifras de hoy. */
+    function confirmarCobro(nuevo) {
+        if (nuevo === project.cobro || !numerosVendidos().length) return true;
+        const siguen = numerosVendidos().filter(
+            (n) => datos[n].estado === "Reservado" && ventaDeVendedor(datos[n]) && !esPorConfirmar(datos[n])
+        );
+        const deben = vendedores.reduce((t, v) => t + Math.max(0, v.cuenta?.por_entregar || 0), 0);
+        const nombre = nuevo === "vendedor" ? "Cada vendedor cobra y me entrega" : "Todo llega a mi SINPE";
+        return confirm(
+            [
+                `¿Cambiar a «${nombre}»?`,
+                "Lo ya pagado no cambia: cada pago conserva quién lo recibió.",
+                `Siguen la forma nueva: ${siguen.length} ${siguen.length === 1 ? "número apartado" : "números apartados"} (${colones(sumaPrecios(siguen))}).`,
+                `Los vendedores tienen ${colones(deben)} por entregar; eso sigue pendiente.`,
+                "Pídales que vuelvan a compartir su imagen, porque cambia el SINPE."
+            ].join("\n")
+        );
+    }
+
+    async function guardarCobro() {
+        const form = $("rf-cobro-form");
+        const cobro = form.querySelector("input:checked")?.value;
+        if (!cobro || !dineroActivo()) return;
+        if (!confirmarCobro(cobro)) {
+            form.querySelector(`input[value="${project.cobro}"]`).checked = true;
+            return;
+        }
+        const btn = $("rf-cobro-guardar");
+        const gen = generacion;
+        btn.disabled = true;
+        try {
+            epoca++;
+            const res = await api.post({ action: "update_config", hash: adminHash, config: { cobro } });
+            if (gen !== generacion) return;
+            epoca++;
+            aplicarProyecto(Object.assign({}, project, res.data?.project || { cobro }));
+            refrescarVistas();
+            showMessage("Forma de cobro guardada.", "success");
+        } catch (e) {
+            if (gen === generacion) showMessage(e.message || String(e), "error");
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
     function vendedorPorId(id) {
         return (vendedores || []).find((v) => v.id === id);
     }
@@ -3191,6 +3396,7 @@
         tab.parentElement.classList.toggle("rf-tabs--equipo", grupal);
         $("rf-buyer-vendio-wrap").hidden = !grupal;
         if (!grupal) filtroVendio = "todos";
+        syncCobro();
         if (document.querySelector(".rf-tab.is-active[hidden]")) showAdTab("numeros");
     }
 
@@ -3212,7 +3418,7 @@
 
     /** Vendidos, cobrado y falta cobrar por vendedor; la suma es la del resumen principal. */
     function cifrasVendedores() {
-        const vacia = () => ({ vendidos: 0, cobrado: 0, falta: 0 });
+        const vacia = () => ({ vendidos: 0, cobrado: 0, falta: 0, tengo: 0, avisado: 0 });
         const total = vacia();
         const por = new Map();
         numerosVendidos().forEach((n) => {
@@ -3221,8 +3427,13 @@
             if (!por.has(clave)) por.set(clave, vacia());
             [total, por.get(clave)].forEach((c) => {
                 c.vendidos++;
-                if (info.estado === "Pagado") c.cobrado += precioDe(info);
-                else if (info.estado === "Reservado") c.falta += precioDe(info);
+                if (info.estado === "Pagado") {
+                    c.cobrado += precioDe(info);
+                    if (info.dinero !== "vendedor") c.tengo += precioDe(info);
+                } else if (info.estado === "Reservado") {
+                    if (esPorConfirmar(info)) c.avisado += precioDe(info);
+                    else c.falta += precioDe(info);
+                }
             });
         });
         return { total, por, de: (clave) => por.get(clave) || vacia() };
@@ -3231,13 +3442,203 @@
     const CIFRAS_HTML =
         '<div class="rf-money"><div><span>Vendidos</span><strong data-cifra="vendidos"></strong></div><div><span>Cobrado</span><strong data-cifra="cobrado"></strong></div><div><span>Falta cobrar</span><strong data-cifra="falta"></strong></div></div>';
 
-    function pintarCifras(el, c) {
-        el.querySelector('[data-cifra="vendidos"]').textContent = String(c.vendidos);
-        el.querySelector('[data-cifra="cobrado"]').textContent = colones(c.cobrado);
-        el.querySelector('[data-cifra="falta"]').textContent = colones(c.falta);
+    function cifrasHtml(pares) {
+        return `<div class="rf-money">${pares.map(([k, t]) => `<div><span>${t}</span><strong data-cifra="${k}"></strong></div>`).join("")}</div>`;
     }
 
-    function crearTarjetaVendedor(clave, esPersona) {
+    const CIFRAS_TOTAL_HTML = cifrasHtml([
+        ["vendidos", "Vendidos"],
+        ["tengo", "Ya lo tengo"],
+        ["fuera", "Lo tienen los vendedores"],
+        ["avisado", "Dicen que pagaron"],
+        ["falta", "Falta cobrar"]
+    ]);
+
+    const DINERO_VENDEDOR_HTML = (id) => `<div>
+                    <p class="rf-vend-saldo" data-vend-saldo></p>
+                    <div class="rf-buyer__actions">
+                        <button type="button" class="rifa-btn rifa-btn--sm rifa-btn--primary" data-vend-todo="${id}">Me entregó todo</button>
+                        <button type="button" class="rifa-btn rifa-btn--sm" data-vend-parte="${id}">Me entregó una parte</button>
+                    </div>
+                    <form class="rf-form rf-vend-editar" data-vend-parte-form="${id}" novalidate hidden>
+                        <label class="rifa-field"><span class="rifa-field__label">¿Cuánto le entregó?</span><input type="text" class="rifa-input" data-vend-monto inputmode="numeric" maxlength="12" autocomplete="off" /></label>
+                        <p class="rf-vend-error" role="alert"></p>
+                        <div class="rf-buyer__actions">
+                            <button type="submit" class="rifa-btn rifa-btn--sm rifa-btn--primary">Guardar</button>
+                            <button type="button" class="rifa-btn rifa-btn--sm" data-vend-parte-cancelar="${id}">Cancelar</button>
+                        </div>
+                    </form>
+                    <details data-vend-historial hidden>
+                        <summary class="rf-linkbtn"></summary>
+                        <ul class="rf-entregas"></ul>
+                    </details>
+                </div>`;
+
+    function pintarCifras(el, c) {
+        el.querySelectorAll("[data-cifra]").forEach((x) => {
+            const k = x.getAttribute("data-cifra");
+            x.textContent = k === "vendidos" ? String(c[k]) : colones(c[k]);
+        });
+    }
+
+    /** Lo que tiene por entregar, sus botones y el historial, sin cerrar lo que esté abierto. */
+    function pintarDineroVendedor(el, v) {
+        const debe = v.cuenta?.por_entregar || 0;
+        const saldo = el.querySelector("[data-vend-saldo]");
+        saldo.textContent = debe > 0 ? `Por entregar ${colones(debe)}` : debe < 0 ? `Entregó ${colones(-debe)} de más` : "Al día";
+        saldo.classList.toggle("is-due", debe > 0);
+        el.querySelector("[data-vend-todo]").hidden = debe <= 0;
+        el.querySelector("[data-vend-parte]").hidden = debe <= 0;
+        const lista = v.entregas || [];
+        const det = el.querySelector("[data-vend-historial]");
+        det.hidden = !lista.length;
+        det.querySelector("summary").textContent = `Entregas (${lista.length})`;
+        const ul = det.querySelector("ul");
+        const huella = JSON.stringify(lista);
+        if (ul.dataset.huella === huella) return;
+        ul.dataset.huella = huella;
+        ul.innerHTML = lista
+            .map(
+                (e) =>
+                    `<li><span>${escapeHtml(fechaCorta(e.fecha))} · <strong>${colones(e.monto)}</strong></span><button type="button" class="rifa-btn rifa-btn--sm" data-vend-anular="${escapeAttr(e.id)}">Anular</button></li>`
+            )
+            .join("");
+    }
+
+    /** Compradores que dicen que pagaron, separados por quién avisó. */
+    function porConfirmar() {
+        const out = [];
+        compradores().forEach((g) => {
+            const porVendedor = new Map();
+            g.avisados.forEach((n) => {
+                const k = claveVendedor(datos[n]);
+                if (!porVendedor.has(k)) porVendedor.set(k, []);
+                porVendedor.get(k).push(n);
+            });
+            porVendedor.forEach((nums, vend) => out.push({ clave: g.clave, vend, nombre: g.nombre.trim(), nums }));
+        });
+        return out;
+    }
+
+    function renderPorConfirmar() {
+        const box = $("rf-vend-confirmar");
+        const lista = dineroActivo() ? porConfirmar() : [];
+        const cuantos = new Set(lista.map((x) => x.clave)).size;
+        const badge = $("rf-tab-badge");
+        badge.hidden = !cuantos;
+        badge.textContent = cuantos ? String(cuantos) : "";
+        badge.setAttribute("aria-label", `${cuantos} ${cuantos === 1 ? "comprador" : "compradores"} por confirmar`);
+        const html = lista.length
+            ? `<section class="rf-card" aria-label="Por confirmar"><h3>Por confirmar</h3>${lista
+                  .map((x) => {
+                      const id = `="${escapeAttr(x.clave)}" data-conf-vend="${escapeAttr(x.vend)}"`;
+                      return `<div class="rf-conf">
+                        <p><strong>${escapeHtml(x.nombre)}</strong> · ${x.nums.join(", ")} · <strong>${colones(sumaPrecios(x.nums))}</strong><br /><small>Avisó ${escapeHtml(nombreVendedor(x.vend))}</small></p>
+                        <div class="rf-buyer__actions">
+                            <button type="button" class="rifa-btn rifa-btn--sm rifa-btn--primary" data-conf-si${id}>Sí, me llegó</button>
+                            <button type="button" class="rifa-btn rifa-btn--sm" data-conf-no${id}>No me llegó</button>
+                        </div>
+                    </div>`;
+                  })
+                  .join("")}</section>`
+            : "";
+        if (box.dataset.huella === html) return;
+        box.dataset.huella = html;
+        box.innerHTML = html;
+    }
+
+    async function onConfirmarClick(ev) {
+        const btn = ev.target.closest("[data-conf-vend]");
+        if (!btn) return;
+        const si = btn.hasAttribute("data-conf-si");
+        const clave = btn.getAttribute(si ? "data-conf-si" : "data-conf-no");
+        const x = porConfirmar().find((y) => y.clave === clave && y.vend === btn.dataset.confVend);
+        if (!x) return;
+        await cobrar(x.nombre, x.nums, si ? LLEGO : NO_LLEGO, btn);
+    }
+
+    /* ---------- Entregas ---------- */
+    async function registrarEntrega(id, monto, btn) {
+        // Si la entrega anterior ya se ve guardada, otra igual es una entrega nueva
+        const firma = JSON.stringify([adminHash, id, monto, (vendedorPorId(id)?.entregas || []).map((e) => e.id)]);
+        if (entregaOp?.firma !== firma) entregaOp = { firma, op: nuevoOp() };
+        const d = await enviarVendedor({ action: "entrega_registrar", id, monto, op: entregaOp.op }, btn);
+        if (!d) return false;
+        entregaOp = null;
+        showMessage(`Entrega de ${colones(monto)} guardada.`, "success");
+        return true;
+    }
+
+    async function entregarTodo(v, btn) {
+        const monto = v.cuenta?.por_entregar || 0;
+        if (monto <= 0 || vendOcupado) return;
+        if (!confirm(`¿${v.nombre} le entregó ${colones(monto)}?`)) return;
+        try {
+            await registrarEntrega(v.id, monto, btn);
+        } catch (e) {
+            showMessage(e.message || String(e), "error");
+        }
+    }
+
+    async function anularEntrega(v, entregaId, btn) {
+        const e = (v.entregas || []).find((x) => x.id === entregaId);
+        if (!e) return;
+        if (!confirm(`¿Anular la entrega de ${colones(e.monto)} de ${v.nombre}?\nEse dinero vuelve a quedar por entregar.`)) return;
+        try {
+            if (await enviarVendedor({ action: "entrega_anular", entrega_id: entregaId }, btn)) {
+                entregaOp = null;
+                showMessage("Entrega anulada.", "success");
+            }
+        } catch (err) {
+            showMessage(err.message || String(err), "error");
+        }
+    }
+
+    async function guardarEntregaParte(form) {
+        const id = form.getAttribute("data-vend-parte-form");
+        const v = vendedorPorId(id);
+        if (!v) return;
+        const input = form.querySelector("[data-vend-monto]");
+        const error = form.querySelector(".rf-vend-error");
+        const texto = input.value.replace(/[\s₡]/g, "");
+        const monto = /^\d+$/.test(texto) || /^\d{1,3}([.,]\d{3})+$/.test(texto) ? Number(texto.replace(/[.,]/g, "")) : 0;
+        const debe = v.cuenta?.por_entregar || 0;
+        error.textContent = !monto
+            ? "Escriba cuánto le entregó, solo números."
+            : monto > debe
+              ? `Tiene ${colones(Math.max(0, debe))} por entregar.`
+              : "";
+        if (error.textContent) return;
+        try {
+            if (await registrarEntrega(id, monto, form.querySelector('[type="submit"]'))) {
+                input.value = "";
+                form.hidden = true;
+            }
+        } catch (e) {
+            error.textContent = e.message || String(e);
+        }
+    }
+
+    function renderMiDinero() {
+        const card = $("rf-mi-dinero");
+        if (!card) return;
+        const activo = esVendedor() && dineroActivo();
+        const debe = (activo && project.vendedor?.cuenta?.por_entregar) || 0;
+        const entregado = (activo && project.vendedor?.cuenta?.entregado) || 0;
+        const conf = activo ? sumaPrecios(Object.keys(datos).filter((n) => esPorConfirmar(datos[n]))) : 0;
+        const lista = (activo && project.vendedor?.entregas) || [];
+        card.hidden = !(debe || entregado || conf);
+        $("rf-mi-debe-txt").textContent = debe < 0 ? "Entregué de más" : "Por entregar";
+        $("rf-mi-debe").textContent = colones(Math.abs(debe));
+        $("rf-mi-conf").textContent = colones(conf);
+        $("rf-mi-entregado").textContent = colones(entregado);
+        $("rf-mi-historial").hidden = !lista.length;
+        $("rf-mi-entregas").innerHTML = lista
+            .map((e) => `<li><span>${escapeHtml(fechaCorta(e.fecha))}</span><strong>${colones(e.monto)}</strong></li>`)
+            .join("");
+    }
+
+    function crearTarjetaVendedor(clave, esPersona, conDinero) {
         const id = escapeAttr(clave);
         const el = crear("article", "rf-card rf-vend");
         el.dataset.vendId = clave;
@@ -3245,7 +3646,7 @@
         el.innerHTML = esPersona
             ? `<h3><span data-vend-nombre></span> <span data-vend-estado></span></h3>
                 <p class="rf-card__sub" data-vend-tel></p>
-                ${CIFRAS_HTML}
+                ${conDinero ? cifrasHtml([["vendidos", "Vendidos"], ["falta", "Falta cobrar"]]) + DINERO_VENDEDOR_HTML(id) : CIFRAS_HTML}
                 <div class="rf-buyer__actions">
                     <button type="button" class="rifa-btn rifa-btn--sm rifa-btn--primary" data-vend-wa="${id}">Enviar enlace por WhatsApp</button>
                     ${verVentas}
@@ -3261,6 +3662,7 @@
                     <form class="rf-form rf-vend-editar" data-vend-form="${id}" novalidate hidden>
                         <label class="rifa-field"><span class="rifa-field__label">Nombre</span><input type="text" class="rifa-input" data-vend-campo="nombre" maxlength="60" autocomplete="off" /></label>
                         <label class="rifa-field"><span class="rifa-field__label">WhatsApp</span><input type="tel" class="rifa-input" data-vend-campo="whatsapp" inputmode="tel" maxlength="20" autocomplete="off" /></label>
+                        <label class="rifa-field" data-vend-sinpe hidden><span class="rifa-field__label">SINPE Móvil</span><input type="tel" class="rifa-input" data-vend-campo="sinpe" inputmode="tel" maxlength="20" autocomplete="off" placeholder="El mismo del WhatsApp" /></label>
                         <p class="rf-vend-error" role="alert"></p>
                         <div class="rf-buyer__actions">
                             <button type="submit" class="rifa-btn rifa-btn--sm rifa-btn--primary">Guardar datos</button>
@@ -3277,10 +3679,23 @@
         const lista = $("rf-vend-lista");
         if (!lista || !esGrupal()) return;
         const cifras = cifrasVendedores();
+        const conDinero = dineroActivo();
+        const modo = conDinero ? "dinero" : "";
+        renderPorConfirmar();
 
         const resumen = $("rf-vend-resumen");
-        if (!resumen.firstChild) resumen.innerHTML = `<section class="rf-card" aria-label="Total de la rifa"><h3>Total</h3>${CIFRAS_HTML}</section>`;
-        pintarCifras(resumen, cifras.total);
+        if (!resumen.firstChild || resumen.dataset.modo !== modo) {
+            resumen.dataset.modo = modo;
+            resumen.innerHTML = `<section class="rf-card" aria-label="Total de la rifa"><h3>Total</h3>${conDinero ? CIFRAS_TOTAL_HTML : CIFRAS_HTML}</section>`;
+        }
+        const total = Object.assign({}, cifras.total, { fuera: 0 });
+        if (conDinero) {
+            vendedores.forEach((v) => {
+                total.tengo += v.cuenta?.entregado || 0;
+                total.fuera += Math.max(0, v.cuenta?.por_entregar || 0);
+            });
+        }
+        pintarCifras(resumen, total);
 
         const claves = vendedores.map((v) => v.id);
         ["organizador", "anteriores", "eliminado"].forEach((k) => cifras.por.has(k) && claves.push(k));
@@ -3288,7 +3703,15 @@
         previas.forEach((el, k) => !claves.includes(k) && el.remove());
         claves.forEach((clave, i) => {
             const v = vendedorPorId(clave);
-            const el = previas.get(clave) || crearTarjetaVendedor(clave, !!v);
+            let el = previas.get(clave);
+            if (el && el.dataset.modo !== modo) {
+                el.remove();
+                el = null;
+            }
+            if (!el) {
+                el = crearTarjetaVendedor(clave, !!v, conDinero);
+                el.dataset.modo = modo;
+            }
             if (lista.children[i] !== el) lista.insertBefore(el, lista.children[i] || null);
             el.querySelector("[data-vend-nombre]").textContent = nombreVendedor(clave);
             pintarCifras(el, cifras.de(clave));
@@ -3300,6 +3723,8 @@
             el.querySelector("[data-vend-tel]").textContent = v.whatsapp;
             el.querySelector("[data-vend-wa]").hidden = !activo;
             el.querySelector("[data-vend-activo]").textContent = activo ? "Desactivar" : "Reactivar";
+            el.querySelector("[data-vend-sinpe]").hidden = !(conDinero && project.cobro === "vendedor");
+            if (conDinero) pintarDineroVendedor(el, v);
         });
         $("rf-vend-vacio").hidden = vendedores.length > 0;
 
@@ -3312,12 +3737,19 @@
         const v = vendedorPorId(id);
         if (!v) return;
         const texto = `¡Hola ${String(v.nombre).trim().split(/\s+/)[0]}! Gracias por apoyar con la rifa «${tituloRifa()}». Este es su enlace para vender:\n${adminLink(v.hash)}\n\nToque un número libre, escriba el nombre de quien compra y listo. El enlace es solo suyo: no lo comparta con los compradores.`;
-        window.open(`https://wa.me/${telefonoWa(v.whatsapp)}?text=${encodeURIComponent(texto)}`, "_blank", "noopener");
+        const pago = !dineroActivo()
+            ? ""
+            : project.cobro === "vendedor"
+              ? "\n\nUsted cobra con su SINPE y después me entrega el dinero."
+              : "\n\nEl dinero llega a mi SINPE: cuando le paguen, márquelo y yo lo confirmo.";
+        window.open(`https://wa.me/${telefonoWa(v.whatsapp)}?text=${encodeURIComponent(texto + pago)}`, "_blank", "noopener");
     }
 
-    function errorDatosVendedor(nombre, whatsapp) {
+    function errorDatosVendedor(nombre, whatsapp, sinpe) {
         if (nombre.length < 2) return "Escriba el nombre de la persona.";
         if (whatsapp.replace(/\D/g, "").length < 8) return "Escriba el WhatsApp (mínimo 8 dígitos).";
+        const d = String(sinpe || "").replace(/\D/g, "");
+        if (sinpe && (d.length < 8 || d.length > 15)) return "El SINPE debe tener entre 8 y 15 dígitos.";
         return "";
     }
 
@@ -3361,18 +3793,20 @@
         const nombre = inNombre.value.trim();
         const whatsapp = inWa.value.trim();
         const error = $("rf-vend-error");
-        error.textContent = errorDatosVendedor(nombre, whatsapp);
+        const inSinpe = $("rf-vend-sinpe");
+        const extra = dineroActivo() && project.cobro === "vendedor" ? { sinpe: inSinpe.value.trim() } : {};
+        error.textContent = errorDatosVendedor(nombre, whatsapp, extra.sinpe);
         if (error.textContent) return;
-        const firma = JSON.stringify([adminHash, nombre, whatsapp]);
+        const firma = JSON.stringify([adminHash, nombre, whatsapp, extra.sinpe || ""]);
         if (vendOp?.firma !== firma) vendOp = { firma, op: nuevoOp() };
         const aviso = $("rf-vend-aviso");
         aviso.hidden = true;
         const btn = $("rf-vend-agregar");
         btn.textContent = "Agregando…";
-        inNombre.readOnly = inWa.readOnly = true;
+        inNombre.readOnly = inWa.readOnly = inSinpe.readOnly = true;
         const gen = generacion;
         try {
-            const d = await enviarVendedor({ action: "vendedor_agregar", nombre, whatsapp, op: vendOp.op }, btn);
+            const d = await enviarVendedor(Object.assign({ action: "vendedor_agregar", nombre, whatsapp, op: vendOp.op }, extra), btn);
             if (!d) return;
             vendOp = null;
             $("rf-vend-form").reset();
@@ -3384,7 +3818,7 @@
         } finally {
             if (gen === generacion) {
                 btn.textContent = "Agregar vendedor";
-                inNombre.readOnly = inWa.readOnly = false;
+                inNombre.readOnly = inWa.readOnly = inSinpe.readOnly = false;
             }
         }
     }
@@ -3404,6 +3838,23 @@
         const btn = ev.target.closest("button");
         if (!btn) return;
         const d = btn.dataset;
+        const tarjeta = btn.closest(".rf-vend");
+        if (d.vendTodo || d.vendParte || d.vendParteCancelar || d.vendAnular) {
+            const vend = vendedorPorId(tarjeta.dataset.vendId);
+            if (!vend) return;
+            const parte = tarjeta.querySelector("[data-vend-parte-form]");
+            if (d.vendTodo) {
+                await entregarTodo(vend, btn);
+            } else if (d.vendAnular) {
+                await anularEntrega(vend, d.vendAnular, btn);
+            } else {
+                parte.hidden = !d.vendParte;
+                parte.querySelector(".rf-vend-error").textContent = "";
+                if (d.vendParte) parte.querySelector("input").focus();
+                else parte.reset();
+            }
+            return;
+        }
         const id = d.vendWa || d.vendVer || d.vendCopiar || d.vendEditar || d.vendCancelar || d.vendEnlace || d.vendActivo;
         if (!id) return;
         const v = vendedorPorId(id);
@@ -3419,6 +3870,7 @@
         } else if (d.vendEditar) {
             form.querySelector('[data-vend-campo="nombre"]').value = v.nombre;
             form.querySelector('[data-vend-campo="whatsapp"]').value = v.whatsapp;
+            form.querySelector('[data-vend-campo="sinpe"]').value = v.sinpe || "";
             form.querySelector(".rf-vend-error").textContent = "";
             form.hidden = false;
             form.querySelector("input").focus();
@@ -3436,15 +3888,24 @@
 
     async function onVendedorGuardar(ev) {
         ev.preventDefault();
+        const parte = ev.target.closest("[data-vend-parte-form]");
+        if (parte && !vendOcupado) {
+            await guardarEntregaParte(parte);
+            return;
+        }
         const form = ev.target.closest("[data-vend-form]");
         if (!form || vendOcupado) return;
         const nombre = form.querySelector('[data-vend-campo="nombre"]').value.trim();
         const whatsapp = form.querySelector('[data-vend-campo="whatsapp"]').value.trim();
         const error = form.querySelector(".rf-vend-error");
-        error.textContent = errorDatosVendedor(nombre, whatsapp);
+        const extra =
+            dineroActivo() && project.cobro === "vendedor"
+                ? { sinpe: form.querySelector('[data-vend-campo="sinpe"]').value.trim() }
+                : {};
+        error.textContent = errorDatosVendedor(nombre, whatsapp, extra.sinpe);
         if (error.textContent) return;
         const id = form.getAttribute("data-vend-form");
-        if (await cambiarVendedor({ id, nombre, whatsapp }, form.querySelector('[type="submit"]'), "Datos guardados.")) form.hidden = true;
+        if (await cambiarVendedor(Object.assign({ id, nombre, whatsapp }, extra), form.querySelector('[type="submit"]'), "Datos guardados.")) form.hidden = true;
     }
 
     function setFiltroCompradores(filtro) {
@@ -3463,8 +3924,9 @@
     function renderCompradores() {
         const box = $("rf-buyers-list");
         if (!box) return;
+        renderMiDinero();
         const activo = box.contains(document.activeElement) ? document.activeElement : null;
-        const atributo = activo && ["data-buyer-pay", "data-buyer-wa", "data-buyer-edit"].find((a) => activo.hasAttribute(a));
+        const atributo = activo && ACCIONES_COMPRADOR.map((a) => "data-buyer-" + a).find((a) => activo.hasAttribute(a));
         const claveFoco = atributo ? activo.getAttribute(atributo) : "";
         const q = claveNombre($("rf-buyer-search")?.value);
         syncSelectorVendio();
@@ -3488,12 +3950,25 @@
         box.innerHTML = lista
             .map((g) => {
                 const chips = g.nums
-                    .map((x) => `<span class="rf-chipnum estado-${x.estado.toLowerCase()}">${x.n}</span>`)
+                    .map(
+                        (x) =>
+                            `<span class="rf-chipnum estado-${x.estado.toLowerCase()}${g.avisados.includes(x.n) ? " is-avisado" : ""}">${x.n}</span>`
+                    )
                     .join("");
                 const debe = g.apartados.length;
-                const estadoTxt = debe
-                    ? `<span class="rf-buyer__due">Debe ${g.debe ? colones(g.debe) + " · " : ""}${debe} ${debe === 1 ? "número" : "números"}</span>`
-                    : '<span class="rf-buyer__ok">✓ Pagó todo</span>';
+                const faltan = g.pend.length;
+                const monto = sumaPrecios(g.pend);
+                const montoConf = sumaPrecios(g.avisados);
+                const estadoTxt = faltan
+                    ? `<span class="rf-buyer__due">Debe ${monto ? colones(monto) + " · " : ""}${faltan} ${faltan === 1 ? "número" : "números"}</span>`
+                    : debe
+                      ? `<span class="rf-buyer__due">Por confirmar${montoConf ? " · " + colones(montoConf) : ""}</span>`
+                      : '<span class="rf-buyer__ok">✓ Pagó todo</span>';
+                const soloConf = debe > 0 && !faltan;
+                const notaConf = [
+                    g.avisados.length && faltan ? `Por confirmar: ${g.avisados.join(", ")} · ${colones(montoConf)}` : "",
+                    soloConf && esVendedor() ? "Quien organiza debe confirmar que llegó." : ""
+                ].join("");
                 const wa = telefonoWa(g.telefono);
                 const key = escapeAttr(g.clave);
                 return `<article class="rf-buyer${debe ? " is-due" : ""}">
@@ -3506,9 +3981,10 @@
                     </div>
                     <div class="rf-buyer__nums">${chips}</div>
                     ${grupal ? `<p class="rf-buyer__vendio">Vendió: ${escapeHtml(vendieron(g))}</p>` : ""}
+                    ${notaConf ? `<p class="rf-buyer__vendio">${notaConf}</p>` : ""}
                     <div class="rf-buyer__actions">
-                        ${debe ? `<button type="button" class="rifa-btn rifa-btn--sm rifa-btn--primary" data-buyer-pay="${key}">Marcar pagado</button>` : ""}
-                        ${wa ? `<button type="button" class="rifa-btn rifa-btn--sm" data-buyer-wa="${key}">${debe ? "Recordar pago" : "Confirmar pago"} por WhatsApp</button>` : ""}
+                        ${botonesCobro(g, key)}
+                        ${wa && !soloConf ? `<button type="button" class="rifa-btn rifa-btn--sm" data-buyer-wa="${key}">${debe ? "Recordar pago" : "Confirmar pago"} por WhatsApp</button>` : ""}
                         <button type="button" class="rifa-btn rifa-btn--sm" data-buyer-edit="${key}">Editar</button>
                     </div>
                 </article>`;
@@ -3525,22 +4001,47 @@
         return compradores(filtroVendio).find((g) => g.clave === clave);
     }
 
-    async function marcarPagado(g, btn) {
-        const cambios = g.apartados.map((n) => ({
-            num: n,
-            estado: "Pagado",
-            nombre: datos[n].nombre,
-            telefono: datos[n].telefono,
-            contacto: datos[n].contacto,
-            rev: datos[n].rev
-        }));
+    const ACCIONES_COMPRADOR = ["pay", "llego", "nollego", "tiene", "aviso", "mio", "wa", "edit"];
+    const LLEGO = { cambio: { estado: "Pagado", dinero: "organizador" }, hecho: ["quedó pagado", "quedaron pagados"] };
+    const NO_LLEGO = { cambio: { estado: "Reservado", dinero: "" }, hecho: ["volvió a apartado", "volvieron a apartado"] };
+    const AVISO = { cambio: { estado: "Reservado", dinero: "avisado" }, hecho: ["quedó por confirmar", "quedaron por confirmar"] };
+    const COBRADO = { cambio: { estado: "Pagado", dinero: "vendedor" }, hecho: LLEGO.hecho };
+
+    /** Botones de cobro del comprador; fuera de las grupales, solo «Marcar pagado». */
+    function botonesCobro(g, key) {
+        if (!g.apartados.length) return "";
+        const b = (accion, texto, primario) =>
+            `<button type="button" class="rifa-btn rifa-btn--sm${primario ? " rifa-btn--primary" : ""}" data-buyer-${accion}="${key}">${texto}</button>`;
+        const marcar = b("pay", "Marcar pagado", true);
+        if (!dineroActivo()) return marcar;
+        if (esVendedor()) {
+            if (!g.pend.length) return "";
+            if (project.cobro !== "vendedor") return b("aviso", "Ya hizo el SINPE", true) + b("mio", "Me pagó en efectivo");
+            const antes = g.pend.some((n) => anteriorAlCambio(datos[n]));
+            return b("mio", "Marcar pagado", true) + (antes ? b("aviso", "Le pagó a quien organiza") : "");
+        }
+        if (!g.pend.length) return b("llego", "Sí, me llegó", true) + b("nollego", "No me llegó");
+        const deVendedor = g.pend.some((n) => ventaDeVendedor(datos[n]));
+        if (!deVendedor && !g.avisados.length) return marcar;
+        const primero = deVendedor && project.cobro === "vendedor";
+        const llego = b("llego", "Ya me llegó", !primero);
+        const tiene = deVendedor ? b("tiene", "Lo tiene el vendedor", primero) : "";
+        return (primero ? tiene + llego : llego + tiene) + (g.avisados.length ? b("nollego", "No me llegó") : "");
+    }
+
+    /** Guarda el mismo cambio en varios números de un comprador, sin abrir la hoja. */
+    async function cobrar(nombre, nums, { cambio, hecho }, btn) {
+        const cambios = nums.map((n) =>
+            Object.assign(
+                { num: n },
+                cambio,
+                { nombre: datos[n].nombre, telefono: datos[n].telefono, contacto: datos[n].contacto, rev: datos[n].rev }
+            )
+        );
         try {
-            if (!(await enviarCambios(cambios, { boton: btn, etiqueta: "Marcar pagado" }))) return;
+            if (!(await enviarCambios(cambios, { boton: btn, etiqueta: btn.textContent }))) return;
             refrescarVistas();
-            showMessage(
-                `${g.nombre}: ${listaNumerosTexto(g.apartados)} ${g.apartados.length > 1 ? "quedaron pagados" : "quedó pagado"}.`,
-                "success"
-            );
+            showMessage(`${nombre}: ${listaNumerosTexto(nums)} ${hecho[nums.length > 1 ? 1 : 0]}.`, "success");
         } catch (e) {
             if (e.code === "CONFLICTO") {
                 refrescarVistas();
@@ -3548,7 +4049,7 @@
                 showMessage(
                     ajenos.length
                         ? `${elNumeros(ajenos)} ${ajenos.length > 1 ? "los" : "lo"} vendió otra persona. Ya ve cómo están ahora.`
-                        : `Los números de ${g.nombre} cambiaron desde otro teléfono. Ya ve cómo están ahora.`,
+                        : `Los números de ${nombre} cambiaron desde otro teléfono. Ya ve cómo están ahora.`,
                     "error"
                 );
             } else {
@@ -3557,12 +4058,22 @@
         }
     }
 
+    async function onCompradorCobro(g, accion, btn) {
+        if (accion === "pay") await cobrar(g.nombre, g.apartados, { cambio: { estado: "Pagado" }, hecho: LLEGO.hecho }, btn);
+        else if (accion === "llego") await cobrar(g.nombre, g.apartados, LLEGO, btn);
+        else if (accion === "nollego") await cobrar(g.nombre, g.avisados, NO_LLEGO, btn);
+        else if (accion === "tiene") await cobrar(g.nombre, g.pend.filter((n) => ventaDeVendedor(datos[n])), COBRADO, btn);
+        else if (accion === "aviso") await cobrar(g.nombre, g.pend, AVISO, btn);
+        else if (accion === "mio") await cobrar(g.nombre, g.pend, COBRADO, btn);
+    }
+
     function mensajeComprador(g) {
         const nombre = g.nombre.split(/\s+/)[0];
-        if (g.apartados.length) {
-            const nums = listaNumerosTexto(g.apartados);
-            const plural = g.apartados.length > 1;
-            const total = g.debe ? ` Total: ${colones(g.debe)}.` : "";
+        if (g.pend.length) {
+            const nums = listaNumerosTexto(g.pend);
+            const plural = g.pend.length > 1;
+            const debe = sumaPrecios(g.pend);
+            const total = debe ? ` Total: ${colones(debe)}.` : "";
             const sinpe = project?.sinpe ? ` Puede pagar por SINPE Móvil al ${project.sinpe}.` : "";
             return `¡Hola ${nombre}! Le recuerdo que tiene ${plural ? "apartados los números" : "apartado el número"} ${nums} de la rifa «${tituloRifa()}».${total}${sinpe} ¡Muchas gracias!`;
         }
@@ -3847,6 +4358,7 @@
             refreshBannerPreview();
             renderMensaje(true);
             renderSummary();
+            syncCobro();
             renderCompradores();
             renderEquipo();
             if (!precioAntes || precioNumero() === precioAntes) return "";
@@ -3924,6 +4436,7 @@
             sinpe: $("wz-sinpe").value.trim(),
             whatsapp: $("wz-whatsapp").value.trim()
         };
+        if (dineroActivo()) cfg.cobro = document.querySelector('input[name="wz-cobro"]:checked')?.value || project.cobro;
         // El sorteo solo se manda en la configuración de primer uso; después queda fijo.
         if (wzObligatorio) {
             cfg.modalidad = wzModalidad();
@@ -3968,6 +4481,8 @@
         $("wz-sorteo-txt").textContent = textoSorteo() || "—";
         $("wz-sinpe").value = project?.sinpe || "";
         $("wz-whatsapp").value = project?.whatsapp || "";
+        $("wz-cobro-wrap").hidden = !dineroActivo();
+        document.querySelectorAll('input[name="wz-cobro"]').forEach((r) => (r.checked = r.value === (project?.cobro || "organizador")));
         wzTheme = bannerExtras.theme || "claro";
         wirePrecioInput($("wz-precio"));
         wzSyncPremios();
@@ -4038,6 +4553,12 @@
             return;
         }
         if (wzStep === WZ_LAST - 1) {
+            const cfg = wzCfg();
+            if (cfg.cobro && !confirmarCobro(cfg.cobro)) {
+                document.querySelector(`input[name="wz-cobro"][value="${project.cobro}"]`).checked = true;
+                wzShow(4);
+                return;
+            }
             $("rf-wz-next").textContent = "Guardando…";
             try {
                 await wzGuardar();
@@ -4155,8 +4676,19 @@
         // Hoja y modales
         document.querySelectorAll(".rf-estado__opt").forEach((b) => {
             b.addEventListener("click", () => {
-                if (!guardando) setSheetEstado(b.getAttribute("data-estado"));
+                if (guardando) return;
+                const estado = b.getAttribute("data-estado");
+                if (hoja && estado === "Reservado") hoja.tocoApartado = true;
+                setSheetEstado(estado);
             });
+        });
+        $("rf-dinero-opts")?.addEventListener("change", (ev) => {
+            if (hoja) hoja.elegido = ev.target.value;
+        });
+        $("rf-vend-confirmar")?.addEventListener("click", (ev) => void onConfirmarClick(ev));
+        $("rf-cobro-form")?.addEventListener("submit", (ev) => {
+            ev.preventDefault();
+            void guardarCobro();
         });
         $("rifa-sel-guardar")?.addEventListener("click", () => void guardarSeleccion());
         $("rifa-sel-nombre")?.addEventListener("change", () => {
@@ -4192,22 +4724,21 @@
             });
         });
         $("rf-buyers-list")?.addEventListener("click", async (ev) => {
-            const pay = ev.target.closest("[data-buyer-pay]");
-            const wa = ev.target.closest("[data-buyer-wa]");
-            const edit = ev.target.closest("[data-buyer-edit]");
-            const key = (pay || wa || edit)?.getAttribute(pay ? "data-buyer-pay" : wa ? "data-buyer-wa" : "data-buyer-edit");
+            const btn = ev.target.closest("button");
+            const accion = btn && ACCIONES_COMPRADOR.find((a) => btn.hasAttribute("data-buyer-" + a));
+            const key = accion && btn.getAttribute("data-buyer-" + accion);
             const g = key ? compradorPorClave(key) : null;
             if (!g) return;
-            if (pay) {
-                await marcarPagado(g, pay);
-            } else if (wa) {
+            if (accion === "wa") {
                 window.open(`https://wa.me/${telefonoWa(g.telefono)}?text=${encodeURIComponent(mensajeComprador(g))}`, "_blank", "noopener");
-            } else if (edit) {
+            } else if (accion === "edit") {
                 seleccion = new Set(g.nums.map((x) => x.n));
                 showAdTab("numeros");
                 seleccion = new Set(g.nums.map((x) => x.n));
                 renderGrid();
                 abrirHoja();
+            } else {
+                await onCompradorCobro(g, accion, btn);
             }
         });
         $("rifa-csv-dl")?.addEventListener("click", descargarCsv);
@@ -4439,9 +4970,16 @@
         filtroVendio = "todos";
         vendOcupado = false;
         vendOp = null;
+        entregaOp = null;
         ["rf-search", "rf-buyer-search"].forEach((id) => $(id) && ($(id).value = ""));
         $("rf-vend-form")?.reset();
-        ["rf-vend-nombre", "rf-vend-whatsapp"].forEach((id) => $(id) && ($(id).readOnly = false));
+        ["rf-vend-nombre", "rf-vend-whatsapp", "rf-vend-sinpe"].forEach((id) => $(id) && ($(id).readOnly = false));
+        $("rf-cobro-form")?.reset();
+        delete $("rf-cobro-form")?.dataset.actual;
+        delete $("rf-vend-confirmar")?.dataset.huella;
+        $("rf-vend-confirmar")?.replaceChildren();
+        ["rf-tab-badge", "rf-mi-dinero", "rf-cobro-card", "rf-money-conf-wrap"].forEach((id) => $(id) && ($(id).hidden = true));
+        $("rf-mi-historial")?.removeAttribute("open");
         const agregar = $("rf-vend-agregar");
         if (agregar) {
             agregar.disabled = false;
@@ -4485,6 +5023,7 @@
             aplicarRol();
             renderGrid();
             renderLista();
+            renderEquipo();
             showAdTab("numeros");
             iniciarVigilancia();
             finalizeSplash(true);

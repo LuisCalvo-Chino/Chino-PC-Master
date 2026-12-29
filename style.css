@@ -7327,6 +7327,27 @@ body.cpm-rifa-standalone .rifa-public-bar {
 .rf-vendio { margin-bottom: 14px; }
 .rf-buyer__vendio { margin: 0; color: var(--text-muted); font-size: 0.82rem; }
 
+/* Rifa grupal: dinero */
+.rf-num.is-avisado { border: 2px dashed #2b2100; }
+.rf-num.is-avisado::before { content: "?"; position: absolute; top: 1px; left: 4px; font-size: 0.7rem; font-weight: 900; }
+.rf-chipnum.is-avisado::after { content: " ?"; }
+#rf-tab-equipo { position: relative; }
+.rf-tab__badge { position: absolute; top: 2px; right: 2px; min-width: 18px; height: 18px; border-radius: 999px; background: var(--rf-apartado, #e0b057); color: #2b2100; font-size: 0.7rem; font-weight: 900; line-height: 18px; }
+.rf-tab__badge[hidden], .rf-estado[hidden], .rf-money div[hidden], #rifa-sel-guardar[hidden], #rifa-app .rifa-field[hidden] { display: none; }
+#rf-money { flex-wrap: wrap; }
+.rf-mi-dinero { margin-bottom: 14px; }
+.rf-mi-dinero .rf-money { flex-wrap: wrap; margin-top: 8px; }
+.rf-mi-dinero .rf-money div:last-child strong { color: var(--text-heading); }
+.rf-vend-confirmar > .rf-card { margin-bottom: 12px; border-color: var(--rf-apartado, #e0b057); }
+.rf-conf { margin-top: 12px; }
+.rf-conf p { margin: 0 0 8px; }
+.rf-vend-saldo { margin: 10px 0 8px; color: var(--text-heading); font-size: 1.15rem; font-weight: 800; }
+.rf-vend [data-vend-parte-form], .rf-vend [data-vend-historial] { margin-bottom: 14px; }
+.rf-vend-saldo.is-due { color: var(--rf-apartado, #e0b057); }
+.rf-entregas { margin: 8px 0 0; padding: 0; list-style: none; }
+.rf-entregas li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; }
+#rifa-app .rf-conf .rifa-btn, #rifa-app .rf-mi-dinero summary { min-height: 44px; }
+
 /* Secciones avanzadas plegables */
 .rf-advanced {
     margin-top: 16px;

@@ -225,6 +225,7 @@
             </ul>
             <div class="rf-money" id="rf-money" hidden>
                 <div><span data-txt-vendedor="Ya cobré">Recaudado</span><strong id="rf-money-paid">₡0</strong></div>
+                <div id="rf-money-conf-wrap" hidden><span>Por confirmar</span><strong id="rf-money-conf">₡0</strong></div>
                 <div><span data-txt-vendedor="Me falta cobrar">Por cobrar</span><strong id="rf-money-due">₡0</strong></div>
             </div>
         </section>
@@ -232,7 +233,7 @@
         <nav class="rf-tabs" aria-label="Secciones de la rifa">
             <button type="button" class="rf-tab is-active" data-adtab="numeros"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Números</span></button>
             <button type="button" class="rf-tab" data-adtab="compradores"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 20a6.5 6.5 0 0 0-3-5.5"/></svg><span>Compradores</span></button>
-            <button type="button" class="rf-tab" data-adtab="equipo" id="rf-tab-equipo" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 13 0"/><path d="M19 8v6M16 11h6"/></svg><span>Equipo</span></button>
+            <button type="button" class="rf-tab" data-adtab="equipo" id="rf-tab-equipo" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 13 0"/><path d="M19 8v6M16 11h6"/></svg><span>Equipo</span><span class="rf-tab__badge" id="rf-tab-badge" role="img" hidden></span></button>
             <button type="button" class="rf-tab" data-adtab="compartir"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg><span>Compartir</span></button>
             <button type="button" class="rf-tab" data-adtab="ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg><span>Ajustes</span></button>
             <button type="button" class="rf-tab" data-adtab="sorteo" id="rifa-tab-rng" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.2"/><circle cx="15.5" cy="15.5" r="1.2"/><circle cx="15.5" cy="8.5" r="1.2"/><circle cx="8.5" cy="15.5" r="1.2"/></svg><span>Sorteo</span></button>
@@ -262,6 +263,18 @@
                 <h2>Compradores</h2>
                 <p id="rf-buyers-sub" data-txt-vendedor="Sus compradores: quién apartó, quién ya pagó y cuánto falta por cobrar. Desde aquí les puede recordar el pago por WhatsApp.">Quién apartó, quién ya pagó y cuánto falta por cobrar. Desde aquí le puede recordar el pago por WhatsApp.</p>
             </div>
+            <section class="rf-card rf-mi-dinero" id="rf-mi-dinero" aria-labelledby="rf-mi-titulo" hidden>
+                <h3 id="rf-mi-titulo">Mi dinero</h3>
+                <div class="rf-money">
+                    <div><span id="rf-mi-debe-txt">Por entregar</span><strong id="rf-mi-debe">₡0</strong></div>
+                    <div><span>Por confirmar</span><strong id="rf-mi-conf">₡0</strong></div>
+                    <div><span>Ya entregué</span><strong id="rf-mi-entregado">₡0</strong></div>
+                </div>
+                <details id="rf-mi-historial" hidden>
+                    <summary class="rf-linkbtn">Mis entregas</summary>
+                    <ul class="rf-entregas" id="rf-mi-entregas"></ul>
+                </details>
+            </section>
             <div class="rf-tools">
                 <input type="search" id="rf-buyer-search" class="rifa-input rf-search" placeholder="Buscar comprador" autocomplete="off" aria-label="Buscar comprador" />
                 <div class="rf-filters" role="group" aria-label="Mostrar compradores">
@@ -312,6 +325,7 @@
                 <h2>Vendedores</h2>
                 <p>Cada persona vende con su propio enlace. Usted ve todo; cada quien ve solo a sus compradores.</p>
             </div>
+            <div id="rf-vend-confirmar" class="rf-vend-confirmar"></div>
             <form id="rf-vend-form" class="rf-card rf-form" novalidate>
                 <label class="rifa-field">
                     <span class="rifa-field__label">Nombre</span>
@@ -320,6 +334,10 @@
                 <label class="rifa-field">
                     <span class="rifa-field__label">WhatsApp</span>
                     <input type="tel" id="rf-vend-whatsapp" class="rifa-input" inputmode="tel" maxlength="20" autocomplete="off" placeholder="8888-8888" />
+                </label>
+                <label class="rifa-field" id="rf-vend-sinpe-wrap" hidden>
+                    <span class="rifa-field__label">SINPE Móvil</span>
+                    <input type="tel" id="rf-vend-sinpe" class="rifa-input" inputmode="tel" maxlength="20" autocomplete="off" placeholder="El mismo del WhatsApp" />
                 </label>
                 <p class="rf-vend-error" id="rf-vend-error" role="alert"></p>
                 <button type="submit" class="rifa-btn rifa-btn--primary" id="rf-vend-agregar">Agregar vendedor</button>
@@ -638,6 +656,17 @@
                     </form>
                 </section>
 
+                <section class="rf-card" aria-labelledby="rf-cobro-title" id="rf-cobro-card" hidden>
+                    <h3 id="rf-cobro-title">¿A quién le pagan los compradores?</h3>
+                    <form id="rf-cobro-form" novalidate>
+                    <div class="rf-radio-cards" role="radiogroup" aria-label="¿A quién le pagan los compradores?">
+                        <label class="rf-radio-card"><input type="radio" name="cfg-cobro" value="organizador" /><span><strong>Todo llega a mi SINPE</strong><small>El vendedor le avisa y usted confirma que llegó</small></span></label>
+                        <label class="rf-radio-card"><input type="radio" name="cfg-cobro" value="vendedor" /><span><strong>Cada vendedor cobra y me entrega</strong><small>La imagen de cada quien lleva su propio SINPE</small></span></label>
+                    </div>
+                        <button type="submit" class="rifa-btn rifa-btn--primary" id="rf-cobro-guardar">Guardar</button>
+                    </form>
+                </section>
+
                 <section class="rf-card" aria-labelledby="rf-inst-title">
                     <h3 id="rf-inst-title">Acceso directo en su teléfono</h3>
                     <p class="rf-card__sub">Ponga su rifa en la pantalla de inicio, como una app, para abrirla con un toque cada vez que venda un número.</p>
@@ -689,12 +718,18 @@
                 </header>
                 <div id="rf-sheet-current" class="rf-sheet-current" hidden></div>
                 <p class="rf-wz-note" id="rf-sheet-mixta" hidden>Estos números son de personas distintas. Puede cambiar cómo quedan; para cambiar un nombre, toque un solo número.</p>
-                <p class="rf-label">¿Cómo queda?</p>
+                <p class="rf-wz-note" id="rf-sheet-bloqueo" role="status" hidden></p>
+                <p class="rf-label" id="rf-sheet-como">¿Cómo queda?</p>
                 <div class="rf-estado" role="radiogroup" aria-label="Estado del número">
                     <button type="button" class="rf-estado__opt" data-estado="Reservado" role="radio" aria-checked="false"><span class="rf-dot rf-dot--apartado"></span><strong>Apartado</strong><small>Aún no paga</small></button>
                     <button type="button" class="rf-estado__opt" data-estado="Pagado" role="radio" aria-checked="false"><span class="rf-dot rf-dot--pagado"></span><strong>Pagado</strong><small>Ya pagó</small></button>
                     <button type="button" class="rf-estado__opt" data-estado="Disponible" role="radio" aria-checked="false"><span class="rf-dot rf-dot--libre"></span><strong>Libre</strong><small>Quitar comprador</small></button>
                 </div>
+                <div id="rf-sheet-dinero" hidden>
+                    <p class="rf-label">¿Quién recibió el dinero?</p>
+                    <div class="rf-radio-cards" id="rf-dinero-opts" role="radiogroup" aria-label="¿Quién recibió el dinero?"></div>
+                </div>
+                <p class="rf-wz-note" id="rf-sheet-aviso" hidden></p>
                 <div id="rf-sheet-fields" class="rf-form">
                     <label class="rifa-field">
                         <span class="rifa-field__label">Nombre del comprador</span>
@@ -798,6 +833,13 @@
                     <p>Estos datos salen en la imagen para que le paguen y le escriban.</p>
                     <label class="rifa-field"><span class="rifa-field__label">Número de SINPE Móvil</span><input type="tel" id="wz-sinpe" class="rifa-input" inputmode="tel" maxlength="20" placeholder="8888-8888" /></label>
                     <label class="rifa-field"><span class="rifa-field__label">WhatsApp para apartar números</span><input type="tel" id="wz-whatsapp" class="rifa-input" inputmode="tel" maxlength="20" placeholder="8888-8888" /><span class="rifa-field__help">Puede ser el mismo número del SINPE.</span></label>
+                    <div id="wz-cobro-wrap" hidden>
+                        <p class="rf-label">¿A quién le pagan los compradores?</p>
+                    <div class="rf-radio-cards" role="radiogroup" aria-label="¿A quién le pagan los compradores?">
+                        <label class="rf-radio-card"><input type="radio" name="wz-cobro" value="organizador" /><span><strong>Todo llega a mi SINPE</strong><small>El vendedor le avisa y usted confirma que llegó</small></span></label>
+                        <label class="rf-radio-card"><input type="radio" name="wz-cobro" value="vendedor" /><span><strong>Cada vendedor cobra y me entrega</strong><small>La imagen de cada quien lleva su propio SINPE</small></span></label>
+                    </div>
+                    </div>
                 </div>
 
                 <div class="rf-wz-pane" data-wz="5" hidden>

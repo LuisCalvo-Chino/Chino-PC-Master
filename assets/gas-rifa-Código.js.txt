@@ -3,6 +3,7 @@
  * Un solo Web App + un Spreadsheet:
  *   - Hoja «Proyectos»: registro (una fila por rifa)
  *   - Hoja «Vendedores de rifas»: vendedores de las rifas grupales
+ *   - Hoja «Entregas de rifas»: dinero que los vendedores entregan a quien organiza
  *   - Una hoja por rifa (sheet_name): números 00–99
  *
  * Script Properties (obligatorias):
@@ -12,6 +13,12 @@
  * Copia este archivo completo a Código.js en script.google.com,
  * configura las propiedades, despliega como Aplicación web (Cualquiera)
  * y pega la URL /exec en index.html como window.CPM_RIFA_GAS_URL.
+ *
+ * Versión 6 — dinero en las rifas grupales (no requiere ejecutar nada a mano):
+ *   - «cobro»: todo llega al SINPE de quien organiza, o cada vendedor cobra y entrega.
+ *   - Cada venta pagada guarda quién tiene el dinero (columna «dinero»).
+ *   - Acciones «entrega_registrar» y «entrega_anular»; la hoja «Entregas de rifas» se crea con
+ *     la primera entrega. Las columnas nuevas se agregan solo al escribir en ellas.
  *
  * Versión 5 — vendedores de las rifas grupales (no requiere ejecutar nada a mano):
  *   - Cada vendedor tiene su propio enlace: vende números libres y solo cambia sus ventas; de las
@@ -58,19 +65,25 @@ var PROYECTOS_HEADERS_ = [
   "banner_json",
   "activo",
   "fecha_archivo",
-  "tipo"
+  "tipo",
+  "cobro",
+  "cobro_desde"
 ];
+/** Columnas que una hoja «Proyectos» anterior gana solo al escribir en ellas, no al leer. */
+var PROYECTOS_AL_ESCRIBIR_ = { cobro: 1, cobro_desde: 1 };
 
-var API_VERSION_ = 5;
+var API_VERSION_ = 6;
 
 /* A–E van por posición; las demás se localizan por nombre de encabezado. */
-var NUMEROS_EXTRA_ = ["precio_venta", "vendido_en", "pagado_en", "op_id", "vendedor"];
+var NUMEROS_EXTRA_ = ["precio_venta", "vendido_en", "pagado_en", "op_id", "vendedor", "dinero"];
 var NUMEROS_HEADERS_ = ["numero", "estado", "nombre", "telefono", "contacto"].concat(NUMEROS_EXTRA_);
 /** Columnas que Sheets debe guardar como texto. */
 var NUMEROS_TEXTO_ = { vendido_en: 1, pagado_en: 1, op_id: 1, vendedor: 1 };
 var VENDEDORES_HOJA_ = "Vendedores de rifas"; // con espacios: no choca con las hojas de las rifas
-var VENDEDORES_HEADERS_ = ["vendedor_id", "project_id", "nombre", "whatsapp", "hash", "activo", "creado_en", "op_id"];
+var VENDEDORES_HEADERS_ = ["vendedor_id", "project_id", "nombre", "whatsapp", "hash", "activo", "creado_en", "op_id", "sinpe"];
 var VENDEDORES_MAX_ = 50;
+var ENTREGAS_HOJA_ = "Entregas de rifas";
+var ENTREGAS_HEADERS_ = ["entrega_id", "project_id", "vendedor_id", "monto", "fecha", "anulada", "op_id"];
 /** Valor de la columna «vendedor» para las ventas de quien organiza. */
 var VENDEDOR_ORGANIZADOR_ = "organizador";
 /** «rev» de las ventas ajenas que ve un vendedor: fija, para que no sirva para adivinar datos. */
@@ -124,6 +137,8 @@ function doPost(e) {
     if (action === "novedades") return jsonOut_(handleNovedades_(data));
     if (action === "vendedor_agregar") return jsonOut_(handleVendedorAgregar_(data));
     if (action === "vendedor_cambiar") return jsonOut_(handleVendedorCambiar_(data));
+    if (action === "entrega_registrar") return jsonOut_(handleEntregaRegistrar_(data));
+    if (action === "entrega_anular") return jsonOut_(handleEntregaAnular_(data));
 
     return jsonOut_({
       status: "ERROR",
@@ -287,6 +302,7 @@ function ensureProyectosSheet_() {
       var realCols = sh.getLastColumn();
       var current = sh.getRange(1, 1, 1, realCols).getValues()[0];
       for (var k = 0; k < PROYECTOS_HEADERS_.length; k++) {
+        if (PROYECTOS_AL_ESCRIBIR_[PROYECTOS_HEADERS_[k]]) continue;
         if (colIndex_(current, PROYECTOS_HEADERS_[k]) < 0) {
           if (realCols >= sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), 1);
           realCols++;
@@ -382,8 +398,15 @@ function rowToProject_(headers, row) {
     banner_json: bannerRaw,
     activo: activo,
     fecha_archivo: formatFechaIso_(cell("fecha_archivo")),
-    tipo: normalizarTipo_(cell("tipo"))
+    tipo: normalizarTipo_(cell("tipo")),
+    cobro: String(cell("cobro") || "").trim().toLowerCase(),
+    cobro_desde: textoFechaHora_(cell("cobro_desde"))
   };
+}
+
+/** Forma de cobro ya normalizada: solo una rifa grupal puede ser de «cada vendedor cobra». */
+function cobroDe_(p) {
+  return normalizarTipo_(p.tipo) === "grupal" && p.cobro === "vendedor" ? "vendedor" : "organizador";
 }
 
 /** Vacío o desconocido = individual (rifas creadas antes de la versión 4). */
@@ -598,7 +621,7 @@ function initNumerosSheet_(ss, sheetName) {
   var rows = [];
   for (var i = 0; i < 100; i++) {
     var num = (i < 10 ? "0" : "") + String(i);
-    rows.push([num, "Disponible", "", "", "", "", "", "", "", ""]);
+    rows.push([num, "Disponible", "", "", "", "", "", "", "", "", ""]);
   }
   sh.getRange(2, 1, 100, NUMEROS_HEADERS_.length).setValues(rows);
   sh.setFrozenRows(1);
@@ -622,13 +645,13 @@ function columnasExtra_(headers) {
   return cols;
 }
 
-/** Agrega al final las columnas que falten. Llamar solo al escribir. */
-function asegurarColumnas_(sh) {
+/** Agrega al final las columnas que falten. Llamar solo al escribir. «dinero», solo si se va a llenar. */
+function asegurarColumnas_(sh, conDinero) {
   var lastCol = Math.max(sh.getLastColumn(), 5);
   var cols = columnasExtra_(sh.getRange(1, 1, 1, lastCol).getValues()[0]);
   for (var i = 0; i < NUMEROS_EXTRA_.length; i++) {
     var nombre = NUMEROS_EXTRA_[i];
-    if (cols[nombre] >= 0) continue;
+    if (cols[nombre] >= 0 || (nombre === "dinero" && !conDinero)) continue;
     if (lastCol >= sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), 1);
     sh.getRange(1, lastCol + 1).setValue(nombre);
     cols[nombre] = lastCol;
@@ -668,12 +691,16 @@ function leerHoja_(sh) {
       telefono: String(fila[3] || "").trim(),
       contacto: String(fila[4] || "").trim()
     };
-    n.rev = huella_(JSON.stringify([n.estado, n.nombre, n.telefono, n.contacto]));
+    var dinero = String(crudo.dinero || "").trim();
+    var datosRev = [n.estado, n.nombre, n.telefono, n.contacto];
+    if (dinero) datosRev.push(dinero); // vacío: la misma huella de siempre
+    n.rev = huella_(JSON.stringify(datosRev));
     n.precio_venta = Number(crudo.precio_venta) || 0;
     n.vendido_en = textoFechaHora_(crudo.vendido_en);
     n.pagado_en = textoFechaHora_(crudo.pagado_en);
     n.op = String(crudo.op_id || "").trim();
     n.vendedor = String(crudo.vendedor || "").trim();
+    n.dinero = dinero;
     numeros.push(n);
     extra.push(crudo);
   }
@@ -767,7 +794,9 @@ function projectPublic_(p) {
     activo: p.activo,
     fecha_archivo: p.fecha_archivo || "",
     vencida: estaVencida_(p.fecha_archivo),
-    tipo: normalizarTipo_(p.tipo)
+    tipo: normalizarTipo_(p.tipo),
+    cobro: cobroDe_(p),
+    cobro_desde: p.cobro_desde || ""
   };
 }
 
@@ -875,7 +904,9 @@ function handleCreateProject_(data) {
         defaultBannerJson_(),
         "TRUE",
         fechaArchivo,
-        tipo
+        tipo,
+        "",
+        ""
       ];
       // Escribir por nombre de columna: en hojas de la versión 1 las columnas nuevas quedan al final
       var lastCol = Math.max(sh.getLastColumn(), PROYECTOS_HEADERS_.length);
@@ -953,6 +984,7 @@ function handleDeleteProject_(data) {
       var numSh = ss.getSheetByName(p.sheet_name);
       if (numSh) ss.deleteSheet(numSh);
       borrarVendedores_(p.project_id);
+      borrarEntregas_(p.project_id);
       sh.deleteRow(p._row);
     } else {
       var headers = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), PROYECTOS_HEADERS_.length)).getValues()[0];
@@ -1056,18 +1088,35 @@ function soloOrganizador_(hash) {
   return acceso.p;
 }
 
-/** Lo que recibe cada quien: {project, numeros, vendedores?, version}. Toda respuesta sale de aquí. */
+/**
+ * Lo que recibe cada quien: {project, numeros, vendedores?, version}. Toda respuesta sale de aquí.
+ * Las hojas de vendedores y entregas que ya vengan leídas en «acceso» no se vuelven a leer.
+ */
 function vistaRifa_(acceso, numeros) {
   var project;
   var vendedores = null;
   if (acceso.rol === "vendedor") {
-    project = projectVendedor_(acceso.p, acceso.vendedor);
+    project = projectVendedor_(acceso.p, acceso.vendedor, numeros, entregasAcceso_(acceso));
     numeros = numerosVendedor_(numeros, acceso.vendedor.id);
   } else {
     project = projectPublic_(acceso.p);
     if (acceso.p.tipo === "grupal") {
-      vendedores = vendedoresDe_(leerVendedores_(), acceso.p.project_id).map(function (v) {
-        return { id: v.id, nombre: v.nombre, whatsapp: v.whatsapp, hash: v.hash, activo: v.activo, creado_en: v.creado_en };
+      var lista = vendedoresDe_(acceso.vendedores || leerVendedores_(), acceso.p.project_id);
+      vendedores = lista.map(function (v) {
+        var entregas = entregasDe_(entregasAcceso_(acceso), acceso.p.project_id, v.id);
+        return {
+          id: v.id,
+          nombre: v.nombre,
+          whatsapp: v.whatsapp,
+          hash: v.hash,
+          activo: v.activo,
+          creado_en: v.creado_en,
+          sinpe: v.sinpe,
+          cuenta: cuentaVendedor_(numeros, entregas, v.id, acceso.p.precio),
+          entregas: entregas.map(function (e) {
+            return { id: e.id, monto: e.monto, fecha: e.fecha };
+          })
+        };
       });
     }
   }
@@ -1077,19 +1126,50 @@ function vistaRifa_(acceso, numeros) {
   return vista;
 }
 
+/** La hoja de entregas, leída una sola vez por petición. Solo para rifas grupales. */
+function entregasAcceso_(acceso) {
+  if (!acceso.entregas) acceso.entregas = leerEntregas_();
+  return acceso.entregas;
+}
+
+/** Cobrado por el vendedor, entregado a quien organiza y lo que falta entregar. */
+function cuentaVendedor_(numeros, entregas, id, precio) {
+  var cobrado = 0;
+  for (var i = 0; i < numeros.length; i++) {
+    var n = numeros[i];
+    if (n.estado === "Pagado" && n.dinero === "vendedor" && n.vendedor === id) {
+      cobrado += n.precio_venta || Number(digitos_(precio));
+    }
+  }
+  var entregado = 0;
+  for (var j = 0; j < entregas.length; j++) entregado += entregas[j].monto;
+  return { cobrado: cobrado, entregado: entregado, por_entregar: cobrado - entregado };
+}
+
 /** Lista blanca: nada que identifique la rifa por dentro, a quien organiza ni a otros vendedores. */
-function projectVendedor_(p, v) {
+function projectVendedor_(p, v, numeros, hojaEntregas) {
   var completo = projectPublic_(p);
   var project = {};
   [
     "nombre_display", "cantidad_premios", "premio_1", "premio_2", "premio_3", "modalidad",
-    "fecha_sorteo", "sinpe", "precio", "banner", "activo", "fecha_archivo", "vencida", "tipo"
+    "fecha_sorteo", "sinpe", "precio", "banner", "activo", "fecha_archivo", "vencida", "tipo",
+    "cobro", "cobro_desde"
   ].forEach(function (k) {
     project[k] = completo[k];
   });
+  // Si cada vendedor cobra, el SINPE de quien organiza no sale de aquí
+  if (completo.cobro === "vendedor") project.sinpe = v.sinpe || v.whatsapp;
   project.whatsapp = v.whatsapp;
   project.rol = "vendedor";
-  project.vendedor = { nombre: v.nombre, whatsapp: v.whatsapp };
+  var entregas = entregasDe_(hojaEntregas, p.project_id, v.id);
+  project.vendedor = {
+    nombre: v.nombre,
+    whatsapp: v.whatsapp,
+    cuenta: cuentaVendedor_(numeros, entregas, v.id, p.precio),
+    entregas: entregas.map(function (e) {
+      return { monto: e.monto, fecha: e.fecha };
+    })
+  };
   return project;
 }
 
@@ -1108,7 +1188,8 @@ function numerosVendedor_(numeros, id) {
         vendido_en: "",
         pagado_en: "",
         op: "",
-        vendedor: ""
+        vendedor: "",
+        dinero: ""
       };
     }
     var copia = {};
@@ -1146,7 +1227,8 @@ function leerVendedores_() {
       hash: celda(fila, "hash"),
       activo: celda(fila, "activo").toUpperCase() !== "FALSE",
       creado_en: textoFechaHora_(fila[colIndex_(res.headers, "creado_en")]),
-      op_id: celda(fila, "op_id")
+      op_id: celda(fila, "op_id"),
+      sinpe: celda(fila, "sinpe")
     });
   }
   return res;
@@ -1169,40 +1251,98 @@ function vendedorPorHash_(hash) {
   return null;
 }
 
+/** Agrega al final de la fila de encabezados las columnas que falten. */
+function agregarColumnas_(sh, headers, nombres) {
+  for (var i = 0; i < nombres.length; i++) {
+    if (colIndex_(headers, nombres[i]) >= 0) continue;
+    if (headers.length >= sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), 1);
+    headers.push(nombres[i]);
+    sh.getRange(1, headers.length).setValue(nombres[i]);
+  }
+}
+
 /** Crea la hoja y las columnas que falten. Llamar solo al escribir. */
-function asegurarHojaVendedores_() {
+function asegurarHoja_(nombre, columnas) {
   var ss = getSs_();
-  var sh = ss.getSheetByName(VENDEDORES_HOJA_);
+  var sh = ss.getSheetByName(nombre);
   if (!sh) {
-    sh = ss.insertSheet(VENDEDORES_HOJA_);
-    sh.getRange(1, 1, 1, VENDEDORES_HEADERS_.length).setValues([VENDEDORES_HEADERS_]);
+    sh = ss.insertSheet(nombre);
+    sh.getRange(1, 1, 1, columnas.length).setValues([columnas]);
     sh.setFrozenRows(1);
   }
   var lastCol = sh.getLastColumn();
   var headers = lastCol ? sh.getRange(1, 1, 1, lastCol).getValues()[0] : [];
-  for (var i = 0; i < VENDEDORES_HEADERS_.length; i++) {
-    if (colIndex_(headers, VENDEDORES_HEADERS_[i]) >= 0) continue;
-    if (headers.length >= sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), 1);
-    headers.push(VENDEDORES_HEADERS_[i]);
-    sh.getRange(1, headers.length).setValue(VENDEDORES_HEADERS_[i]);
-  }
+  agregarColumnas_(sh, headers, columnas);
   return { sh: sh, headers: headers };
 }
 
+/** Primera fila libre, creándola si la hoja ya no tiene más. */
+function filaNueva_(sh) {
+  var row = sh.getLastRow() + 1;
+  if (row > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 1);
+  return row;
+}
+
 /** Escribe, como texto, solo las columnas que vengan en «datos». */
-function escribirVendedor_(hoja, row, datos) {
+function escribirTexto_(hoja, row, datos) {
   Object.keys(datos).forEach(function (key) {
     var i = colIndex_(hoja.headers, key);
     if (i >= 0) hoja.sh.getRange(row, i + 1).setNumberFormat("@").setValue(sinFormula_(String(datos[key])));
   });
 }
 
+/** Lee la hoja de entregas sin crearla. */
+function leerEntregas_() {
+  var sh = getSs_().getSheetByName(ENTREGAS_HOJA_);
+  var res = { sh: sh, headers: [], lista: [] };
+  if (!sh || !sh.getLastRow()) return res;
+  var values = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
+  res.headers = values[0];
+  function valor(fila, key) {
+    var i = colIndex_(res.headers, key);
+    return i >= 0 ? fila[i] : "";
+  }
+  for (var r = 1; r < values.length; r++) {
+    var fila = values[r];
+    var id = String(valor(fila, "entrega_id")).trim();
+    if (!id) continue;
+    res.lista.push({
+      _row: r + 1,
+      id: id,
+      project_id: String(valor(fila, "project_id")).trim(),
+      vendedor_id: String(valor(fila, "vendedor_id")).trim(),
+      monto: Number(valor(fila, "monto")) || 0,
+      fecha: textoFechaHora_(valor(fila, "fecha")),
+      anulada: String(valor(fila, "anulada")).trim().toUpperCase() === "TRUE",
+      op_id: String(valor(fila, "op_id")).trim()
+    });
+  }
+  return res;
+}
+
+/** Las vigentes de un vendedor, la más reciente primero (las filas van en orden de registro). */
+function entregasDe_(hoja, projectId, vendedorId) {
+  return hoja.lista
+    .filter(function (e) {
+      return e.project_id === projectId && e.vendedor_id === vendedorId && !e.anulada;
+    })
+    .reverse();
+}
+
 /** De abajo hacia arriba, para que no se corran las filas pendientes. */
-function borrarVendedores_(projectId) {
+function borrarFilasDe_(hoja, projectId) {
   if (!projectId) return;
-  var hoja = leerVendedores_();
-  var filas = vendedoresDe_(hoja, projectId);
-  for (var i = filas.length - 1; i >= 0; i--) hoja.sh.deleteRow(filas[i]._row);
+  for (var i = hoja.lista.length - 1; i >= 0; i--) {
+    if (hoja.lista[i].project_id === projectId) hoja.sh.deleteRow(hoja.lista[i]._row);
+  }
+}
+
+function borrarVendedores_(projectId) {
+  borrarFilasDe_(leerVendedores_(), projectId);
+}
+
+function borrarEntregas_(projectId) {
+  borrarFilasDe_(leerEntregas_(), projectId);
 }
 
 function validarNombreVendedor_(v) {
@@ -1226,6 +1366,15 @@ function validarWhatsappVendedor_(v, otros) {
   return texto.slice(0, 20);
 }
 
+/** "" = el mismo WhatsApp. */
+function validarSinpeVendedor_(v) {
+  var texto = String(v == null ? "" : v).trim();
+  if (!texto) return "";
+  var numero = digitos_(texto);
+  if (numero.length < 8 || numero.length > 15) throw new Error("El SINPE debe tener entre 8 y 15 dígitos.");
+  return texto.slice(0, 20);
+}
+
 /** La rifa grupal de quien organiza; los vendedores no existen en las individuales. */
 function rifaConVendedores_(hash) {
   var p = soloOrganizador_(hash);
@@ -1233,8 +1382,11 @@ function rifaConVendedores_(hash) {
   return p;
 }
 
-function respuestaVendedor_(p, id) {
-  var vista = vistaRifa_({ p: p, rol: "organizador", vendedor: null }, readNumbers_(p.sheet_name));
+/** «leido»: {numeros, vendedores, entregas} que ya se hayan leído y sigan vigentes. */
+function respuestaVendedor_(p, id, leido) {
+  var ya = leido || {};
+  var acceso = { p: p, rol: "organizador", vendedor: null, vendedores: ya.vendedores, entregas: ya.entregas };
+  var vista = vistaRifa_(acceso, ya.numeros || readNumbers_(p.sheet_name));
   vista.vendedor_id = id;
   return { status: "SUCCESS", data: vista };
 }
@@ -1249,15 +1401,14 @@ function handleVendedorAgregar_(data) {
     }
     var nombre = validarNombreVendedor_(data.nombre);
     var whatsapp = validarWhatsappVendedor_(data.whatsapp, actuales);
+    var sinpe = validarSinpeVendedor_(data.sinpe);
     if (actuales.length >= VENDEDORES_MAX_) {
       throw new Error("Esta rifa ya tiene el máximo de " + VENDEDORES_MAX_ + " vendedores.");
     }
     var id = "v_" + Utilities.getUuid().replace(/-/g, "").slice(0, 12);
     var hash = uniqueHash_();
-    var hoja = asegurarHojaVendedores_();
-    var row = hoja.sh.getLastRow() + 1;
-    if (row > hoja.sh.getMaxRows()) hoja.sh.insertRowsAfter(hoja.sh.getMaxRows(), 1);
-    escribirVendedor_(hoja, row, {
+    var hoja = asegurarHoja_(VENDEDORES_HOJA_, VENDEDORES_HEADERS_);
+    escribirTexto_(hoja, filaNueva_(hoja.sh), {
       vendedor_id: id,
       project_id: p.project_id,
       nombre: nombre,
@@ -1265,7 +1416,8 @@ function handleVendedorAgregar_(data) {
       hash: hash,
       activo: "TRUE",
       creado_en: fechaHora_(new Date()),
-      op_id: op
+      op_id: op,
+      sinpe: sinpe
     });
     confirmar_(p.hash_admin);
     return respuestaVendedor_(p, id);
@@ -1287,11 +1439,86 @@ function handleVendedorCambiar_(data) {
     var cambios = {};
     if (data.nombre != null) cambios.nombre = validarNombreVendedor_(data.nombre);
     if (data.whatsapp != null) cambios.whatsapp = validarWhatsappVendedor_(data.whatsapp, otros);
+    if (data.sinpe != null) cambios.sinpe = validarSinpeVendedor_(data.sinpe);
     if (data.activo != null) cambios.activo = data.activo === true || String(data.activo).toLowerCase() === "true" ? "TRUE" : "FALSE";
     if (data.enlace_nuevo === true || String(data.enlace_nuevo).toLowerCase() === "true") cambios.hash = uniqueHash_();
-    escribirVendedor_(hoja, vendedor._row, cambios);
+    // Las hojas anteriores no tienen todas las columnas: se agregan antes de escribir
+    escribirTexto_(asegurarHoja_(VENDEDORES_HOJA_, VENDEDORES_HEADERS_), vendedor._row, cambios);
     confirmar_(p.hash_admin);
     return respuestaVendedor_(p, id);
+  });
+}
+
+function colones_(n) {
+  return "₡" + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+}
+
+function handleEntregaRegistrar_(data) {
+  return conBloqueo_(function () {
+    var p = rifaConVendedores_(String(data.hash || data.hash_admin || "").trim());
+    var id = String(data.id || "").trim();
+    var op = OP_RE_.test(String(data.op || "")) ? String(data.op) : "";
+    var entregas = leerEntregas_();
+    for (var i = 0; i < entregas.lista.length; i++) {
+      var previa = entregas.lista[i];
+      if (op && previa.op_id === op && previa.project_id === p.project_id) {
+        return respuestaVendedor_(p, previa.vendedor_id, { entregas: entregas }); // reintento
+      }
+    }
+    var vendedores = leerVendedores_();
+    var vendedor = vendedoresDe_(vendedores, p.project_id).filter(function (v) {
+      return v.id === id;
+    })[0];
+    if (!vendedor) throw new Error("No se encontró ese vendedor.");
+    var numeros = readNumbers_(p.sheet_name);
+    var falta = cuentaVendedor_(numeros, entregasDe_(entregas, p.project_id, id), id, p.precio).por_entregar;
+    var monto = Number(data.monto);
+    if (falta <= 0) throw errorCon_(vendedor.nombre + " no tiene dinero por entregar.", "MONTO");
+    if (!(monto > 0 && monto <= falta && Math.floor(monto) === monto)) {
+      throw errorCon_(vendedor.nombre + " tiene " + colones_(falta) + " por entregar.", "MONTO");
+    }
+    var hoja = asegurarHoja_(ENTREGAS_HOJA_, ENTREGAS_HEADERS_);
+    var row = filaNueva_(hoja.sh);
+    var nueva = {
+      id: "e_" + Utilities.getUuid().replace(/-/g, "").slice(0, 12),
+      project_id: p.project_id,
+      vendedor_id: id,
+      monto: monto,
+      fecha: fechaHora_(new Date()),
+      anulada: false,
+      op_id: op
+    };
+    escribirTexto_(hoja, row, {
+      entrega_id: nueva.id,
+      project_id: nueva.project_id,
+      vendedor_id: nueva.vendedor_id,
+      fecha: nueva.fecha,
+      anulada: "FALSE",
+      op_id: nueva.op_id
+    });
+    hoja.sh.getRange(row, colIndex_(hoja.headers, "monto") + 1).setValue(monto); // número: se puede sumar en la hoja
+    entregas.lista.push(nueva);
+    confirmar_(p.hash_admin);
+    return respuestaVendedor_(p, id, { numeros: numeros, vendedores: vendedores, entregas: entregas });
+  });
+}
+
+/** Nunca se borra: se marca anulada. */
+function handleEntregaAnular_(data) {
+  return conBloqueo_(function () {
+    var p = rifaConVendedores_(String(data.hash || data.hash_admin || "").trim());
+    var id = String(data.entrega_id || "").trim();
+    var entregas = leerEntregas_();
+    var entrega = entregas.lista.filter(function (e) {
+      return e.id === id && e.project_id === p.project_id;
+    })[0];
+    if (!entrega) throw new Error("No se encontró esa entrega.");
+    if (!entrega.anulada) {
+      escribirTexto_(asegurarHoja_(ENTREGAS_HOJA_, ENTREGAS_HEADERS_), entrega._row, { anulada: "TRUE" });
+      entrega.anulada = true;
+      confirmar_(p.hash_admin);
+    }
+    return respuestaVendedor_(p, entrega.vendedor_id, { entregas: entregas });
   });
 }
 
@@ -1431,6 +1658,12 @@ function guardarNumeros_(data) {
     if (!libre && !nuevo.nombre) {
       throw new Error("El nombre es obligatorio para números reservados o pagados (" + antes.numero + ").");
     }
+    nuevo.dinero = "";
+    if (!libre && p.tipo === "grupal") {
+      var dueno = antes.estado === "Disponible" ? quien : antes.vendedor;
+      var deVendedor = dueno !== "" && dueno !== VENDEDOR_ORGANIZADOR_;
+      dineroPedido_(nuevo, it.dinero, antes, deVendedor, acceso);
+    }
     deseados[filas[v]] = nuevo;
   }
 
@@ -1449,7 +1682,8 @@ function guardarNumeros_(data) {
       quiere.estado === actual.estado &&
       quiere.nombre === actual.nombre &&
       quiere.telefono === actual.telefono &&
-      quiere.contacto === actual.contacto;
+      quiere.contacto === actual.contacto &&
+      quiere.dinero === actual.dinero;
     var rev = String(pedidos[fila].rev || "");
     var permitido;
     if (rev) {
@@ -1472,6 +1706,7 @@ function guardarNumeros_(data) {
     datos.conflictos = conflictos;
     throw errorCon_(mensajeConflicto_(conflictos), "CONFLICTO", datos);
   }
+  if (acceso.rol === "vendedor") revisarDineroVendedor_(acceso, hoja.numeros, cambios, deseados, digitos_(p.precio));
 
   if (cambios.length) escribirCambios_(sh, hoja, cambios, deseados, digitos_(p.precio), op, quien);
   confirmar_(p.hash_admin);
@@ -1480,18 +1715,79 @@ function guardarNumeros_(data) {
   return { status: "SUCCESS", data: vista };
 }
 
+/** Decide quién tiene el dinero de una venta de rifa grupal. «nuevo» puede quedar como «avisado». */
+function dineroPedido_(nuevo, pedido, antes, deVendedor, acceso) {
+  var actual = antes.estado === nuevo.estado ? antes.dinero : "";
+  if (nuevo.estado === "Reservado") {
+    if (deVendedor && pedido === "avisado") nuevo.dinero = "avisado";
+    else nuevo.dinero = pedido === "" ? "" : actual;
+    return;
+  }
+  if (!deVendedor) {
+    nuevo.dinero = "organizador";
+    return;
+  }
+  var v = pedido === "organizador" || pedido === "vendedor" ? pedido : "";
+  var yaPagado = antes.estado === "Pagado";
+  if (acceso.rol !== "vendedor") {
+    nuevo.dinero = v || (yaPagado ? actual : "organizador");
+    return;
+  }
+  // Pedir lo que ya está guardado ("" cuenta como «organizador») no es un cambio
+  if (yaPagado && (!v || v === (actual || "organizador"))) {
+    nuevo.dinero = actual;
+    return;
+  }
+  if ((v || cobroDe_(acceso.p)) === "vendedor") {
+    nuevo.dinero = "vendedor";
+  } else {
+    // Un vendedor nunca confirma dinero de quien organiza: solo avisa
+    nuevo.estado = "Reservado";
+    nuevo.dinero = "avisado";
+  }
+}
+
+/** Lo que un vendedor ya no puede cambiar por su cuenta. Todo o nada: se revisa antes de escribir. */
+function revisarDineroVendedor_(acceso, numeros, cambios, deseados, precio) {
+  var despues = numeros.slice();
+  for (var i = 0; i < cambios.length; i++) {
+    var antes = numeros[cambios[i]];
+    if (antes.estado === "Pagado" && antes.dinero !== "vendedor") {
+      throw errorCon_("El " + antes.numero + " ya está pagado y confirmado. Pida el cambio a quien organiza la rifa.", "PERMISO");
+    }
+    var libre = antes.estado === "Disponible";
+    despues[cambios[i]] = {
+      estado: deseados[cambios[i]].estado,
+      dinero: deseados[cambios[i]].dinero,
+      vendedor: libre ? acceso.vendedor.id : antes.vendedor,
+      precio_venta: libre ? Number(precio) : antes.precio_venta
+    };
+  }
+  if (!cambios.length) return;
+  var id = acceso.vendedor.id;
+  var entregas = entregasDe_(entregasAcceso_(acceso), acceso.p.project_id, id);
+  var ahora = cuentaVendedor_(numeros, entregas, id, acceso.p.precio);
+  var luego = cuentaVendedor_(despues, entregas, id, acceso.p.precio);
+  // Solo lo que baja lo cobrado: vender de nuevo siempre se puede
+  if (luego.cobrado < ahora.cobrado && luego.por_entregar < 0) {
+    throw errorCon_("Ese dinero ya se entregó. Pida el cambio a quien organiza la rifa.", "PERMISO");
+  }
+}
+
 /** Escribe B–E y las columnas nuevas solo en las filas modificadas (nunca la A). */
 function escribirCambios_(sh, hoja, cambios, deseados, precio, op, quien) {
   var ahora = fechaHora_(new Date());
-  var cols = asegurarColumnas_(sh);
-  var porColumna = { precio_venta: {}, vendido_en: {}, pagado_en: {}, op_id: {}, vendedor: {} };
+  var cols = asegurarColumnas_(sh, cambios.some(function (f) {
+    return deseados[f].dinero !== "";
+  }));
+  var porColumna = { precio_venta: {}, vendido_en: {}, pagado_en: {}, op_id: {}, vendedor: {}, dinero: {} };
 
   for (var i = 0; i < cambios.length; i++) {
     var fila = cambios[i];
     var antes = hoja.numeros[fila];
     var crudo = hoja.extra[fila];
     var estado = deseados[fila].estado;
-    var nuevo = { precio_venta: "", vendido_en: "", pagado_en: "", op_id: op, vendedor: "" };
+    var nuevo = { precio_venta: "", vendido_en: "", pagado_en: "", op_id: op, vendedor: "", dinero: deseados[fila].dinero };
     if (estado !== "Disponible") {
       if (antes.estado === "Disponible") {
         nuevo.precio_venta = precio ? Number(precio) : "";
@@ -1539,6 +1835,13 @@ function handleUpdateConfig_(data) {
       delete cfg.fecha;
     }
     delete cfg.fecha_archivo;
+    var cobro = cfg.cobro;
+    if (cobro != null) {
+      if (p.tipo !== "grupal") throw new Error("Esta rifa es individual: la forma de cobro es solo de las rifas grupales.");
+      if (cobro !== "organizador" && cobro !== "vendedor") {
+        throw new Error("Forma de cobro inválida (use «organizador» o «vendedor»).");
+      }
+    }
     // «Una semana después del sorteo»: el hub crea la rifa con la fecha marcadora 2099-12-31
     // y aquí se cambia por la real en cuanto el cliente elige el sorteo.
     var archivoAuto = false;
@@ -1551,9 +1854,19 @@ function handleUpdateConfig_(data) {
       archivoAuto = true;
     }
     applyProjectUpdates_(p, cfg, true, archivoAuto);
+    if (cobro != null && cobro !== cobroDe_(p)) guardarCobro_(p, cobro);
     confirmar_(hash);
     return respuestaProyecto_(hash);
   });
+}
+
+/** Solo ante un cambio real de la forma de cobro: ventas y entregas quedan como están. */
+function guardarCobro_(p, cobro) {
+  var sh = ensureProyectosSheet_();
+  var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  agregarColumnas_(sh, headers, ["cobro", "cobro_desde"]);
+  sh.getRange(p._row, colIndex_(headers, "cobro") + 1).setValue(cobro);
+  sh.getRange(p._row, colIndex_(headers, "cobro_desde") + 1).setNumberFormat("@").setValue(fechaHora_(new Date()));
 }
 
 function respuestaProyecto_(hash) {
