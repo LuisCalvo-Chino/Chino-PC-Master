@@ -4,6 +4,7 @@
  *   - Hoja «Proyectos»: registro (una fila por rifa)
  *   - Hoja «Vendedores de rifas»: vendedores de las rifas grupales
  *   - Hoja «Entregas de rifas»: dinero que los vendedores entregan a quien organiza
+ *   - Hoja «Sorteos de rifas»: resultados del sorteo hecho en la app
  *   - Una hoja por rifa (sheet_name): números 00–99
  *
  * Script Properties (obligatorias):
@@ -13,6 +14,12 @@
  * Copia este archivo completo a Código.js en script.google.com,
  * configura las propiedades, despliega como Aplicación web (Cualquiera)
  * y pega la URL /exec en index.html como window.CPM_RIFA_GAS_URL.
+ *
+ * Versión 7 — sorteo en el servidor (no requiere ejecutar nada a mano):
+ *   - Acción «sortear»: solo entre los números pagados; el resultado queda guardado en la hoja
+ *     «Sorteos de rifas», que se crea con el primer sorteo.
+ *   - Los participantes quedan fijos desde el primer sorteo y, ya sorteada la rifa, no se venden
+ *     más números. La app nunca anula un sorteo (a mano en la hoja: «anulado» = TRUE).
  *
  * Versión 6 — dinero en las rifas grupales (no requiere ejecutar nada a mano):
  *   - «cobro»: todo llega al SINPE de quien organiza, o cada vendedor cobra y entrega.
@@ -72,7 +79,7 @@ var PROYECTOS_HEADERS_ = [
 /** Columnas que una hoja «Proyectos» anterior gana solo al escribir en ellas, no al leer. */
 var PROYECTOS_AL_ESCRIBIR_ = { cobro: 1, cobro_desde: 1 };
 
-var API_VERSION_ = 6;
+var API_VERSION_ = 7;
 
 /* A–E van por posición; las demás se localizan por nombre de encabezado. */
 var NUMEROS_EXTRA_ = ["precio_venta", "vendido_en", "pagado_en", "op_id", "vendedor", "dinero"];
@@ -84,6 +91,11 @@ var VENDEDORES_HEADERS_ = ["vendedor_id", "project_id", "nombre", "whatsapp", "h
 var VENDEDORES_MAX_ = 50;
 var ENTREGAS_HOJA_ = "Entregas de rifas";
 var ENTREGAS_HEADERS_ = ["entrega_id", "project_id", "vendedor_id", "monto", "fecha", "anulada", "op_id"];
+var SORTEOS_HOJA_ = "Sorteos de rifas";
+var SORTEOS_HEADERS_ = [
+  "sorteo_id", "project_id", "premio", "premio_texto", "numero", "nombre", "telefono", "fecha",
+  "cantidad", "participantes", "op_id", "anulado"
+];
 /** Valor de la columna «vendedor» para las ventas de quien organiza. */
 var VENDEDOR_ORGANIZADOR_ = "organizador";
 /** «rev» de las ventas ajenas que ve un vendedor: fija, para que no sirva para adivinar datos. */
@@ -139,6 +151,7 @@ function doPost(e) {
     if (action === "vendedor_cambiar") return jsonOut_(handleVendedorCambiar_(data));
     if (action === "entrega_registrar") return jsonOut_(handleEntregaRegistrar_(data));
     if (action === "entrega_anular") return jsonOut_(handleEntregaAnular_(data));
+    if (action === "sortear") return jsonOut_(handleSortear_(data));
 
     return jsonOut_({
       status: "ERROR",
@@ -514,6 +527,16 @@ function azarSeguro_(len, chars) {
     }
   }
   return out;
+}
+
+/** Entero al azar de 0 a n-1, sin sesgo: se descarta el tramo sobrante de los 32 bits. */
+function azarEntero_(n) {
+  var limite = 4294967296 - (4294967296 % n);
+  var v;
+  do {
+    v = parseInt(azarSeguro_(8, "0123456789ABCDEF"), 16);
+  } while (v >= limite);
+  return v % n;
 }
 
 function randomHash_(len) {
@@ -985,6 +1008,7 @@ function handleDeleteProject_(data) {
       if (numSh) ss.deleteSheet(numSh);
       borrarVendedores_(p.project_id);
       borrarEntregas_(p.project_id);
+      borrarSorteos_(p.project_id);
       sh.deleteRow(p._row);
     } else {
       var headers = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), PROYECTOS_HEADERS_.length)).getValues()[0];
@@ -1095,6 +1119,13 @@ function soloOrganizador_(hash) {
 function vistaRifa_(acceso, numeros) {
   var project;
   var vendedores = null;
+  var sorteos = acceso.p.modalidad === "RNG" ? sorteosDe_(sorteosAcceso_(acceso), acceso.p.project_id) : [];
+  var propios = {}; // números vendidos por el vendedor del enlace (antes de ocultar los ajenos)
+  if (acceso.rol === "vendedor") {
+    numeros.forEach(function (n) {
+      if (n.estado !== "Disponible" && n.vendedor === acceso.vendedor.id) propios[n.numero] = true;
+    });
+  }
   if (acceso.rol === "vendedor") {
     project = projectVendedor_(acceso.p, acceso.vendedor, numeros, entregasAcceso_(acceso));
     numeros = numerosVendedor_(numeros, acceso.vendedor.id);
@@ -1120,6 +1151,21 @@ function vistaRifa_(acceso, numeros) {
       });
     }
   }
+  // Lo que queda para el siguiente premio: solo lo ve quien organiza
+  if (sorteos.length && acceso.rol !== "vendedor") project.sorteo_quedan = participantesSorteo_(sorteos, numeros).length;
+  // Sin sorteos no se agrega el campo: la versión de esas rifas queda igual. Nunca teléfono ni participantes
+  if (sorteos.length) {
+    project.sorteos = sorteos.map(function (s) {
+      return {
+        premio: s.premio,
+        premio_texto: s.premio_texto,
+        numero: s.numero,
+        nombre: acceso.rol === "vendedor" && !propios[s.numero] ? "" : s.nombre,
+        fecha: s.fecha,
+        cantidad: s.cantidad
+      };
+    });
+  }
   var vista = { project: project, numeros: numeros };
   if (vendedores) vista.vendedores = vendedores;
   vista.version = versionDe_(project, numeros, vendedores);
@@ -1130,6 +1176,12 @@ function vistaRifa_(acceso, numeros) {
 function entregasAcceso_(acceso) {
   if (!acceso.entregas) acceso.entregas = leerEntregas_();
   return acceso.entregas;
+}
+
+/** La hoja de sorteos, leída una sola vez por petición. Solo para rifas con sorteo en la app. */
+function sorteosAcceso_(acceso) {
+  if (!acceso.sorteos) acceso.sorteos = leerSorteos_();
+  return acceso.sorteos;
 }
 
 /** Cobrado por el vendedor, entregado a quien organiza y lo que falta entregar. */
@@ -1329,6 +1381,77 @@ function entregasDe_(hoja, projectId, vendedorId) {
     .reverse();
 }
 
+/** Lee la hoja de sorteos sin crearla. */
+function leerSorteos_() {
+  var sh = getSs_().getSheetByName(SORTEOS_HOJA_);
+  var res = { sh: sh, headers: [], lista: [] };
+  if (!sh || !sh.getLastRow()) return res;
+  var values = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
+  res.headers = values[0];
+  function valor(fila, key) {
+    var i = colIndex_(res.headers, key);
+    return i >= 0 ? fila[i] : "";
+  }
+  for (var r = 1; r < values.length; r++) {
+    var fila = values[r];
+    var id = String(valor(fila, "sorteo_id")).trim();
+    if (!id) continue;
+    res.lista.push({
+      _row: r + 1,
+      id: id,
+      project_id: String(valor(fila, "project_id")).trim(),
+      premio: Number(valor(fila, "premio")) || 0,
+      premio_texto: String(valor(fila, "premio_texto")).trim(),
+      numero: pad2_(valor(fila, "numero")),
+      nombre: String(valor(fila, "nombre")).trim(),
+      telefono: String(valor(fila, "telefono")).trim(),
+      fecha: textoFechaHora_(valor(fila, "fecha")),
+      cantidad: Number(valor(fila, "cantidad")) || 0,
+      participantes: String(valor(fila, "participantes")).split(",").map(pad2_).filter(String),
+      op_id: String(valor(fila, "op_id")).trim(),
+      anulado: String(valor(fila, "anulado")).trim().toUpperCase() === "TRUE"
+    });
+  }
+  return res;
+}
+
+/** Los vigentes de una rifa, ordenados por premio. */
+function sorteosDe_(hoja, projectId) {
+  return hoja.lista
+    .filter(function (s) {
+      return s.project_id === projectId && !s.anulado;
+    })
+    .sort(function (a, b) {
+      return a.premio - b.premio;
+    });
+}
+
+/**
+ * Quiénes entran en el siguiente sorteo: los pagados. Desde el primero la lista queda fija;
+ * de ella salen los que ya ganaron y los que dejaron de estar pagados (sin comprador no hay ganador).
+ */
+function participantesSorteo_(sorteos, numeros) {
+  var fijos = null;
+  var ganados = {};
+  sorteos.forEach(function (s, i) {
+    if (i === 0) {
+      fijos = {};
+      s.participantes.forEach(function (num) {
+        fijos[num] = true;
+      });
+    }
+    ganados[s.numero] = true;
+  });
+  return numeros
+    .filter(function (n) {
+      return n.estado === "Pagado" && (!fijos || fijos[n.numero]) && !ganados[n.numero];
+    })
+    .map(function (n) {
+      return n.numero;
+    })
+    .sort();
+}
+
 /** De abajo hacia arriba, para que no se corran las filas pendientes. */
 function borrarFilasDe_(hoja, projectId) {
   if (!projectId) return;
@@ -1343,6 +1466,10 @@ function borrarVendedores_(projectId) {
 
 function borrarEntregas_(projectId) {
   borrarFilasDe_(leerEntregas_(), projectId);
+}
+
+function borrarSorteos_(projectId) {
+  borrarFilasDe_(leerSorteos_(), projectId);
 }
 
 function validarNombreVendedor_(v) {
@@ -1519,6 +1646,100 @@ function handleEntregaAnular_(data) {
       confirmar_(p.hash_admin);
     }
     return respuestaVendedor_(p, entrega.vendedor_id, { entregas: entregas });
+  });
+}
+
+/** Sorteo en la app: solo entre los números pagados; queda guardado y no se repite. */
+function handleSortear_(data) {
+  return conBloqueo_(function () {
+    var p = soloOrganizador_(String(data.hash || data.hash_admin || "").trim());
+    if (p.modalidad !== "RNG") throw new Error("El sorteo en la app es solo para las rifas con esa modalidad.");
+    var acceso = { p: p, rol: "organizador", vendedor: null };
+    var numeros = readNumbers_(p.sheet_name);
+    var sorteos = sorteosDe_(sorteosAcceso_(acceso), p.project_id);
+    var op = OP_RE_.test(String(data.op || "")) ? String(data.op) : "";
+
+    function responder(sorteo) {
+      var vista = vistaRifa_(acceso, numeros);
+      vista.sorteado = { premio: sorteo.premio, numero: sorteo.numero };
+      return { status: "SUCCESS", data: vista };
+    }
+    function fallo(mensaje, code) {
+      return errorCon_(mensaje, code, vistaRifa_(acceso, numeros));
+    }
+
+    for (var i = 0; i < sorteos.length; i++) {
+      if (op && sorteos[i].op_id === op) return responder(sorteos[i]); // reintento: no sortea de nuevo
+    }
+
+    var hechos = {};
+    sorteos.forEach(function (s) {
+      hechos[s.premio] = true;
+    });
+    var premio = 0;
+    for (var k = 1; k <= p.cantidad_premios && !premio; k++) {
+      if (!hechos[k]) premio = k;
+    }
+    if (!premio) throw fallo("Ya se sortearon todos los premios.", "YA_SORTEADO");
+    if (Number(data.premio) !== premio) throw fallo("Ese premio ya se sorteó desde otro teléfono.", "YA_SORTEADO");
+
+    var porNumero = {};
+    numeros.forEach(function (n) {
+      porNumero[n.numero] = n;
+    });
+    var participan = participantesSorteo_(sorteos, numeros);
+    if (!participan.length) {
+      throw fallo(
+        sorteos.length ? "No quedan números participantes para sortear." : "Todavía no hay números pagados para sortear.",
+        "SIN_PAGADOS"
+      );
+    }
+    if (!sorteos.length) {
+      var vistos = (Array.isArray(data.participantes) ? data.participantes : [])
+        .map(pad2_)
+        .sort()
+        .filter(function (num, j, lista) {
+          return num && num !== lista[j - 1];
+        });
+      if (vistos.join(",") !== participan.join(",")) {
+        throw fallo("Los números pagados cambiaron. Revise cuántos participan y toque de nuevo.", "PARTICIPANTES");
+      }
+    }
+
+    var numero = participan[azarEntero_(participan.length)];
+    var ganador = porNumero[numero];
+    var nuevo = {
+      id: "s_" + Utilities.getUuid().replace(/-/g, "").slice(0, 12),
+      project_id: p.project_id,
+      premio: premio,
+      premio_texto: String(p["premio_" + premio] || "").trim(),
+      numero: numero,
+      nombre: ganador.nombre,
+      telefono: ganador.telefono,
+      fecha: fechaHora_(new Date()),
+      cantidad: participan.length,
+      participantes: participan,
+      op_id: op,
+      anulado: false
+    };
+    var hoja = asegurarHoja_(SORTEOS_HOJA_, SORTEOS_HEADERS_);
+    escribirTexto_(hoja, filaNueva_(hoja.sh), {
+      sorteo_id: nuevo.id,
+      project_id: nuevo.project_id,
+      premio: nuevo.premio,
+      premio_texto: nuevo.premio_texto,
+      numero: nuevo.numero,
+      nombre: nuevo.nombre,
+      telefono: nuevo.telefono,
+      fecha: nuevo.fecha,
+      cantidad: nuevo.cantidad,
+      participantes: participan.join(","),
+      op_id: nuevo.op_id,
+      anulado: "FALSE"
+    });
+    acceso.sorteos.lista.push(nuevo);
+    confirmar_(p.hash_admin);
+    return responder(nuevo);
   });
 }
 
@@ -1705,6 +1926,13 @@ function guardarNumeros_(data) {
     var datos = vistaRifa_(acceso, hoja.numeros);
     datos.conflictos = conflictos;
     throw errorCon_(mensajeConflicto_(conflictos), "CONFLICTO", datos);
+  }
+  // Ya sorteada no se vende más; cobrar, liberar o editar lo vendido sigue igual
+  var vendeLibre = cambios.some(function (f) {
+    return hoja.numeros[f].estado === "Disponible" && deseados[f].estado !== "Disponible";
+  });
+  if (vendeLibre && p.modalidad === "RNG" && sorteosDe_(sorteosAcceso_(acceso), p.project_id).length) {
+    throw errorCon_("La rifa ya se sorteó. No se pueden vender más números.", "SORTEADA");
   }
   if (acceso.rol === "vendedor") revisarDineroVendedor_(acceso, hoja.numeros, cambios, deseados, digitos_(p.precio));
 

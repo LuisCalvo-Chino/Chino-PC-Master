@@ -109,7 +109,8 @@ Al convertirla en grupal se conservan las ventas, el enlace y el diseño. Lo ven
 | Agregar, editar, desactivar vendedores | — | Sí | No |
 | Editar datos, forma de cobro y diseño de la imagen | — | Sí | No |
 | Compartir imagen y mensaje | — | Con su WhatsApp y SINPE | Con los suyos |
-| Pestaña Sorteo (modalidad `RNG`) | — | Sí | No |
+| Hacer el sorteo en la app (modalidad `RNG`) | — | Sí | No |
+| Ver el resultado del sorteo | — | Sí | Sí, con el nombre solo si vendió ese número |
 
 Los permisos se revisan en el Apps Script (`soloOrganizador_`, `accesoPorHash_`, `vistaRifa_`). Al vendedor nunca le llegan datos de compradores ajenos, enlaces de otros vendedores ni, cuando cada vendedor cobra, el SINPE de quien organiza.
 
@@ -149,7 +150,7 @@ Activo o desactivado. Con el enlace desactivado ya no entra ni guarda; sus venta
 
 ### De la rifa
 
-Sin configurar (abre el asistente) → vigente → completa (100 vendidos) → archivada (`activo` falso o `fecha_archivo` vencida: los enlaces dejan de abrir).
+Sin configurar (abre el asistente) → vigente → completa (100 vendidos) → sorteada (solo `RNG`; ya no se venden números) → archivada (`activo` falso o `fecha_archivo` vencida: los enlaces dejan de abrir).
 
 ## 8. Pantallas del enlace `#r/<hash>`
 
@@ -167,7 +168,13 @@ Sin configurar (abre el asistente) → vigente → completa (100 vendidos) → a
   - Se guarda solo; «Deshacer» y «Volver al diseño original». «Opciones avanzadas» conserva el control detallado.
   - `estilo: "moderno"` indica un diseño nuevo. Sin ese campo se dibuja el diseño clásico, idéntico al de antes.
 - **Ajustes** — datos de la rifa, forma de cobro (grupal), acceso directo, enlace privado y asistente.
-- **Sorteo** — solo con modalidad `RNG`: animación de 7 s, sin repetir ganadores mientras la página siga abierta. El resultado no se guarda.
+- **Sorteo** — solo con modalidad `RNG`. Lo hace el Apps Script (`sortear`), no el teléfono.
+  - Participan solo los números en `Pagado`. Apartados y pagos por confirmar no participan: la pantalla los avisa con un botón para cobrarlos o confirmarlos.
+  - La lista queda fija desde el primer premio. De ella salen los que ya ganaron y los que dejaron de estar pagados.
+  - Se guarda número, comprador, premio, hora y participantes. No se puede repetir desde la app. Para anularlo, el dueño del sistema escribe `TRUE` en `anulado` en la hoja; puede tardar hasta 2 minutos en verse.
+  - Si la respuesta se pierde, «Intentar de nuevo» devuelve el mismo resultado. Si los pagados cambiaron mientras tanto, no sortea y pide revisar.
+  - Después del sorteo no se venden números libres; cobrar, cambiar o liberar lo ya vendido sigue permitido.
+  - Al llegar la fecha, el siguiente paso es «Haga el sorteo»; después, «Ya se sorteó: ganó el 47».
 - **Avisos de avance** — al llegar a 25, 50, 75 y 100 vendidos, una vez por enlace y teléfono (`localStorage`, clave `cpm_rifa_hito_<hash>`). Esperan a que no haya nada abierto. Al llegar a 100 se ofrece la imagen «¡Vendida completa!».
 
 **Acceso directo:** la página cambia su manifest por uno propio de la rifa (`start_url` = el enlace `#r/…`). En Android Chrome se ofrece el botón nativo; si no, y en iPhone, se muestran los pasos.
@@ -180,6 +187,7 @@ Las columnas nuevas siempre van al final y se crean solas. Se localizan por nomb
 - **Una hoja por rifa**: `numero`, `estado`, `nombre`, `telefono`, `contacto`, `precio_venta`, `vendido_en`, `pagado_en`, `op_id`, `vendedor`, `dinero`. Cada venta conserva su precio aunque luego cambie el de la rifa.
 - **`Vendedores de rifas`**: `vendedor_id`, `project_id`, `nombre`, `whatsapp`, `hash`, `activo`, `creado_en`, `op_id`, `sinpe` (vacío = su WhatsApp).
 - **`Entregas de rifas`**: `entrega_id`, `project_id`, `vendedor_id`, `monto`, `fecha`, `anulada`, `op_id`.
+- **`Sorteos de rifas`**: `sorteo_id`, `project_id`, `premio`, `premio_texto`, `numero`, `nombre`, `telefono`, `fecha`, `cantidad`, `participantes`, `op_id`, `anulado`. Se crea con el primer sorteo.
 
 `banner_json` guarda el diseño y además `theme`, `setup` (asistente terminado), `mensaje` (saludo, despedida y qué incluir), `estilo` y `original` (el diseño previo al editor nuevo).
 
@@ -194,9 +202,10 @@ Las escrituras pasan por un candado (`conBloqueo_`) y se confirman al terminar.
 | `resolve_by_hash` / `get_project_data`, `novedades` | Cualquier enlace vigente |
 | `update_numbers` (`listaCambios` con `rev`, `op`, `dinero`) | Organiza o vende, con las reglas del punto 6 |
 | `update_config`, `update_banner` | Organiza |
+| `sortear` (`premio`, `participantes` que ve la pantalla, `op`) | Organiza, solo con `RNG` |
 | `vendedor_agregar`, `vendedor_cambiar`, `entrega_registrar`, `entrega_anular` | Organiza, solo en grupales |
 
-Respuesta exitosa: `{ "status": "SUCCESS", "data": { … } }`. Errores con código: `CONFLICTO` (trae los números actuales), `PERMISO`, `MONTO`.
+Respuesta exitosa: `{ "status": "SUCCESS", "data": { … } }`. Errores con código: `CONFLICTO` (trae los números actuales), `PERMISO`, `MONTO`, `SORTEADA`, `YA_SORTEADO`, `PARTICIPANTES`, `SIN_PAGADOS`.
 
 **Publicar:** primero el Apps Script (nueva versión sobre la misma implementación), que debe funcionar con la página anterior; después la página, subiendo las versiones de caché de `index.html`.
 
@@ -212,6 +221,7 @@ Con el emulador local, nunca contra el Apps Script real:
 - [ ] Rifa anterior al cambio: mismas ventas y misma imagen
 - [ ] Entrega total, parcial y anulada; ninguna se repite con doble toque
 - [ ] Editor de la imagen: guardado, error y reintento, Deshacer, volver al original
+- [ ] Sorteo: solo pagados, varios premios, doble toque, dos teléfonos a la vez, respuesta perdida, vendedor sin permiso
 - [ ] Avisos de avance una sola vez y sin tapar lo que está abierto
 - [ ] Rifa nueva abre el asistente; al terminarlo no vuelve a aparecer
 - [ ] Hub: llave incorrecta rechazada, archivar, reactivar y convertir en grupal

@@ -70,8 +70,9 @@
     let vendOp = null; // { firma, op } del último «Agregar vendedor» sin confirmar
     let entregaOp = null; // { firma, op } de la última entrega sin confirmar
     let seleccion = new Set();
-    let rngWinners = [];
     let rngBusy = false;
+    let rngOp = null; // { premio, op } del sorteo sin confirmar
+    let rngTimer = 0;
     let bannerBusy = false;
 
     /* Guardado de números */
@@ -2674,64 +2675,292 @@
         }
     }
 
-    async function runRng() {
-        if (rngBusy) return;
-        const nPremios = project?.cantidad_premios || 1;
-        if (rngWinners.length >= nPremios) {
-            showMessage("Ya se sortearon todos los premios.", "info");
-            return;
-        }
-        const excluded = new Set(rngWinners.map((w) => w.num));
-        const pool = [];
-        for (let i = 0; i < 100; i++) {
-            const n = String(i).padStart(2, "0");
-            if (!excluded.has(n)) pool.push(n);
-        }
-        if (!pool.length) {
-            showMessage("No quedan números para sortear.", "error");
-            return;
-        }
-        rngBusy = true;
-        const btn = $("rifa-rng-btn");
-        if (btn) btn.disabled = true;
-        const display = $("rifa-rng-display");
-        const winner = pool[Math.floor(Math.random() * pool.length)];
-        const sequence = [];
-        const shuffled = [...pool].sort(() => Math.random() - 0.5);
-        while (sequence.length < 80) {
-            sequence.push(...shuffled);
-        }
-        sequence[sequence.length - 1] = winner;
+    /* ---------- Sorteo en la app: lo hace el servidor, solo entre números pagados ---------- */
+    const ORDINAL_PREMIO = { 1: "1.er", 2: "2.º", 3: "3.er" };
+    const MSG_SORTEADA = "La rifa ya se sorteó. No se pueden vender más números.";
 
-        const duration = 7000;
-        const start = performance.now();
-        await new Promise((resolve) => {
-            function frame(now) {
-                const t = Math.min(1, (now - start) / duration);
-                const eased = 1 - Math.pow(1 - t, 3);
-                const idx = Math.min(sequence.length - 1, Math.floor(eased * (sequence.length - 1)));
-                if (display) display.textContent = sequence[idx];
-                if (t < 1) requestAnimationFrame(frame);
-                else {
-                    if (display) display.textContent = winner;
-                    resolve();
-                }
-            }
-            requestAnimationFrame(frame);
-        });
+    function sorteosRifa() {
+        return (project?.modalidad === "RNG" && project.sorteos) || [];
+    }
 
-        const place = rngWinners.length + 1;
-        const labels = { 1: "1.er lugar", 2: "2.do lugar", 3: "3.er lugar" };
-        const info = datos[winner] || {};
-        rngWinners.push({ num: winner, place, nombre: info.nombre || "" });
+    /** El primer premio sin sorteo; 0 = ya salieron todos. */
+    function premioSiguiente() {
+        const hechos = new Set(sorteosRifa().map((s) => Number(s.premio)));
+        const total = Number(project?.cantidad_premios) || 1;
+        for (let i = 1; i <= total; i++) if (!hechos.has(i)) return i;
+        return 0;
+    }
+
+    function pagadosNums() {
+        return numerosVendidos().filter((n) => datos[n].estado === "Pagado");
+    }
+
+    /** Cuántos entran en el próximo sorteo: tras el primero la lista queda fija y la lleva el servidor. */
+    function participanCuantos() {
+        return sorteosRifa().length ? Number(project.sorteo_quedan) || 0 : pagadosNums().length;
+    }
+
+    function cuantosNumeros(n, verbo, verbos) {
+        return `${n === 1 ? verbo : verbos} ${n} ${n === 1 ? "número" : "números"}`;
+    }
+
+    function ultimoSorteo() {
+        return sorteosRifa().reduce((u, s) => (!u || String(s.fecha) >= String(u.fecha) ? s : u), null);
+    }
+
+    function anuncioSorteo(numero) {
+        const s = sorteosRifa().find((x) => pad2(x.numero) === numero);
+        return `Ganó el ${numero}${s?.nombre ? ": " + s.nombre : ""}.`;
+    }
+
+    /** «29 de diciembre, 7:30 p. m.» */
+    function fechaSorteoHecho(iso) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(iso || ""));
+        if (!m) return "";
+        const dia = new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString("es-CR", { day: "numeric", month: "long" });
+        const h = +m[4];
+        return `${dia}, ${h % 12 || 12}:${m[5]} ${h < 12 ? "a. m." : "p. m."}`;
+    }
+
+    function apartadosSinPagar() {
+        return numerosVendidos().filter((n) => datos[n].estado === "Reservado" && !esPorConfirmar(datos[n])).length;
+    }
+
+    function pintarAvisosSorteo() {
+        const box = $("rf-sorteo-avisos");
+        const ver = !esVendedor() && !sorteosRifa().length;
+        const apartados = ver ? apartadosSinPagar() : 0;
+        const conf = ver && dineroActivo() ? porConfirmar().length : 0;
+        const huella = JSON.stringify([apartados, conf]);
+        if (box.dataset.huella === huella) return;
+        box.dataset.huella = huella;
+        const aviso = (texto, accion, alTocar) => {
+            const card = crear("div", "rf-card");
+            card.append(crear("p", "", texto), boton(accion, "rifa-btn", alTocar));
+            return card;
+        };
+        const cards = [];
+        if (apartados) {
+            const texto = apartados === 1 ? "1 apartado sin pagar. No participa." : `${apartados} apartados sin pagar. No participan.`;
+            cards.push(aviso(texto, "Cobrarles", () => irACompradores("deben")));
+        }
+        if (conf) {
+            const texto =
+                conf === 1
+                    ? "1 pago por confirmar. No participa hasta que lo confirme."
+                    : `${conf} pagos por confirmar. No participan hasta que los confirme.`;
+            cards.push(aviso(texto, "Confirmar", () => showAdTab("equipo")));
+        }
+        box.replaceChildren(...cards);
+    }
+
+    function pintarGanadores() {
         const ul = $("rifa-rng-winners");
-        if (ul) {
-            const li = document.createElement("li");
-            li.textContent = `${labels[place] || place}: ${winner}${info.nombre ? " — " + info.nombre : ""}`;
-            ul.appendChild(li);
+        const sorteos = sorteosRifa();
+        const varios = (Number(project.cantidad_premios) || 1) > 1;
+        ul.replaceChildren(
+            ...sorteos.map((s) => {
+                const li = crear("li");
+                li.append(crear("strong", "", pad2(s.numero)));
+                if (s.nombre) li.append(document.createTextNode(s.nombre));
+                const premio = [varios ? `${ORDINAL_PREMIO[s.premio] || s.premio} premio` : "", s.premio_texto].filter(Boolean).join(": ");
+                if (premio) li.append(crear("span", "", premio));
+                const n = Number(s.cantidad) || 0;
+                li.append(crear("span", "", [fechaSorteoHecho(s.fecha), cuantosNumeros(n, "Participó", "Participaron")].filter(Boolean).join(" · ")));
+                return li;
+            })
+        );
+    }
+
+    /** Repinta el panel. Durante el giro no, para no adelantar el resultado. */
+    function pintarSorteo() {
+        const btn = $("rifa-rng-btn");
+        if (!project || !btn || rngBusy) return;
+        const sorteos = sorteosRifa();
+        const estado = $("rf-sorteo-estado");
+        if (rngOp) {
+            const hecho = sorteos.find((s) => Number(s.premio) === rngOp.premio);
+            if (hecho) {
+                rngOp = null;
+                estado.textContent = anuncioSorteo(pad2(hecho.numero));
+            }
         }
+        const premio = premioSiguiente();
+        const quedan = participanCuantos();
+        let texto;
+        if (sorteos.length) {
+            const n = Number(sorteos[0].cantidad) || 0;
+            texto = `${cuantosNumeros(n, "Participó", "Participaron")} ${n === 1 ? "pagado" : "pagados"}.`;
+            if (premio && !quedan && !esVendedor()) texto += " No quedan números participantes para sortear.";
+        } else {
+            texto = quedan
+                ? `${cuantosNumeros(quedan, "Participa", "Participan")} ${quedan === 1 ? "pagado" : "pagados"}.`
+                : "Todavía no hay números pagados.";
+        }
+        $("rf-sorteo-participan").textContent = texto;
+        pintarAvisosSorteo();
+        const ultimo = ultimoSorteo();
+        $("rifa-rng-display").textContent = ultimo ? pad2(ultimo.numero) : "--";
+        pintarGanadores();
+        btn.hidden = esVendedor() || !premio;
+        btn.disabled = !rngOp && !quedan;
+        btn.textContent = rngOp
+            ? "Intentar de nuevo"
+            : (Number(project.cantidad_premios) || 1) > 1 && premio
+              ? `Sortear el ${ORDINAL_PREMIO[premio]} premio`
+              : "Sortear el ganador";
+    }
+
+    function preguntaSorteo() {
+        const n = participanCuantos();
+        const lineas = [
+            "¿Sortear ahora?",
+            `${cuantosNumeros(n, "Participa", "Participan")} ${n === 1 ? "pagado" : "pagados"}. El resultado queda guardado y no se puede repetir.`
+        ];
+        if (!sorteosRifa().length) {
+            const apartados = apartadosSinPagar();
+            const conf = dineroActivo() ? porConfirmar().length : 0;
+            const fuera = [
+                apartados ? `${apartados} ${apartados === 1 ? "apartado" : "apartados"} sin pagar` : "",
+                conf ? `${conf} ${conf === 1 ? "pago" : "pagos"} por confirmar` : ""
+            ].filter(Boolean);
+            if (fuera.length) {
+                const uno = apartados + conf === 1;
+                lineas.push(`${uno ? "Queda" : "Quedan"} ${fuera.join(" y ")}: no ${uno ? "participa" : "participan"}.`);
+            }
+        }
+        const fecha = String(project.fecha_sorteo || "").slice(0, 10);
+        if (fecha && hoyIso() < fecha) {
+            lineas.push(`La fecha del sorteo es el ${formatFechaLargaEs(fecha).toLowerCase()}. Todavía no llega.`);
+        }
+        return lineas.join("\n");
+    }
+
+    /**
+     * Gira mientras llega el ganador; luego frena y se detiene en él. Con temporizadores y por
+     * reloj: también termina con la pestaña del navegador oculta.
+     */
+    function girarSorteo(posibles, gen) {
+        const quieto = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const inicio = Date.now();
+        let ganador = "";
+        let freno = 0;
+        let listo;
+        const fin = new Promise((r) => (listo = r));
+        const mostrar = (t) => {
+            const d = $("rifa-rng-display");
+            if (d) d.textContent = t;
+        };
+        function paso() {
+            if (gen !== generacion) return;
+            const ahora = Date.now();
+            let espera = 80;
+            if (ganador) {
+                if (!freno && ahora - inicio >= 3000) freno = ahora;
+                if (quieto || document.hidden || (freno && ahora - freno >= 3000)) {
+                    mostrar(ganador);
+                    listo();
+                    return;
+                }
+                if (freno) espera = 80 + 420 * Math.pow((ahora - freno) / 3000, 2);
+            }
+            // Math.random solo decora: el ganador lo decide el servidor
+            mostrar(quieto ? "…" : posibles[Math.floor(Math.random() * posibles.length)]);
+            rngTimer = setTimeout(paso, espera);
+        }
+        paso();
+        return {
+            terminar(numero) {
+                ganador = numero;
+                if (quieto) {
+                    clearTimeout(rngTimer);
+                    paso();
+                }
+                return fin;
+            },
+            detener() {
+                clearTimeout(rngTimer);
+            }
+        };
+    }
+
+    /** Mismo op en cada intento: si ya se sorteó, el servidor devuelve ese resultado. */
+    async function enviarSorteo(cuerpo, gen) {
+        const pausas = [1500, 4000];
+        for (let intento = 0; ; intento++) {
+            try {
+                return await api.post(cuerpo, { timeoutMs: 25000 });
+            } catch (e) {
+                const dudoso = ["red", "tiempo", "respuesta"].includes(e.tipo) || e.code === "OCUPADO";
+                if (!dudoso) throw e;
+                e.sinConfirmar = true;
+                if (intento >= pausas.length || gen !== generacion) throw e;
+                await new Promise((r) => setTimeout(r, pausas[intento]));
+                if (gen !== generacion) throw e;
+            }
+        }
+    }
+
+    async function sortear() {
+        if (rngBusy || guardando || esVendedor()) return;
+        let op = rngOp;
+        if (!op) {
+            const premio = premioSiguiente();
+            if (!premio || !participanCuantos() || !confirm(preguntaSorteo())) return;
+            op = { premio, op: nuevoOp() };
+        }
+        const gen = generacion;
+        const ganados = new Set(sorteosRifa().map((s) => pad2(s.numero)));
+        const pagados = pagadosNums();
+        let posibles = pagados.filter((n) => !ganados.has(n));
+        if (!posibles.length) posibles = Array.from({ length: 100 }, (_, i) => pad2(i));
+        rngBusy = true;
+        guardando = true;
+        epoca++;
+        rngOp = op;
+        const btn = $("rifa-rng-btn");
+        btn.disabled = true;
+        btn.textContent = "Sorteando…";
+        $("rf-sorteo-estado").textContent = "";
+        const giro = girarSorteo(posibles, gen);
+        let d = null;
+        let error = null;
+        try {
+            const res = await enviarSorteo(
+                { action: "sortear", hash: adminHash, premio: op.premio, participantes: pagados, op: op.op },
+                gen
+            );
+            d = res.data || res;
+        } catch (e) {
+            error = e;
+        }
+        if (gen !== generacion) return;
+        const numero = d?.sorteado ? pad2(d.sorteado.numero) : "";
+        if (numero) await giro.terminar(numero);
+        else giro.detener();
+        if (gen !== generacion) return;
         rngBusy = false;
-        if (btn) btn.disabled = false;
+        guardando = false;
+        epoca++;
+
+        const vista = d || error?.data;
+        if (!error?.sinConfirmar) rngOp = null;
+        if (vista?.numeros) {
+            aplicarNovedades(vista);
+            version = vista.version || version;
+            marcarAlDia();
+        }
+        pintarSorteo();
+        if (numero) {
+            $("rf-sorteo-estado").textContent = anuncioSorteo(numero);
+        } else if (error?.sinConfirmar) {
+            $("rf-sorteo-estado").textContent =
+                "No pudimos confirmar el sorteo. Toque «Intentar de nuevo»: si ya se hizo, verá el mismo resultado.";
+            if (btn.offsetParent) btn.scrollIntoView({ block: "center" });
+            consultarPronto();
+        } else {
+            showMessage(error?.message || "No se pudo hacer el sorteo.", "error");
+        }
     }
 
     /* ========== RIFA DE QUIEN LA ORGANIZA (#r/<hash>) ========== */
@@ -3036,6 +3265,7 @@
         $("rf-leyenda-conf").hidden = !avisados;
         $("rf-leyenda-conf").querySelector("strong").textContent = String(avisados);
         renderSiguiente();
+        pintarSorteo();
         programarHito();
     }
 
@@ -3056,10 +3286,17 @@
         const vendedor = esVendedor();
         const paso = (icon, texto, ir) => ({ icon, texto, ir });
         const equipo = () => showAdTab("equipo");
-        const confirmar = !vendedor && esGrupal() && dineroActivo() ? porConfirmar().length : 0;
+        const sorteos = sorteosRifa();
+        const irSorteo = () => showAdTab("sorteo");
+        const premio = premioSiguiente();
+        if (sorteos.length && !vendedor && premio && participanCuantos()) {
+            return paso("sorteo", `Sortee el ${ORDINAL_PREMIO[premio]} premio`, irSorteo);
+        }
+        // Ya sorteada, lo apartado no participa: no se propone confirmar ni cobrar
+        const confirmar = !sorteos.length && !vendedor && esGrupal() && dineroActivo() ? porConfirmar().length : 0;
         if (confirmar) return paso("confirmar", `Confirme ${confirmar} ${confirmar === 1 ? "pago" : "pagos"}`, equipo);
         const sinCobrar = numerosVendidos().filter((n) => datos[n].estado === "Reservado" && !esPorConfirmar(datos[n]));
-        if (sinCobrar.length) {
+        if (sinCobrar.length && !sorteos.length) {
             const personas = compradores().filter((g) => g.pend.length).length;
             const monto = sumaPrecios(sinCobrar);
             const quienes = personas ? ` a ${personas} ${personas === 1 ? "persona" : "personas"}` : "";
@@ -3077,6 +3314,16 @@
                     $("rf-vend-lista").querySelector(`[data-vend-id="${conDinero[0].id}"]`)?.scrollIntoView({ block: "center" });
                 });
             }
+        }
+        if (sorteos.length) {
+            const nums = sorteos.map((s) => `el ${pad2(s.numero)}`);
+            const lista = nums.join(", ").replace(/, ([^,]*)$/, " y $1");
+            return paso("sorteo", `Ya se sorteó: ${nums.length === 1 ? "ganó" : "ganaron"} ${lista}`, irSorteo);
+        }
+        const fechaSorteo = String(project.fecha_sorteo || "").slice(0, 10);
+        if (project.modalidad === "RNG" && !vendedor && fechaSorteo && hoyIso() >= fechaSorteo) {
+            const n = pagadosNums().length;
+            if (n) return paso("sorteo", `Haga el sorteo: ${n === 1 ? "participa 1 número" : `participan ${n} números`}`, irSorteo);
         }
         const compartir = () => showAdTab("compartir");
         const vendidos = vendidosTotal();
@@ -3263,6 +3510,7 @@
         }
         if (name === "compradores") renderCompradores();
         if (name === "equipo") renderEquipo();
+        if (name === "sorteo") pintarSorteo();
         window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
@@ -3314,6 +3562,11 @@
     function tocarNumero(n) {
         if (datos[n]?.estado === "Vendido") {
             showMessage(`El ${n} lo vendió otra persona.`, "info");
+            return;
+        }
+        // Ya sorteada no se vende; lo que ya estaba seleccionado sí se puede quitar
+        if (sorteosRifa().length && (datos[n]?.estado || "Disponible") === "Disponible" && !seleccion.has(n)) {
+            showMessage(MSG_SORTEADA, "info");
             return;
         }
         if (seleccion.size) {
@@ -4014,6 +4267,7 @@
                 } catch (e) {
                     if (gen !== generacion) return false;
                     if (e.sinConfirmar) contenido = "Intentar de nuevo";
+                    if (e.code === "SORTEADA") consultarPronto(); // trae el resultado
                     if (e.code !== "CONFLICTO" || !e.data?.numeros) throw e;
                     datos = numerosFromApi(e.data.numeros);
                     tomarVendedores(e.data);
@@ -5325,7 +5579,8 @@
         const sorteo = $("cfg-sorteo-txt");
         if (sorteo) sorteo.textContent = configIncompleta(project) ? "Se elige al configurar la rifa." : textoSorteo() || "—";
         const rngTab = $("rifa-tab-rng");
-        if (rngTab) rngTab.hidden = esVendedor() || project.modalidad !== "RNG";
+        // El vendedor la ve solo si ya hay resultado
+        if (rngTab) rngTab.hidden = project.modalidad !== "RNG" || (esVendedor() && !sorteosRifa().length);
         const note = $("rf-archive-note");
         if (note) {
             note.hidden = !project.fecha_archivo;
@@ -5337,6 +5592,7 @@
         }
         const title = $("rifa-admin-title");
         if (title) title.textContent = tituloRifa();
+        pintarSorteo();
     }
 
     function fillConfigForm() {
@@ -5995,7 +6251,7 @@
         });
 
         // Sorteo
-        $("rifa-rng-btn")?.addEventListener("click", () => void runRng());
+        $("rifa-rng-btn")?.addEventListener("click", () => void sortear());
 
         $("rifa-public-home-link")?.addEventListener("click", (ev) => {
             ev.preventDefault();
@@ -6076,8 +6332,14 @@
         document.querySelectorAll("#rifa-admin .rf-modal, #rf-wizard").forEach((m) => (m.hidden = true));
         closeBannerResult();
         msgTocado = false;
-        rngWinners = [];
         rngBusy = false;
+        rngOp = null;
+        clearTimeout(rngTimer);
+        ["rf-sorteo-participan", "rf-sorteo-estado"].forEach((id) => $(id) && ($(id).textContent = ""));
+        if ($("rifa-rng-display")) $("rifa-rng-display").textContent = "--";
+        if ($("rifa-rng-btn")) $("rifa-rng-btn").disabled = false;
+        delete $("rf-sorteo-avisos")?.dataset.huella;
+        $("rf-sorteo-avisos")?.replaceChildren();
         $("rifa-lista-tbody")?.replaceChildren();
         $("rifa-rng-winners")?.replaceChildren();
         document.body.classList.remove("rf-has-selbar", "rf-modal-open");
