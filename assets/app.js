@@ -967,6 +967,23 @@ document.addEventListener("DOMContentLoaded", () => {
         };
     }
 
+    // Videos tutoriales: ir a un capítulo y dejar un solo video sonando a la vez.
+    document.addEventListener("click", (event) => {
+        const btn = event.target.closest && event.target.closest("[data-video-seg]");
+        const video = btn && btn.closest("article").querySelector("video");
+        if (!video) return;
+        video.currentTime = Number(btn.dataset.videoSeg) || 0;
+        const playing = video.play();
+        if (playing) playing.catch(() => {});
+        const box = video.getBoundingClientRect();
+        if (box.top < 90 || box.bottom > window.innerHeight) video.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    document.addEventListener("play", (event) => {
+        document.querySelectorAll(".as-video video").forEach((v) => {
+            if (v !== event.target) v.pause();
+        });
+    }, true);
+
     function setupContactFormOnCurrentPage() {
         const contactForm = document.getElementById("contact-form");
         if (!contactForm || contactForm.dataset.bound === "true") return;
