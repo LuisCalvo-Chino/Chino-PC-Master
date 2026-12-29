@@ -1569,6 +1569,7 @@
         return [
             `Imagen de la rifa: ${titulo}`,
             precioNumero() ? `Precio: ${colones(precioNumero())} por número` : "",
+            textoTabla(project),
             textoSorteo(),
             project?.whatsapp ? `WhatsApp ${telefonoLegible(project.whatsapp)}` : "",
             project?.sinpe ? `SINPE Móvil ${telefonoLegible(project.sinpe)}` : ""
@@ -2417,6 +2418,8 @@
         // Precio grande y cuándo se sortea
         const precio = Number(String(p?.precio || "").replace(/\D/g, ""));
         if (precio) texto("precio", `${colones(precio)} por número`, "precio", 700, b.textColors.costo, 26);
+        const tabla = textoTabla(p);
+        if (tabla) texto("precio", tabla, "modalidadFecha", 700, b.textColors.costo, 8);
         const fecha = formatFechaLargaEs(p?.fecha_sorteo || "");
         if (fecha) {
             texto("precio", `Se sortea el ${fecha.charAt(0).toLowerCase()}${fecha.slice(1)}`, "modalidadFecha", 700, b.textColors.modalidadFecha, 8);
@@ -2610,6 +2613,8 @@
         // Precio, modalidad y fecha, WhatsApp y SINPE
         const fechaLarga = formatFechaLargaEs(p?.fecha_sorteo || "");
         texto("precio", `Precio: ${formatColonPrice(p?.precio || "")}`, tPrecio, 700, b.textColors.costo, 1.2, 8, 0);
+        const tabla = textoTabla(p);
+        if (tabla) texto("precio", tabla, tMod, 400, b.textColors.modalidadFecha, 1.25, 8, 0);
         texto("precio", `${p?.modalidad || ""}${fechaLarga ? ": " + fechaLarga : ""}`, tMod, 400, b.textColors.modalidadFecha, 1.25, 8, 0);
         fila(p?.whatsapp || "", tWa, icoWa, b.textColors.whatsapp, 12);
         fila(p?.sinpe || "", tSinpe, icoSinpe, b.textColors.sinpe, 8);
@@ -3113,6 +3118,55 @@
         return d ? Number(d) : 0;
     }
 
+    /** Filas de la tabla por cantidad; [] si no hay o si ya no calza con el precio de un número. */
+    function tablaPrecios(p = project) {
+        if (!Array.isArray(p?.precios) || !p.precios.length) return [];
+        return revisarTabla(p.precios, Number(String(p.precio || "").replace(/[^\d]/g, ""))).precios;
+    }
+
+    /** Mismas reglas y textos que el servidor. `fila` y `parte` dicen qué hay que corregir. */
+    function revisarTabla(entrada, unitario) {
+        const falla = (error, fila, parte) => ({ precios: [], error, fila, parte });
+        if (!unitario) return falla("Escriba primero el precio de un número.");
+        const filas = entrada.map((f, fila) => ({ fila, cantidad: Number(f?.cantidad), total: Number(f?.total) }));
+        for (const f of filas) {
+            if (!Number.isInteger(f.cantidad) || f.cantidad < 2 || f.cantidad > 100) {
+                return falla("La cantidad debe ser un número entre 2 y 100.", f.fila, "c");
+            }
+            if (!(f.total > 0)) return falla(`Escriba el precio de ${f.cantidad} números.`, f.fila, "t");
+        }
+        filas.sort((x, y) => x.cantidad - y.cantidad);
+        for (let j = 0; j < filas.length; j++) {
+            const f = filas[j];
+            const menor = j ? filas[j - 1] : { cantidad: 1, total: unitario };
+            if (f.cantidad === menor.cantidad) return falla(`La cantidad ${f.cantidad} está repetida.`, f.fila, "c");
+            const aparte = totalCompra(f.cantidad, unitario, filas.slice(0, j));
+            if (f.total > aparte) {
+                return falla(`${f.cantidad} números no pueden costar más que por separado (${colones(aparte)}).`, f.fila, "t");
+            }
+            if (f.total <= menor.total) return falla(`${f.cantidad} números deben costar más que ${menor.cantidad}.`, f.fila, "t");
+        }
+        return { precios: filas.map(({ cantidad, total }) => ({ cantidad, total })), error: "" };
+    }
+
+    /** Menor precio posible de n números combinando el unitario y las filas de la tabla. */
+    function totalCompra(n, unitario, precios) {
+        const mejor = [0];
+        for (let i = 1; i <= n; i++) {
+            mejor[i] = mejor[i - 1] + unitario;
+            precios.forEach((f) => {
+                if (i >= f.cantidad) mejor[i] = Math.min(mejor[i], mejor[i - f.cantidad] + f.total);
+            });
+        }
+        return mejor[n];
+    }
+
+    function textoTabla(p) {
+        return tablaPrecios(p)
+            .map((f) => `${f.cantidad} por ${colones(f.total)}`)
+            .join(" · ");
+    }
+
     /** Lo vendido conserva su precio; 0 = precio actual. */
     function precioDe(info) {
         return Number(info?.precio_venta) > 0 ? Number(info.precio_venta) : precioNumero();
@@ -3600,7 +3654,11 @@
         document.body.classList.toggle("rf-has-selbar", nums.length > 0);
         if (!nums.length) return;
         $("rf-selbar-count").textContent = nums.length <= 6 ? nums.join(", ") : `${nums.slice(0, 5).join(", ")} … (${nums.length})`;
-        $("rf-selbar-nums").textContent = "Toque otros números";
+        const tabla = tablaPrecios();
+        const conTotal = tabla.length && nums.every((n) => (datos[n]?.estado || "Disponible") === "Disponible");
+        $("rf-selbar-nums").textContent = conTotal
+            ? `Total ${colones(totalCompra(nums.length, precioNumero(), tabla))} · toque otros números`
+            : "Toque otros números";
     }
 
     /* ---------- Hoja del número: vender, ficha, cambiar datos y «Listo» ---------- */
@@ -3731,6 +3789,16 @@
         return [apartado, op("Pagado", "organizador", "Ya hizo el SINPE", "confirmar"), op("Pagado", "vendedor", "Me pagó en efectivo", "cobrar")];
     }
 
+    /** «Total: ₡1 800» y la siguiente oferta de la tabla; "" sin tabla. */
+    function htmlTotalVenta() {
+        const tabla = tablaPrecios();
+        if (!tabla.length) return "";
+        const n = hoja.nums.length;
+        const sigue = tabla.find((f) => f.cantidad > n);
+        const oferta = sigue ? `<span> · ${sigue.cantidad} por ${colones(sigue.total)}</span>` : "";
+        return `<p class="rf-total"><strong>Total: ${colones(totalCompra(n, precioNumero(), tabla))}</strong>${oferta}</p>`;
+    }
+
     function htmlAcciones() {
         const boton = (atributo, texto, primario) =>
             `<button type="button" class="rifa-btn rifa-btn--lg${primario ? " rifa-btn--primary" : ""}" ${atributo}>${texto}</button>`;
@@ -3738,7 +3806,7 @@
         if (hoja.modo === "editar") return hoja.nums.every((n) => bloqueada(datos[n])) ? "" : otro;
         if (hoja.modo === "venta") {
             const ventas = opcionesVenta().map((o, i) => boton(`data-vender="${i}"`, o.html, o.estado === "Pagado"));
-            return `${otro}<div class="rf-vender">${ventas.join("")}</div>`;
+            return `${otro}${htmlTotalVenta()}<div class="rf-vender">${ventas.join("")}</div>`;
         }
         if (hoja.modo === "ficha") {
             const g = grupoDeNums(hoja.nums);
@@ -3783,6 +3851,7 @@
         hoja = { modo: "listo", nums, vistas: {}, mixta: false, deBarra: false };
         nums.forEach((n) => (hoja.vistas[n] = Object.assign({}, datos[n])));
         hoja.texto = `${elNumeros(nums)} ${uno ? "quedó" : "quedaron"} ${como ? como[uno ? 0 : 1] : uno ? "guardado" : "guardados"}${g ? " a nombre de " + g.nombre : ""}.`;
+        if (tablaPrecios().length) hoja.texto += ` Total: ${colones(sumaPrecios(nums))}.`;
         $("rf-sheet-mixta").hidden = true;
         pintarCabeceraHoja();
         pintarChoque(null);
@@ -5377,7 +5446,10 @@
                 if (p) L.push(`${medallas[i]} ${premios.length > 1 ? premioLabel(i + 1) + ": " : "Premio: "}${p}`);
             });
         }
-        if (inc.precio && project?.precio) L.push(`💵 Cada número: ${formatColonPrice(project.precio)}`);
+        if (inc.precio && project?.precio) {
+            L.push(`💵 Cada número: ${formatColonPrice(project.precio)}`);
+            if (textoTabla(project)) L.push(`💵 ${textoTabla(project)}`);
+        }
         if (inc.sorteo && textoSorteo()) L.push(`📅 ${textoSorteo()}`);
         if (inc.libres) {
             const libres = numerosLibres();
@@ -5607,8 +5679,44 @@
         $("cfg-precio").value = formatColonPrice(project.precio || "");
         syncPremioFields("cfg-premios-n", "data-cfg-premio");
         wirePrecioInput($("cfg-precio"));
+        const tabla = tablaPrecios();
+        [1, 2].forEach((i) => {
+            const f = tabla[i - 1];
+            $(`cfg-tabla-c${i}`).value = f ? String(f.cantidad) : String(i + 1);
+            $(`cfg-tabla-t${i}`).value = f ? formatColonPrice(f.total) : "";
+            wirePrecioInput($(`cfg-tabla-t${i}`));
+        });
+        pintarNotaTabla();
         pintarDatosRifa();
         huellaCfg = huellaForm("rifa-config-form");
+    }
+
+    /** Tabla escrita en Ajustes; `campo` es el que hay que corregir. */
+    function leerTabla() {
+        const cifras = (id) => $(id).value.replace(/[^\d]/g, "");
+        const usadas = [1, 2].filter((i) => cifras(`cfg-tabla-t${i}`));
+        if (!usadas.length) return { precios: [], error: "" };
+        const r = revisarTabla(
+            usadas.map((i) => ({ cantidad: $(`cfg-tabla-c${i}`).value.trim(), total: cifras(`cfg-tabla-t${i}`) })),
+            Number(cifras("cfg-precio"))
+        );
+        return Object.assign(r, { campo: r.parte ? `cfg-tabla-${r.parte}${usadas[r.fila]}` : "cfg-precio" });
+    }
+
+    function pintarNotaTabla() {
+        const nota = $("cfg-tabla-nota");
+        const { precios, error } = leerTabla();
+        let texto = error || "Deje el precio en blanco si cobra igual por cada número.";
+        if (!error && precios.length) {
+            const unitario = Number($("cfg-precio").value.replace(/[^\d]/g, ""));
+            const cantidades = [1, ...precios.map((f) => f.cantidad)];
+            const ejemplo = cantidades[cantidades.length - 1] + cantidades[cantidades.length - 2];
+            const filas = [{ cantidad: 1, total: unitario }, ...precios].map((f) => `${f.cantidad} por ${colones(f.total)}`);
+            texto = `La app cobra sola: ${filas.join(" · ")}. Por ejemplo, ${ejemplo} números: ${colones(totalCompra(ejemplo, unitario, precios))}.`;
+        }
+        // Solo si cambia: así un lector de pantalla no lo repite con cada tecla
+        if (nota.textContent !== texto) nota.textContent = texto;
+        nota.classList.toggle("is-error", !!error);
     }
 
     /** Devuelve el aviso de precio conservado, o "" si no aplica. */
@@ -5616,6 +5724,7 @@
         if (esVendedor()) return "";
         if (btn) btn.disabled = true;
         const precioAntes = precioNumero();
+        const tablaAntes = textoTabla(project);
         try {
             epoca++;
             const res = await api.post({ action: "update_config", hash: adminHash, config: cfg });
@@ -5633,7 +5742,10 @@
             syncCobro();
             renderCompradores();
             renderEquipo();
-            if (!precioAntes || precioNumero() === precioAntes) return "";
+            if (tablaAntes && !cfg.precios && !tablaPrecios().length) {
+                return "Datos guardados. El precio por varios números ya no calza con el precio nuevo: revíselo en Ajustes.";
+            }
+            if (!precioAntes || (precioNumero() === precioAntes && textoTabla(project) === tablaAntes)) return "";
             const ventas = numerosVendidos().filter((n) => datos[n].precio_venta > 0).length;
             if (!ventas) return "";
             return ventas === 1
@@ -6193,10 +6305,17 @@
 
         // Ajustes
         $("cfg-premios-n")?.addEventListener("change", () => syncPremioFields("cfg-premios-n", "data-cfg-premio"));
+        $("rifa-config-form")?.addEventListener("input", pintarNotaTabla);
         $("rifa-config-form")?.addEventListener("submit", async (ev) => {
             ev.preventDefault();
             if (!$("cfg-nombre").value.trim()) {
                 showMessage("La rifa requiere un nombre.", "error");
+                return;
+            }
+            const tabla = leerTabla();
+            if (tabla.error) {
+                showMessage(tabla.error, "error");
+                $(tabla.campo).focus();
                 return;
             }
             const cantidad = Number($("cfg-premios-n").value) || 1;
@@ -6210,7 +6329,8 @@
                         premio_3: cantidad >= 3 ? $("cfg-premio3").value.trim() : "",
                         whatsapp: $("cfg-whatsapp").value.trim(),
                         sinpe: $("cfg-sinpe").value.trim(),
-                        precio: formatColonPrice($("cfg-precio").value.trim())
+                        precio: formatColonPrice($("cfg-precio").value.trim()),
+                        precios: tabla.precios
                     },
                     ev.submitter
                 );

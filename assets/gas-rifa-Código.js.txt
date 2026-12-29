@@ -15,6 +15,10 @@
  * configura las propiedades, despliega como Aplicación web (Cualquiera)
  * y pega la URL /exec en index.html como window.CPM_RIFA_GAS_URL.
  *
+ * Versión 8 — tabla de precios por cantidad (no requiere ejecutar nada a mano):
+ *   - Columna «precios» (p. ej. 2 por ₡1 800), se crea al guardar la primera tabla.
+ *   - Cada compra se cobra al menor precio posible y se reparte en el «precio_venta» de sus números.
+ *
  * Versión 7 — sorteo en el servidor (no requiere ejecutar nada a mano):
  *   - Acción «sortear»: solo entre los números pagados; el resultado queda guardado en la hoja
  *     «Sorteos de rifas», que se crea con el primer sorteo.
@@ -74,12 +78,13 @@ var PROYECTOS_HEADERS_ = [
   "fecha_archivo",
   "tipo",
   "cobro",
-  "cobro_desde"
+  "cobro_desde",
+  "precios"
 ];
 /** Columnas que una hoja «Proyectos» anterior gana solo al escribir en ellas, no al leer. */
-var PROYECTOS_AL_ESCRIBIR_ = { cobro: 1, cobro_desde: 1 };
+var PROYECTOS_AL_ESCRIBIR_ = { cobro: 1, cobro_desde: 1, precios: 1 };
 
-var API_VERSION_ = 7;
+var API_VERSION_ = 8;
 
 /* A–E van por posición; las demás se localizan por nombre de encabezado. */
 var NUMEROS_EXTRA_ = ["precio_venta", "vendido_en", "pagado_en", "op_id", "vendedor", "dinero"];
@@ -407,6 +412,7 @@ function rowToProject_(headers, row) {
     whatsapp: String(cell("whatsapp") || "").trim(),
     sinpe: String(cell("sinpe") || "").trim(),
     precio: String(cell("precio") || "").trim(),
+    precios: leerTabla_(cell("precios"), cell("precio")),
     banner: banner,
     banner_json: bannerRaw,
     activo: activo,
@@ -762,6 +768,106 @@ function digitos_(v) {
   return String(v == null ? "" : v).replace(/\D/g, "");
 }
 
+/** Menor precio posible de n números combinando el unitario y las filas de la tabla. */
+function totalCompra_(n, unitario, precios) {
+  var mejor = [0];
+  for (var i = 1; i <= n; i++) {
+    mejor[i] = mejor[i - 1] + unitario;
+    for (var j = 0; j < precios.length; j++) {
+      var f = precios[j];
+      if (i >= f.cantidad) mejor[i] = Math.min(mejor[i], mejor[i - f.cantidad] + f.total);
+    }
+  }
+  return mejor[n];
+}
+
+/** n montos enteros que suman el total, parejos (de 5 en 5 si se puede), los mayores primero. */
+function repartir_(total, n) {
+  var paso = total % 5 === 0 ? 5 : 1;
+  var partes = total / paso;
+  var base = Math.floor(partes / n);
+  var resto = partes - base * n;
+  var montos = [];
+  for (var i = 0; i < n; i++) montos.push((base + (i < resto ? 1 : 0)) * paso);
+  return montos;
+}
+
+function cantidadValida_(q) {
+  return Math.floor(q) === q && q >= 2 && q <= 100;
+}
+
+function totalValido_(t) {
+  return Math.floor(t) === t && t > 0;
+}
+
+/** Lectura de la columna «precios». Si ya no calza con el precio de un número, no se aplica. */
+function leerTabla_(texto, precio) {
+  if (!String(texto || "").trim()) return [];
+  try {
+    return validarTabla_(JSON.parse(String(texto)), precio);
+  } catch (e) {
+    return [];
+  }
+}
+
+/** Revisa la tabla que llega de Ajustes y la devuelve ordenada. */
+function validarTabla_(precios, precio) {
+  if (!Array.isArray(precios) || precios.length > 2) throw new Error("La tabla de precios admite hasta 3 filas.");
+  if (!precios.length) return [];
+  var unitario = Number(digitos_(precio));
+  if (!unitario) throw new Error("Escriba primero el precio de un número.");
+  var filas = precios.map(function (f) {
+    var q = Number(f && f.cantidad);
+    var t = Number(f && f.total);
+    if (!cantidadValida_(q)) throw new Error("La cantidad debe ser un número entre 2 y 100.");
+    if (!totalValido_(t)) throw new Error("Escriba el precio de " + q + " números.");
+    return { cantidad: q, total: t };
+  });
+  filas.sort(function (a, b) {
+    return a.cantidad - b.cantidad;
+  });
+  for (var i = 0; i < filas.length; i++) {
+    var f = filas[i];
+    var menor = i ? filas[i - 1] : { cantidad: 1, total: unitario };
+    if (f.cantidad === menor.cantidad) throw new Error("La cantidad " + f.cantidad + " está repetida.");
+    var aparte = totalCompra_(f.cantidad, unitario, filas.slice(0, i));
+    if (f.total > aparte) {
+      throw new Error(f.cantidad + " números no pueden costar más que por separado (" + colones_(aparte) + ").");
+    }
+    if (f.total <= menor.total) throw new Error(f.cantidad + " números deben costar más que " + menor.cantidad + ".");
+  }
+  return filas;
+}
+
+/**
+ * Precio que le toca a cada fila que se vende ({fila: precio}; "" sin precio). Una compra son los
+ * números libres que en esta petición pasan al mismo comprador.
+ */
+function preciosVenta_(numeros, cambios, deseados, p) {
+  var unitario = Number(digitos_(p.precio));
+  var tabla = p.precios || [];
+  var precios = {};
+  var compras = {};
+  for (var i = 0; i < cambios.length; i++) {
+    var fila = cambios[i];
+    var d = deseados[fila];
+    if (numeros[fila].estado !== "Disponible" || d.estado === "Disponible") continue;
+    precios[fila] = digitos_(p.precio) ? unitario : "";
+    var clave = JSON.stringify([
+      d.nombre.replace(/\s+/g, " ").trim().toLowerCase(),
+      digitos_(d.telefono).slice(-8)
+    ]);
+    (compras[clave] = compras[clave] || []).push(fila);
+  }
+  if (!unitario || !tabla.length) return precios;
+  Object.keys(compras).forEach(function (clave) {
+    var filas = compras[clave];
+    var montos = repartir_(totalCompra_(filas.length, unitario, tabla), filas.length);
+    for (var j = 0; j < filas.length; j++) precios[filas[j]] = montos[j];
+  });
+  return precios;
+}
+
 /** Antes de cambiar el precio: las ventas sin precio guardado se quedan con el anterior. */
 function guardarPrecioAnterior_(sheetName, precio) {
   var sh = getSs_().getSheetByName(sheetName);
@@ -813,6 +919,7 @@ function projectPublic_(p) {
     whatsapp: p.whatsapp,
     sinpe: p.sinpe,
     precio: p.precio,
+    precios: p.precios || [],
     banner: p.banner,
     activo: p.activo,
     fecha_archivo: p.fecha_archivo || "",
@@ -929,6 +1036,7 @@ function handleCreateProject_(data) {
         fechaArchivo,
         tipo,
         "",
+        "",
         ""
       ];
       // Escribir por nombre de columna: en hojas de la versión 1 las columnas nuevas quedan al final
@@ -1022,6 +1130,13 @@ function handleDeleteProject_(data) {
 
 function applyProjectUpdates_(p, data, allowDisplay, isSuper) {
   var sh = ensureProyectosSheet_();
+  var tabla = null;
+  if (data.precios != null) {
+    var filasTabla = validarTabla_(data.precios, data.precio != null ? data.precio : p.precio);
+    tabla = filasTabla.length ? JSON.stringify(filasTabla) : "";
+    // La columna se crea antes de leer los encabezados, para que no quede un hueco
+    if (tabla) agregarColumnas_(sh, sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0], ["precios"]);
+  }
   var lastCol = Math.max(sh.getLastColumn(), PROYECTOS_HEADERS_.length);
   var headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
   var rowVals = sh.getRange(p._row, 1, 1, lastCol).getValues()[0];
@@ -1052,6 +1167,7 @@ function applyProjectUpdates_(p, data, allowDisplay, isSuper) {
   if (data.whatsapp != null) setKey("whatsapp", String(data.whatsapp).trim());
   if (data.sinpe != null) setKey("sinpe", String(data.sinpe).trim());
   if (data.precio != null) setKey("precio", String(data.precio).trim());
+  if (tabla != null) setKey("precios", tabla);
 
   // Solo el hub (llave maestra) cambia la fecha de archivado; el link de la rifa no,
   // salvo el cálculo automático de «una semana después del sorteo» (ver handleUpdateConfig_).
@@ -1204,7 +1320,7 @@ function projectVendedor_(p, v, numeros, hojaEntregas) {
   var project = {};
   [
     "nombre_display", "cantidad_premios", "premio_1", "premio_2", "premio_3", "modalidad",
-    "fecha_sorteo", "sinpe", "precio", "banner", "activo", "fecha_archivo", "vencida", "tipo",
+    "fecha_sorteo", "sinpe", "precio", "precios", "banner", "activo", "fecha_archivo", "vencida", "tipo",
     "cobro", "cobro_desde"
   ].forEach(function (k) {
     project[k] = completo[k];
@@ -1934,9 +2050,10 @@ function guardarNumeros_(data) {
   if (vendeLibre && p.modalidad === "RNG" && sorteosDe_(sorteosAcceso_(acceso), p.project_id).length) {
     throw errorCon_("La rifa ya se sorteó. No se pueden vender más números.", "SORTEADA");
   }
-  if (acceso.rol === "vendedor") revisarDineroVendedor_(acceso, hoja.numeros, cambios, deseados, digitos_(p.precio));
+  var precios = preciosVenta_(hoja.numeros, cambios, deseados, p);
+  if (acceso.rol === "vendedor") revisarDineroVendedor_(acceso, hoja.numeros, cambios, deseados, precios);
 
-  if (cambios.length) escribirCambios_(sh, hoja, cambios, deseados, digitos_(p.precio), op, quien);
+  if (cambios.length) escribirCambios_(sh, hoja, cambios, deseados, precios, op, quien);
   confirmar_(p.hash_admin);
   var vista = vistaRifa_(acceso, readNumbers_(p.sheet_name));
   vista.updated = filas.length;
@@ -1976,7 +2093,7 @@ function dineroPedido_(nuevo, pedido, antes, deVendedor, acceso) {
 }
 
 /** Lo que un vendedor ya no puede cambiar por su cuenta. Todo o nada: se revisa antes de escribir. */
-function revisarDineroVendedor_(acceso, numeros, cambios, deseados, precio) {
+function revisarDineroVendedor_(acceso, numeros, cambios, deseados, precios) {
   var despues = numeros.slice();
   for (var i = 0; i < cambios.length; i++) {
     var antes = numeros[cambios[i]];
@@ -1988,7 +2105,7 @@ function revisarDineroVendedor_(acceso, numeros, cambios, deseados, precio) {
       estado: deseados[cambios[i]].estado,
       dinero: deseados[cambios[i]].dinero,
       vendedor: libre ? acceso.vendedor.id : antes.vendedor,
-      precio_venta: libre ? Number(precio) : antes.precio_venta
+      precio_venta: libre ? Number(precios[cambios[i]]) : antes.precio_venta
     };
   }
   if (!cambios.length) return;
@@ -2003,7 +2120,7 @@ function revisarDineroVendedor_(acceso, numeros, cambios, deseados, precio) {
 }
 
 /** Escribe B–E y las columnas nuevas solo en las filas modificadas (nunca la A). */
-function escribirCambios_(sh, hoja, cambios, deseados, precio, op, quien) {
+function escribirCambios_(sh, hoja, cambios, deseados, precios, op, quien) {
   var ahora = fechaHora_(new Date());
   var cols = asegurarColumnas_(sh, cambios.some(function (f) {
     return deseados[f].dinero !== "";
@@ -2018,7 +2135,7 @@ function escribirCambios_(sh, hoja, cambios, deseados, precio, op, quien) {
     var nuevo = { precio_venta: "", vendido_en: "", pagado_en: "", op_id: op, vendedor: "", dinero: deseados[fila].dinero };
     if (estado !== "Disponible") {
       if (antes.estado === "Disponible") {
-        nuevo.precio_venta = precio ? Number(precio) : "";
+        nuevo.precio_venta = precios[fila];
         nuevo.vendido_en = ahora;
         nuevo.vendedor = quien;
       } else {

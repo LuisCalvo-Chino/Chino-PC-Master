@@ -107,7 +107,7 @@ Al convertirla en grupal se conservan las ventas, el enlace y el diseño. Lo ven
 | Confirmar que llegó un SINPE | — | Sí | No: solo avisa |
 | Registrar o anular entregas de dinero | — | Sí | No: solo ve las suyas |
 | Agregar, editar, desactivar vendedores | — | Sí | No |
-| Editar datos, forma de cobro y diseño de la imagen | — | Sí | No |
+| Editar datos, tabla de precios, forma de cobro y diseño de la imagen | — | Sí | No |
 | Compartir imagen y mensaje | — | Con su WhatsApp y SINPE | Con los suyos |
 | Hacer el sorteo en la app (modalidad `RNG`) | — | Sí | No |
 | Ver el resultado del sorteo | — | Sí | Sí, con el nombre solo si vendió ese número |
@@ -136,6 +136,14 @@ Cada estado tiene un icono fijo, siempre con su palabra; los iconos se definen u
 - **Cada vendedor cobra** (`vendedor`): el vendedor elige «Apartado» o «Pagado» y luego entrega. Imagen, mensaje y recordatorios llevan el SINPE de quien vendió.
 - Cambiar la forma no modifica las ventas ya hechas.
 - Por entregar = cobrado − entregas no anuladas. Una entrega no se borra: se marca `anulada`.
+
+### Del precio por varios números (`precios`)
+
+- Opcional: hasta 2 filas además del precio de un número (p. ej. 2 por ₡1 800 y 3 por ₡2 500). Se guarda como `[{"cantidad":2,"total":1800}]`; la columna se crea con la primera tabla.
+- Una compra son los números libres que se guardan juntos para el mismo comprador (nombre y teléfono). El Apps Script cobra la combinación de menor precio: 5 números = 3 + 2.
+- El total se reparte en el `precio_venta` de cada número, de 5 en 5 si se puede. Comprar otro número después es una compra nueva, y cambiar la tabla no toca lo vendido. Al liberar un número, los otros conservan su parte.
+- Si cambia el precio de un número y la tabla ya no calza (más cara que por separado, o más números por menos dinero), deja de aplicarse completa y la app lo avisa.
+- El total se ve al vender, en la barra de selección y en «Listo»; la tabla sale en la imagen y en el mensaje. Sin tabla, nada cambia.
 
 ### Del vendedor
 
@@ -167,7 +175,7 @@ Sin configurar (abre el asistente) → vigente → completa (100 vendidos) → s
   - Diseños terminados, paletas y edición por partes (título, premios, números, precio y fecha, contacto, fondo) al tocar la imagen.
   - Se guarda solo; «Deshacer» y «Volver al diseño original». «Opciones avanzadas» conserva el control detallado.
   - `estilo: "moderno"` indica un diseño nuevo. Sin ese campo se dibuja el diseño clásico, idéntico al de antes.
-- **Ajustes** — datos de la rifa, forma de cobro (grupal), acceso directo, enlace privado y asistente.
+- **Ajustes** — datos de la rifa, precio por varios números, forma de cobro (grupal), acceso directo, enlace privado y asistente.
 - **Sorteo** — solo con modalidad `RNG`. Lo hace el Apps Script (`sortear`), no el teléfono.
   - Participan solo los números en `Pagado`. Apartados y pagos por confirmar no participan: la pantalla los avisa con un botón para cobrarlos o confirmarlos.
   - La lista queda fija desde el primer premio. De ella salen los que ya ganaron y los que dejaron de estar pagados.
@@ -183,7 +191,7 @@ Sin configurar (abre el asistente) → vigente → completa (100 vendidos) → s
 
 Las columnas nuevas siempre van al final y se crean solas. Se localizan por nombre, no por posición (salvo A–E de cada rifa).
 
-- **`Proyectos`**: `project_id`, `sheet_name`, `nombre_display`, `hash_admin`, `created_at`, `cantidad_premios`, `premio_1`–`premio_3`, `modalidad`, `fecha_sorteo`, `whatsapp`, `sinpe`, `precio`, `banner_json`, `activo`, `fecha_archivo`, `tipo`, `cobro`, `cobro_desde`.
+- **`Proyectos`**: `project_id`, `sheet_name`, `nombre_display`, `hash_admin`, `created_at`, `cantidad_premios`, `premio_1`–`premio_3`, `modalidad`, `fecha_sorteo`, `whatsapp`, `sinpe`, `precio`, `banner_json`, `activo`, `fecha_archivo`, `tipo`, `cobro`, `cobro_desde`, `precios`.
 - **Una hoja por rifa**: `numero`, `estado`, `nombre`, `telefono`, `contacto`, `precio_venta`, `vendido_en`, `pagado_en`, `op_id`, `vendedor`, `dinero`. Cada venta conserva su precio aunque luego cambie el de la rifa.
 - **`Vendedores de rifas`**: `vendedor_id`, `project_id`, `nombre`, `whatsapp`, `hash`, `activo`, `creado_en`, `op_id`, `sinpe` (vacío = su WhatsApp).
 - **`Entregas de rifas`**: `entrega_id`, `project_id`, `vendedor_id`, `monto`, `fecha`, `anulada`, `op_id`.
@@ -222,6 +230,7 @@ Con el emulador local, nunca contra el Apps Script real:
 - [ ] Entrega total, parcial y anulada; ninguna se repite con doble toque
 - [ ] Editor de la imagen: guardado, error y reintento, Deshacer, volver al original
 - [ ] Sorteo: solo pagados, varios premios, doble toque, dos teléfonos a la vez, respuesta perdida, vendedor sin permiso
+- [ ] Tabla de precios: 1, 2, 3 y 5 números, errores en Ajustes, varias personas en un guardado, cambio de tabla con la venta abierta, página anterior
 - [ ] Avisos de avance una sola vez y sin tapar lo que está abierto
 - [ ] Rifa nueva abre el asistente; al terminarlo no vuelve a aparecer
 - [ ] Hub: llave incorrecta rechazada, archivar, reactivar y convertir en grupal

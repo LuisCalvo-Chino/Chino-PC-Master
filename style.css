@@ -6153,6 +6153,13 @@ body.cpm-rifa-standalone .rifa-public-bar {
 .rifa-field__label { font-weight: 600; color: var(--white); }
 .rifa-field__help { font-size: 0.82rem; color: var(--text-muted); line-height: 1.45; }
 .rifa-field__hint { font-size: 0.8rem; color: var(--neon-cyan); }
+/* Tabla de precios por cantidad */
+.rf-tabla-fila { display: flex; align-items: center; gap: 0.4rem; }
+#rifa-app .rf-tabla-fila .rifa-input { flex: 1; min-width: 0; padding-inline: 8px; }
+#rifa-app .rf-tabla-fila .rifa-input:first-child { flex: 0 0 3rem; text-align: center; }
+#cfg-tabla-nota { margin: 0; }
+.rf-total { margin: 12px 0 0; text-align: center; color: var(--text-muted); }
+.rf-total strong { font-size: 1.2rem; color: var(--text-heading); }
 .rifa-form-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.5rem; }
 .rifa-new-result {
     margin-top: 1rem;

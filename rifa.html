@@ -662,6 +662,20 @@
                             <span class="rifa-field__label">Precio de cada número</span>
                             <input type="text" id="cfg-precio" class="rifa-input rifa-input-precio" placeholder="₡1000" inputmode="numeric" />
                         </label>
+                        <div class="rifa-field" role="group" aria-labelledby="cfg-tabla-title">
+                            <span class="rifa-field__label" id="cfg-tabla-title">Precio por varios números (opcional)</span>
+                            <div class="rf-tabla-fila">
+                                <input type="text" id="cfg-tabla-c1" class="rifa-input" inputmode="numeric" maxlength="3" value="2" aria-label="Cantidad de números, primera oferta" />
+                                <span>números por</span>
+                                <input type="text" id="cfg-tabla-t1" class="rifa-input rifa-input-precio" inputmode="numeric" placeholder="₡" aria-label="Precio total, primera oferta" />
+                            </div>
+                            <div class="rf-tabla-fila">
+                                <input type="text" id="cfg-tabla-c2" class="rifa-input" inputmode="numeric" maxlength="3" value="3" aria-label="Cantidad de números, segunda oferta" />
+                                <span>números por</span>
+                                <input type="text" id="cfg-tabla-t2" class="rifa-input rifa-input-precio" inputmode="numeric" placeholder="₡" aria-label="Precio total, segunda oferta" />
+                            </div>
+                            <p id="cfg-tabla-nota" class="rifa-field__hint" role="status"></p>
+                        </div>
                         <div class="rf-locked" aria-live="polite">
                             <p class="rf-locked__title">🔒 Sorteo</p>
                             <p class="rf-locked__value" id="cfg-sorteo-txt">—</p>
@@ -853,6 +867,7 @@
                 <div class="rf-wz-pane" data-wz="3" hidden>
                     <h2>Precio y sorteo</h2>
                     <label class="rifa-field"><span class="rifa-field__label">Precio de cada número</span><input type="text" id="wz-precio" class="rifa-input rifa-input-precio" inputmode="numeric" placeholder="₡1000" /></label>
+                    <p class="rf-wz-note">¿Da un precio especial por varios números? Lo pone después en Ajustes.</p>
                     <div class="rf-warn" id="wz-sorteo-warn" role="note">
                         <strong>⚠️ Revise bien antes de seguir</strong>
                         <p>La fecha del sorteo y con qué juega <strong>no se pueden cambiar después</strong> desde su rifa. Si luego requiere cambiarlas, tendrá que pedírselo a Chino PC Master.</p>
