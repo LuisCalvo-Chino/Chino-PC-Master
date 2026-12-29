@@ -362,17 +362,58 @@
             dinero: String(row.dinero || "")
         });
         (list || []).forEach((row) => {
-            map[pad2(row.numero != null ? row.numero : "")] = fila(row);
+            map[numTxt(row.numero != null ? row.numero : "")] = fila(row);
         });
-        for (let i = 0; i < 100; i++) {
-            const n = pad2(i);
+        // En las de 1 000 la respuesta omite los libres sin nada guardado
+        todosLosNumeros().forEach((n) => {
             if (!map[n]) map[n] = fila({});
-        }
+        });
         return map;
     }
 
-    function pad2(n) {
-        return String(n).padStart(2, "0").slice(-2);
+    /* ---------- Cantidad de números: 100 (00–99) o 1 000 (000–999) ---------- */
+    function esMil(p = project) {
+        return p?.cantidad_numeros === 1000;
+    }
+
+    function totalNumeros(p = project) {
+        return esMil(p) ? 1000 : 100;
+    }
+
+    /** El número como se escribe en la rifa abierta: 2 o 3 cifras, sin recortar. "" sigue siendo "". */
+    function numTxt(n) {
+        const s = String(n);
+        return s && s.padStart(esMil() ? 3 : 2, "0");
+    }
+
+    function todosLosNumeros() {
+        return Array.from({ length: totalNumeros() }, (_, i) => numTxt(i));
+    }
+
+    /** Miles con espacio, como en los montos. */
+    function miles(n) {
+        return colones(n).slice(1);
+    }
+
+    /** 1 000 números con Chances o Lotería: el ganador sale del resultado oficial. */
+    function conLoteria(p = project) {
+        return esMil(p) && (p.modalidad === "Chances" || p.modalidad === "Loteria Nacional");
+    }
+
+    const REGLA_LOTERIA = "Gana el número más la última cifra de la serie";
+
+    function textoSinPagar() {
+        return project?.sin_ganador === "nadie"
+            ? "Si nadie pagó el número ganador, el premio queda sin ganador."
+            : "Si nadie pagó el número ganador, la app saca un ganador entre los pagados.";
+    }
+
+    /** Textos y controles que cambian con la cantidad de números. */
+    function pintarCantidad() {
+        const mil = esMil();
+        const raiz = $("rifa-admin");
+        raiz.querySelectorAll("[data-solo-100]").forEach((el) => (el.hidden = mil));
+        raiz.querySelectorAll("[data-solo-mil]").forEach((el) => (el.hidden = !mil));
     }
 
     function countStats() {
@@ -394,7 +435,7 @@
         const s = countStats();
         document.querySelectorAll("[data-stat]").forEach((el) => {
             const key = el.getAttribute("data-stat");
-            if (key && s[key] != null) el.textContent = String(s[key]);
+            if (key && s[key] != null) el.textContent = miles(s[key]);
         });
     }
 
@@ -415,6 +456,7 @@
     let hubProjects = [];
     let hubArchiveSupported = false;
     let hubTipoSupported = null; // null = aún no se sabe (falta cargar la lista)
+    let hubMilSupported = null; // rifas de 1 000 números: Apps Script v9
     const hubConvirtiendo = new Set();
     let hubListView = "activas";
 
@@ -520,9 +562,25 @@
     }
 
     /** Se oculta solo si se comprobó que el Apps Script es anterior a la versión 4. */
+    /** Lo que se cobra por cada rifa, según la cantidad de números y el tipo. */
+    const PRECIOS_RIFA = {
+        100: { individual: 2000, grupal: 5000 },
+        1000: { individual: 10000, grupal: 15000 }
+    };
+
+    function pintarPreciosNueva() {
+        const mil = hubMilSupported !== false && !!document.querySelector('input[name="rifa-new-cantidad"][value="1000"]:checked');
+        document.querySelectorAll("[data-precio-tipo]").forEach((el) => {
+            el.textContent = colones(PRECIOS_RIFA[mil ? 1000 : 100][el.dataset.precioTipo]);
+        });
+    }
+
     function syncNuevaTipo() {
         const field = $("rifa-new-tipo-field");
         if (field) field.hidden = hubTipoSupported === false;
+        const cantidad = $("rifa-new-cantidad-field");
+        if (cantidad) cantidad.hidden = hubMilSupported === false;
+        pintarPreciosNueva();
     }
 
     /** Texto corto de cuándo se archiva, para la lista del hub. */
@@ -574,7 +632,7 @@
                         <td><strong>${escapeHtml(p.sheet_name)}</strong><br/><span class="rifa-muted">${escapeHtml(p.nombre_display || "")}</span></td>
                         <td>
                             <div class="rifa-link-actions">
-                                <span>${tipoTexto(p.tipo)}</span>
+                                <span>${tipoTexto(p.tipo)}${esMil(p) ? " · 1 000 números" : ""}</span>
                                 ${pasar}
                             </div>
                         </td>
@@ -623,7 +681,7 @@
                         : "Archivada a mano";
                     tr.innerHTML = `
                         <td><strong>${escapeHtml(p.sheet_name)}</strong><br/><span class="rifa-muted">${escapeHtml(p.nombre_display || "")}</span></td>
-                        <td>${tipoTexto(p.tipo)}</td>
+                        <td>${tipoTexto(p.tipo)}${esMil(p) ? " · 1 000 números" : ""}</td>
                         <td>${escapeHtml(premiosCorto(p))}</td>
                         <td>${escapeHtml(sorteoCorto(p))}</td>
                         <td>${motivo}</td>
@@ -646,6 +704,7 @@
         const pin = getMasterPin() || $("rifa-master-pin")?.value || "";
         if (!pin) {
             hubTipoSupported = null;
+            hubMilSupported = null;
             syncNuevaTipo();
             tbody.innerHTML =
                 '<tr><td colspan="8" class="rifa-muted">Guarda la Llave Maestra para listar proyectos.</td></tr>';
@@ -658,6 +717,7 @@
             // La versión 1 del Apps Script ignora include_inactive y no informa archive_supported
             hubArchiveSupported = !!res.data?.archive_supported;
             hubTipoSupported = Number(res.data?.version) >= 4;
+            hubMilSupported = Number(res.data?.version) >= 9;
             syncNuevaTipo();
             renderHubTables();
             void fijarArchivosPendientes(pin);
@@ -808,14 +868,17 @@
     function pedirGrupal(p) {
         const dlg = $("rifa-grupal-dialog");
         const nombre = p.nombre_display || p.sheet_name;
+        const precios = PRECIOS_RIFA[totalNumeros(p)];
+        const diferencia = colones(precios.grupal - precios.individual);
         if (!dlg || typeof dlg.showModal !== "function") {
             return Promise.resolve(
                 window.confirm(
-                    `Pasar a grupal: ${nombre}\nDiferencia por cobrar: ₡3 000.\nLas ventas y el enlace de quien organiza quedan igual.\nUna rifa grupal no se puede devolver a individual.`
+                    `Pasar a grupal: ${nombre}\nDiferencia por cobrar: ${diferencia}.\nLas ventas y el enlace de quien organiza quedan igual.\nUna rifa grupal no se puede devolver a individual.`
                 )
             );
         }
         $("rifa-grupal-desc").textContent = nombre;
+        $("rifa-grupal-precio").textContent = diferencia;
         return new Promise((resolve) => {
             dlg.addEventListener("close", () => resolve(dlg.returnValue === "ok"), { once: true });
             dlg.returnValue = "";
@@ -833,6 +896,7 @@
         const pinEl = $("rifa-master-pin");
         if (pinEl) pinEl.value = getMasterPin();
         const pinActual = () => getMasterPin() || pinEl?.value || "";
+        document.querySelectorAll('input[name="rifa-new-cantidad"]').forEach((r) => r.addEventListener("change", pintarPreciosNueva));
 
         document.querySelectorAll("[data-hub-view]").forEach((btn) => {
             btn.addEventListener("click", () => {
@@ -887,6 +951,9 @@
             if (hubTipoSupported !== false) {
                 payload.tipo = document.querySelector('input[name="rifa-new-tipo"]:checked')?.value || "individual";
             }
+            if (hubMilSupported !== false) {
+                payload.cantidad_numeros = Number(document.querySelector('input[name="rifa-new-cantidad"]:checked')?.value) || 100;
+            }
             const submit = $("rifa-new-submit");
             if (submit) submit.disabled = true;
             try {
@@ -896,7 +963,8 @@
                 const envio = `¡Hola! Aquí está el enlace de su rifa:\n${link}\n\nLa primera vez que lo abra, un asistente le guía paso a paso para poner los premios, el precio, la fecha del sorteo y sus datos de pago. Guárdelo bien: es la llave de su rifa, no lo comparta con los compradores.`;
                 const archivoTxt = fechaArchivo ? "Se archiva una semana después del sorteo." : "Sin fecha de archivado.";
                 const tipo = res.data?.project?.tipo;
-                const tipoTxt = tipo ? `Tipo: ${tipoTexto(tipo)}. ` : "";
+                const mil = esMil(res.data?.project);
+                const tipoTxt = (tipo ? `Tipo: ${tipoTexto(tipo)}. ` : "") + (mil ? "1 000 números. " : "");
                 const box = $("rifa-new-result");
                 if (box) {
                     box.hidden = false;
@@ -909,10 +977,13 @@
                 }
                 if (payload.tipo === "grupal" && tipo !== "grupal") {
                     showMessage("La rifa se creó como individual: el Apps Script publicado todavía no admite rifas grupales.", "error");
+                } else if (payload.cantidad_numeros === 1000 && !mil) {
+                    showMessage("La rifa se creó con 100 números: el Apps Script publicado todavía no admite 1 000.", "error");
                 } else {
                     showMessage("Rifa creada correctamente.", "success");
                 }
                 $("rifa-new-form").reset();
+                pintarPreciosNueva();
                 syncNuevaArchivo();
             } catch (e) {
                 showMessage(e.message || String(e), "error");
@@ -1107,10 +1178,10 @@
     /** Repinta sin pisar lo que se está escribiendo: ni filas modificadas ni la fila con el foco. */
     function renderLista() {
         const tbody = $("rifa-lista-tbody");
-        if (!tbody || !datos["00"] || esVendedor()) return;
+        if (!tbody || esMil() || !datos["00"] || esVendedor()) return;
         if (!tbody.rows.length) {
             for (let i = 0; i < 100; i++) {
-                const n = pad2(i);
+                const n = numTxt(i);
                 const tr = document.createElement("tr");
                 tr.dataset.num = n;
                 tr.innerHTML = `
@@ -1188,7 +1259,7 @@
                 showMessage(e.message || String(e), "error");
                 return;
             }
-            const choques = (e.data?.conflictos || []).map(pad2);
+            const choques = (e.data?.conflictos || []).map(numTxt);
             const vendidos = choques.filter((n) => vistas[n]?.estado === "Disponible" && datos[n].estado !== "Disponible");
             choques.forEach((n) => tbody.querySelector(`tr[data-num="${n}"]`)?.classList.add("is-choque"));
             refrescarVistas();
@@ -1203,8 +1274,7 @@
     function descargarCsv() {
         const grupal = esGrupal();
         const lines = ["numero,estado,nombre,telefono,contacto,precio" + (grupal ? ",vendedor,vendido_en" : "") + (dineroActivo() ? ",dinero" : "")];
-        for (let i = 0; i < 100; i++) {
-            const n = pad2(i);
+        for (const n of todosLosNumeros()) {
             const info = datos[n] || {};
             const precio = info.estado && info.estado !== "Disponible" ? precioDe(info) || "" : "";
             const fila = [n, info.estado || "", info.nombre || "", info.telefono || "", info.contacto || "", precio];
@@ -1569,6 +1639,7 @@
         return [
             `Imagen de la rifa: ${titulo}`,
             precioNumero() ? `Precio: ${colones(precioNumero())} por número` : "",
+            esMil() ? `Números del 000 al 999, ${miles(libresImagen())} disponibles` : "",
             textoTabla(project),
             textoSorteo(),
             project?.whatsapp ? `WhatsApp ${telefonoLegible(project.whatsapp)}` : "",
@@ -2293,6 +2364,67 @@
         return d.length === 8 ? `${d.slice(0, 4)}-${d.slice(4)}` : String(t || "").trim();
     }
 
+    function libresImagen() {
+        return totalNumeros() - Object.keys(datos).filter((n) => estaTomado(datos[n])).length;
+    }
+
+    /**
+     * En las rifas de 1 000 la cuadrícula no se lee en el teléfono: un recuadro con el rango,
+     * cuántos quedan y la barra de avance. Crece hasta `max` si sobra alto.
+     */
+    function bloqueMil({ ctx, b, font, mt, mb, base, max }) {
+        const libres = libresImagen();
+        const colorTexto = b.numberColors.disponibleText;
+        return {
+            parte: "numeros",
+            h: mt + base + mb,
+            max: mt + max + mb,
+            draw(y) {
+                const W = 1080;
+                const INNER = 1000;
+                const x0 = (W - INNER) / 2;
+                const y0 = y + mt;
+                const alto = this.h - mt - mb;
+                ctx.fillStyle = b.numberColors.disponibleBg;
+                rectRedondeado(ctx, x0, y0, INNER, alto, 32);
+                ctx.fill();
+                // [texto, tamaño, espacio antes]
+                const filas = [["Números del 000 al 999", 68, 0]].concat(
+                    libres
+                        ? [[miles(libres), 230, 24], [libres === 1 ? "disponible" : "disponibles", 70, 0]]
+                        : [["¡Todos vendidos!", 110, 60]]
+                );
+                const SEP = 44;
+                const BARRA = 44;
+                const natural = filas.reduce((t, [, tam, antes]) => t + antes + tam * 1.2, 0) + SEP + BARRA;
+                const s = Math.min(1.3, (alto - 70) / natural);
+                let yy = y0 + (alto - natural * s) / 2;
+                ctx.fillStyle = colorTexto;
+                filas.forEach(([txt, tam, antes]) => {
+                    yy += antes * s;
+                    ctx.font = `700 ${tam * s}px ${font}`;
+                    const ancho = ctx.measureText(txt).width;
+                    if (ancho > INNER - 80) ctx.font = `700 ${(tam * s * (INNER - 80)) / ancho}px ${font}`;
+                    ctx.fillText(txt, W / 2, yy + tam * s * 0.6);
+                    yy += tam * s * 1.2;
+                });
+                yy += SEP * s;
+                const largo = INNER - 120;
+                const grueso = BARRA * s;
+                // Fondo de la barra: el mismo color del texto, muy suave, para que siempre contraste
+                ctx.globalAlpha = 0.18;
+                rectRedondeado(ctx, x0 + 60, yy, largo, grueso, grueso / 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+                const vendidos = 1000 - libres;
+                if (vendidos) {
+                    rectRedondeado(ctx, x0 + 60, yy, Math.max(grueso, (largo * vendidos) / 1000), grueso, grueso / 2);
+                    ctx.fill();
+                }
+            }
+        };
+    }
+
     /**
      * Composición de los diseños terminados. `k` reduce todo hasta que quepa; los tamaños
      * guardados son el punto de partida.
@@ -2384,14 +2516,14 @@
             }
             ctx.stroke();
         };
-        bloques.push({
+        const cuadricula = {
             parte: "numeros",
             h: 24 * k + lado,
             draw(y) {
                 const x0 = (W - lado) / 2;
                 const y0 = y + 24 * k;
                 for (let i = 0; i < 100; i++) {
-                    const num = pad2(i);
+                    const num = numTxt(i);
                     const tomado = estaTomado(datos[num] || { estado: "Disponible" });
                     const x = x0 + (i % 10) * (celda + GAP);
                     const yy = y0 + Math.floor(i / 10) * (celda + GAP);
@@ -2413,7 +2545,12 @@
                     if (tomado) equis(x, yy, true);
                 }
             }
-        });
+        };
+        bloques.push(
+            esMil(p)
+                ? bloqueMil({ ctx, b, font: typoOf(b, "titulo").font, mt: 24 * k, mb: 0, base: 520 * Math.max(0.75, k), max: 780 })
+                : cuadricula
+        );
 
         // Precio grande y cuándo se sortea
         const precio = Number(String(p?.precio || "").replace(/\D/g, ""));
@@ -2426,6 +2563,7 @@
         }
         const juega = { Chances: "Con Chances", "Loteria Nacional": "Con la Lotería Nacional", RNG: "Sorteo en la app" }[p?.modalidad];
         if (juega) texto("precio", juega, "modalidadFecha", 400, b.textColors.modalidadFecha, 0);
+        if (conLoteria(p)) texto("precio", REGLA_LOTERIA, "modalidadFecha", 700, b.textColors.modalidadFecha, 8);
 
         // Contacto
         const contacto = (rotulo, numero, clave, ico, color, mt) => {
@@ -2583,7 +2721,7 @@
         // Cuadrícula 10×10
         const GAP = 6;
         const celda = (INNER - GAP * 9) / 10;
-        bloques.push({
+        const cuadricula = {
             parte: "numeros",
             h: 12 + INNER + 20,
             draw(y) {
@@ -2607,7 +2745,8 @@
                     ctx.fillText(taken ? "ø" : num, x + celda / 2, yy + celda / 2);
                 }
             }
-        });
+        };
+        bloques.push(esMil(p) ? bloqueMil({ ctx, b, font: baseFont, mt: 12, mb: 20, base: 520, max: 780 }) : cuadricula);
         bloques.push({ h: 28, draw() {} });
 
         // Precio, modalidad y fecha, WhatsApp y SINPE
@@ -2616,6 +2755,7 @@
         const tabla = textoTabla(p);
         if (tabla) texto("precio", tabla, tMod, 400, b.textColors.modalidadFecha, 1.25, 8, 0);
         texto("precio", `${p?.modalidad || ""}${fechaLarga ? ": " + fechaLarga : ""}`, tMod, 400, b.textColors.modalidadFecha, 1.25, 8, 0);
+        if (conLoteria(p)) texto("precio", REGLA_LOTERIA, tMod, 700, b.textColors.modalidadFecha, 1.25, 8, 0);
         fila(p?.whatsapp || "", tWa, icoWa, b.textColors.whatsapp, 12);
         fila(p?.sinpe || "", tSinpe, icoSinpe, b.textColors.sinpe, 8);
 
@@ -2627,6 +2767,9 @@
             lista = bloquesModernos(recursos, k);
             while (sumar(lista) > H - 80 && k > 0.15) lista = bloquesModernos(recursos, (k -= 0.04));
         }
+
+        const mil = esMil(p) && lista.find((x) => x.parte === "numeros");
+        if (mil) mil.h += Math.max(0, Math.min(mil.max - mil.h, H - 88 - sumar(lista)));
 
         ctx.fillStyle = fondoBanner(ctx, b, W, H);
         ctx.fillRect(0, 0, W, H);
@@ -2685,7 +2828,7 @@
     const MSG_SORTEADA = "La rifa ya se sorteó. No se pueden vender más números.";
 
     function sorteosRifa() {
-        return (project?.modalidad === "RNG" && project.sorteos) || [];
+        return ((project?.modalidad === "RNG" || esMil()) && project.sorteos) || [];
     }
 
     /** El primer premio sin sorteo; 0 = ya salieron todos. */
@@ -2706,16 +2849,91 @@
     }
 
     function cuantosNumeros(n, verbo, verbos) {
-        return `${n === 1 ? verbo : verbos} ${n} ${n === 1 ? "número" : "números"}`;
+        return `${n === 1 ? verbo : verbos} ${miles(n)} ${n === 1 ? "número" : "números"}`;
     }
 
     function ultimoSorteo() {
         return sorteosRifa().reduce((u, s) => (!u || String(s.fecha) >= String(u.fecha) ? s : u), null);
     }
 
-    function anuncioSorteo(numero) {
-        const s = sorteosRifa().find((x) => pad2(x.numero) === numero);
-        return `Ganó el ${numero}${s?.nombre ? ": " + s.nombre : ""}.`;
+    /** Sin número: con «sin ganador», nadie pagó el oficial o ese número ya había ganado. */
+    function textoSinGanador(s) {
+        const repetido = sorteosRifa().some((o) => Number(o.premio) !== Number(s.premio) && o.numero === s.oficial);
+        return repetido ? `Sin ganador: el ${s.oficial} ya ganó otro premio` : `Sin ganador: nadie pagó el ${s.oficial}`;
+    }
+
+    function anuncioSorteo(s) {
+        if (!s.numero) return `${textoSinGanador(s)}.`;
+        return `Ganó el ${numTxt(s.numero)}${s.nombre ? ": " + s.nombre : ""}.`;
+    }
+
+    /** Con «sin ganador», del 2.º premio en adelante se anota aunque no queden participantes. */
+    function puedeSortear(quedan) {
+        return !!quedan || (conLoteria() && project.sin_ganador === "nadie" && sorteosRifa().length > 0);
+    }
+
+    /* ---------- Resultado de la lotería (rifas de 1 000) ---------- */
+    function leerResultado() {
+        const numero = $("rf-lot-numero").value;
+        const serie = $("rf-lot-serie").value;
+        const oficial = /^\d{2}$/.test(numero) && /^\d{1,3}$/.test(serie) ? numero + serie.slice(-1) : "";
+        return { numero, serie, oficial };
+    }
+
+    /** Lo que pasará con ese número oficial; la última palabra la tiene el servidor. */
+    function textoResultado(oficial) {
+        const sorteos = sorteosRifa();
+        const info = datos[oficial];
+        const repetido = sorteos.some((s) => s.numero === oficial);
+        // La lista de participantes queda fija con el primer sorteo: un pago posterior no entra
+        const primero = sorteos.reduce((f, s) => (!f || String(s.fecha) < f ? String(s.fecha) : f), "");
+        const tarde = !!primero && String(info?.pagado_en || "") > primero;
+        if (!repetido && !tarde && info?.estado === "Pagado") {
+            return `Gana el ${oficial}${info.nombre ? ": " + info.nombre : ""}, pagado.`;
+        }
+        const motivo = repetido
+            ? `El ${oficial} ya ganó otro premio.`
+            : tarde
+              ? `El ${oficial} se pagó después del primer sorteo y no participa.`
+              : `El ${oficial} no está pagado.`;
+        if (project.sin_ganador === "nadie") return `${motivo} El premio queda sin ganador.`;
+        const n = participanCuantos();
+        return `${motivo} La app sacará el ganador entre ${miles(n)} ${n === 1 ? "número pagado" : "números pagados"}.`;
+    }
+
+    function pintarLoteria(premio) {
+        const form = $("rf-loteria");
+        const ver = conLoteria() && !esVendedor() && !!premio;
+        form.hidden = !ver;
+        if (!ver) return;
+        const campos = [$("rf-lot-numero"), $("rf-lot-serie")];
+        // Si el premio cambió (se anotó desde otro teléfono), lo escrito era para el anterior
+        if (form.dataset.premio && form.dataset.premio !== String(premio)) campos.forEach((c) => (c.value = ""));
+        form.dataset.premio = String(premio);
+        if (rngOp) {
+            campos[0].value = rngOp.numero;
+            campos[1].value = rngOp.serie;
+        }
+        campos.forEach((c) => (c.disabled = !!rngOp));
+        $("rf-lot-titulo").textContent = `Resultado del ${ORDINAL_PREMIO[premio]} premio`;
+        const { oficial } = leerResultado();
+        const quedan = participanCuantos();
+        const puede = puedeSortear(quedan);
+        const fecha = String(project.fecha_sorteo || "").slice(0, 10);
+        const antes = !rngOp && !!fecha && hoyIso() < fecha;
+        let vista = "";
+        if (!puede) vista = sorteosRifa().length ? "No quedan números participantes para sortear." : "Todavía no hay números pagados.";
+        else if (oficial) vista = textoResultado(oficial);
+        const caja = $("rf-lot-vista");
+        // Solo si cambia: así un lector de pantalla no lo repite
+        if (caja.textContent !== vista) caja.textContent = vista;
+        $("rf-lot-fecha").hidden = !antes;
+        $("rf-lot-fecha").textContent = antes
+            ? `Podrá anotar el resultado a partir del ${formatFechaLargaEs(fecha).toLowerCase()}.`
+            : "";
+        const btn = $("rf-lot-guardar");
+        btn.disabled = !rngOp && (!oficial || antes || !puede);
+        btn.textContent = rngOp ? "Intentar de nuevo" : "Guardar el resultado";
     }
 
     /** «29 de diciembre, 7:30 p. m.» */
@@ -2766,10 +2984,15 @@
         ul.replaceChildren(
             ...sorteos.map((s) => {
                 const li = crear("li");
-                li.append(crear("strong", "", pad2(s.numero)));
+                if (s.numero) li.append(crear("strong", "", numTxt(s.numero)));
                 if (s.nombre) li.append(document.createTextNode(s.nombre));
                 const premio = [varios ? `${ORDINAL_PREMIO[s.premio] || s.premio} premio` : "", s.premio_texto].filter(Boolean).join(": ");
                 if (premio) li.append(crear("span", "", premio));
+                if (s.resultado) {
+                    const [salio, serie] = String(s.resultado).split("-");
+                    li.append(crear("span", "", `Salió el ${salio}, serie ${serie}`));
+                    if (!s.numero) li.append(crear("span", "", textoSinGanador(s)));
+                }
                 const n = Number(s.cantidad) || 0;
                 li.append(crear("span", "", [fechaSorteoHecho(s.fecha), cuantosNumeros(n, "Participó", "Participaron")].filter(Boolean).join(" · ")));
                 return li;
@@ -2787,7 +3010,7 @@
             const hecho = sorteos.find((s) => Number(s.premio) === rngOp.premio);
             if (hecho) {
                 rngOp = null;
-                estado.textContent = anuncioSorteo(pad2(hecho.numero));
+                estado.textContent = anuncioSorteo(hecho);
             }
         }
         const premio = premioSiguiente();
@@ -2796,7 +3019,7 @@
         if (sorteos.length) {
             const n = Number(sorteos[0].cantidad) || 0;
             texto = `${cuantosNumeros(n, "Participó", "Participaron")} ${n === 1 ? "pagado" : "pagados"}.`;
-            if (premio && !quedan && !esVendedor()) texto += " No quedan números participantes para sortear.";
+            if (premio && !puedeSortear(quedan) && !esVendedor()) texto += " No quedan números participantes para sortear.";
         } else {
             texto = quedan
                 ? `${cuantosNumeros(quedan, "Participa", "Participan")} ${quedan === 1 ? "pagado" : "pagados"}.`
@@ -2805,9 +3028,16 @@
         $("rf-sorteo-participan").textContent = texto;
         pintarAvisosSorteo();
         const ultimo = ultimoSorteo();
-        $("rifa-rng-display").textContent = ultimo ? pad2(ultimo.numero) : "--";
+        const display = $("rifa-rng-display");
+        display.textContent = ultimo?.numero ? numTxt(ultimo.numero) : esMil() ? "---" : "--";
+        // Con lotería no hay giro que esperar: el número grande solo aparece si ya hay ganador
+        const loteria = conLoteria();
+        display.hidden = loteria && !ultimo?.numero;
+        $("rf-sorteo-intro").hidden = loteria;
+        $("rf-sorteo-intro-loteria").hidden = !loteria;
         pintarGanadores();
-        btn.hidden = esVendedor() || !premio;
+        pintarLoteria(premio);
+        btn.hidden = esVendedor() || !premio || loteria;
         btn.disabled = !rngOp && !quedan;
         btn.textContent = rngOp
             ? "Intentar de nuevo"
@@ -2816,24 +3046,37 @@
               : "Sortear el ganador";
     }
 
+    /** Antes del primer sorteo: lo apartado y lo que está por confirmar queda fuera. */
+    function lineasFuera() {
+        if (sorteosRifa().length) return [];
+        const apartados = apartadosSinPagar();
+        const conf = dineroActivo() ? porConfirmar().length : 0;
+        const fuera = [
+            apartados ? `${apartados} ${apartados === 1 ? "apartado" : "apartados"} sin pagar` : "",
+            conf ? `${conf} ${conf === 1 ? "pago" : "pagos"} por confirmar` : ""
+        ].filter(Boolean);
+        if (!fuera.length) return [];
+        const uno = apartados + conf === 1;
+        return [`${uno ? "Queda" : "Quedan"} ${fuera.join(" y ")}: no ${uno ? "participa" : "participan"}.`];
+    }
+
+    function preguntaResultado({ numero, serie, oficial }) {
+        return [
+            "¿Guardar este resultado?",
+            `Número ${numero}, serie ${serie}. Número ganador: ${oficial}.`,
+            textoResultado(oficial),
+            ...lineasFuera(),
+            "Después no se puede cambiar."
+        ].join("\n");
+    }
+
     function preguntaSorteo() {
         const n = participanCuantos();
         const lineas = [
             "¿Sortear ahora?",
             `${cuantosNumeros(n, "Participa", "Participan")} ${n === 1 ? "pagado" : "pagados"}. El resultado queda guardado y no se puede repetir.`
         ];
-        if (!sorteosRifa().length) {
-            const apartados = apartadosSinPagar();
-            const conf = dineroActivo() ? porConfirmar().length : 0;
-            const fuera = [
-                apartados ? `${apartados} ${apartados === 1 ? "apartado" : "apartados"} sin pagar` : "",
-                conf ? `${conf} ${conf === 1 ? "pago" : "pagos"} por confirmar` : ""
-            ].filter(Boolean);
-            if (fuera.length) {
-                const uno = apartados + conf === 1;
-                lineas.push(`${uno ? "Queda" : "Quedan"} ${fuera.join(" y ")}: no ${uno ? "participa" : "participan"}.`);
-            }
-        }
+        lineas.push(...lineasFuera());
         const fecha = String(project.fecha_sorteo || "").slice(0, 10);
         if (fecha && hoyIso() < fecha) {
             lineas.push(`La fecha del sorteo es el ${formatFechaLargaEs(fecha).toLowerCase()}. Todavía no llega.`);
@@ -2906,43 +3149,63 @@
         }
     }
 
+    /** El sorteo en la app y, en las de 1 000 con lotería, anotar el resultado: mismo envío. */
     async function sortear() {
         if (rngBusy || guardando || esVendedor()) return;
+        const loteria = conLoteria();
         let op = rngOp;
         if (!op) {
             const premio = premioSiguiente();
-            if (!premio || !participanCuantos() || !confirm(preguntaSorteo())) return;
+            if (!premio || !puedeSortear(participanCuantos())) return;
+            let resultado = null;
+            if (loteria) {
+                resultado = leerResultado();
+                const fecha = String(project.fecha_sorteo || "").slice(0, 10);
+                if (!resultado.oficial || (fecha && hoyIso() < fecha)) return;
+                if (!confirm(preguntaResultado(resultado))) return;
+            } else if (!confirm(preguntaSorteo())) {
+                return;
+            }
             op = { premio, op: nuevoOp() };
+            if (resultado) Object.assign(op, { numero: resultado.numero, serie: resultado.serie });
         }
         const gen = generacion;
-        const ganados = new Set(sorteosRifa().map((s) => pad2(s.numero)));
+        const ganados = new Set(sorteosRifa().map((s) => numTxt(s.numero)));
         const pagados = pagadosNums();
         let posibles = pagados.filter((n) => !ganados.has(n));
-        if (!posibles.length) posibles = Array.from({ length: 100 }, (_, i) => pad2(i));
+        if (!posibles.length) posibles = todosLosNumeros();
         rngBusy = true;
         guardando = true;
         epoca++;
         rngOp = op;
-        const btn = $("rifa-rng-btn");
+        const btn = $(loteria ? "rf-lot-guardar" : "rifa-rng-btn");
         btn.disabled = true;
-        btn.textContent = "Sorteando…";
+        btn.textContent = loteria ? "Guardando…" : "Sorteando…";
+        if (loteria) ["rf-lot-numero", "rf-lot-serie"].forEach((id) => ($(id).disabled = true));
         $("rf-sorteo-estado").textContent = "";
-        const giro = girarSorteo(posibles, gen);
+        let giro = loteria ? null : girarSorteo(posibles, gen);
         let d = null;
         let error = null;
         try {
-            const res = await enviarSorteo(
-                { action: "sortear", hash: adminHash, premio: op.premio, participantes: pagados, op: op.op },
-                gen
-            );
+            const cuerpo = { action: "sortear", hash: adminHash, premio: op.premio, participantes: pagados, op: op.op };
+            if (loteria) Object.assign(cuerpo, { numero: op.numero, serie: op.serie });
+            const res = await enviarSorteo(cuerpo, gen);
             d = res.data || res;
         } catch (e) {
             error = e;
         }
         if (gen !== generacion) return;
-        const numero = d?.sorteado ? pad2(d.sorteado.numero) : "";
-        if (numero) await giro.terminar(numero);
-        else giro.detener();
+        const sorteado = d?.sorteado;
+        const numero = sorteado?.numero ? numTxt(sorteado.numero) : "";
+        // Con lotería solo hay giro cuando el ganador lo sacó la app
+        if (loteria && numero && numero !== sorteado.oficial) {
+            $("rifa-rng-display").hidden = false;
+            giro = girarSorteo(posibles, gen);
+        }
+        if (giro) {
+            if (numero) await giro.terminar(numero);
+            else giro.detener();
+        }
         if (gen !== generacion) return;
         rngBusy = false;
         guardando = false;
@@ -2956,11 +3219,13 @@
             marcarAlDia();
         }
         pintarSorteo();
-        if (numero) {
-            $("rf-sorteo-estado").textContent = anuncioSorteo(numero);
+        if (sorteado) {
+            const hecho = sorteosRifa().find((s) => Number(s.premio) === Number(sorteado.premio));
+            $("rf-sorteo-estado").textContent = anuncioSorteo(hecho || sorteado);
         } else if (error?.sinConfirmar) {
-            $("rf-sorteo-estado").textContent =
-                "No pudimos confirmar el sorteo. Toque «Intentar de nuevo»: si ya se hizo, verá el mismo resultado.";
+            $("rf-sorteo-estado").textContent = loteria
+                ? "No pudimos confirmar que se guardó. Toque «Intentar de nuevo»: si ya se guardó, verá el mismo resultado."
+                : "No pudimos confirmar el sorteo. Toque «Intentar de nuevo»: si ya se hizo, verá el mismo resultado.";
             if (btn.offsetParent) btn.scrollIntoView({ block: "center" });
             consultarPronto();
         } else {
@@ -3056,6 +3321,7 @@
     /** Lo que guardamos dentro de banner_json además del diseño: estilo, asistente y mensaje. */
     let bannerExtras = {};
     let filtroNumeros = "todos";
+    let grupoActivo = 0; // rifas de 1 000: centena a la vista
     let filtroCompradores = "todos";
     /** Clave → cuántos debía: quien se acaba de cobrar no se mueve ni sale de «Deben». */
     const cobrados = new Map();
@@ -3239,8 +3505,7 @@
 
     function numerosLibres() {
         const out = [];
-        for (let i = 0; i < 100; i++) {
-            const n = String(i).padStart(2, "0");
+        for (const n of todosLosNumeros()) {
             if ((datos[n]?.estado || "Disponible") === "Disponible") out.push(n);
         }
         return out;
@@ -3248,8 +3513,7 @@
 
     function numerosVendidos() {
         const out = [];
-        for (let i = 0; i < 100; i++) {
-            const n = String(i).padStart(2, "0");
+        for (const n of todosLosNumeros()) {
             if ((datos[n]?.estado || "Disponible") !== "Disponible") out.push(n);
         }
         return out;
@@ -3281,12 +3545,13 @@
         return project?.nombre_display || project?.sheet_name || "Rifa";
     }
 
-    function textoSorteo() {
-        const f = formatFechaLargaEs(project?.fecha_sorteo || "");
+    function textoSorteo(p = project) {
+        const f = formatFechaLargaEs(p?.fecha_sorteo || "");
         if (!f) return "";
         const fl = f.charAt(0).toLowerCase() + f.slice(1);
-        if (project?.modalidad === "Chances") return `Juega con los Chances del ${fl}, 7:30 p.m.`;
-        if (project?.modalidad === "Loteria Nacional") return `Juega con la Lotería Nacional del ${fl}, 7:30 p.m.`;
+        const regla = conLoteria(p) ? ` ${REGLA_LOTERIA}` : "";
+        if (p?.modalidad === "Chances") return `Juega con los Chances del ${fl}, 7:30 p.m.${regla}`;
+        if (p?.modalidad === "Loteria Nacional") return `Juega con la Lotería Nacional del ${fl}, 7:30 p.m.${regla}`;
         return `Sorteo el ${fl}`;
     }
 
@@ -3296,13 +3561,15 @@
         updateStatsUI();
         const sold = s.reservado + s.pagado + s.ajeno;
         const soldEl = $("rf-sold");
-        if (soldEl) soldEl.textContent = String(sold);
+        if (soldEl) soldEl.textContent = miles(sold);
+        const total = totalNumeros();
+        $("rf-total").textContent = miles(total);
         const p = $("rf-progress-paid");
         const r = $("rf-progress-res");
-        if (p) p.style.width = `${s.pagado}%`;
-        if (r) r.style.width = `${s.reservado}%`;
+        if (p) p.style.width = `${(s.pagado * 100) / total}%`;
+        if (r) r.style.width = `${(s.reservado * 100) / total}%`;
         const otros = $("rf-progress-otros");
-        if (otros) otros.style.width = `${s.ajeno}%`;
+        if (otros) otros.style.width = `${(s.ajeno * 100) / total}%`;
         const suma = (estado) =>
             Object.values(datos).reduce((t, info) => t + (info.estado === estado ? precioDe(info) : 0), 0);
         const pagado = suma("Pagado");
@@ -3317,7 +3584,7 @@
         $("rf-money-conf").textContent = colones(porConf);
         const avisados = Object.keys(datos).filter((n) => esPorConfirmar(datos[n])).length;
         $("rf-leyenda-conf").hidden = !avisados;
-        $("rf-leyenda-conf").querySelector("strong").textContent = String(avisados);
+        $("rf-leyenda-conf").querySelector("strong").textContent = miles(avisados);
         renderSiguiente();
         pintarSorteo();
         programarHito();
@@ -3343,8 +3610,9 @@
         const sorteos = sorteosRifa();
         const irSorteo = () => showAdTab("sorteo");
         const premio = premioSiguiente();
-        if (sorteos.length && !vendedor && premio && participanCuantos()) {
-            return paso("sorteo", `Sortee el ${ORDINAL_PREMIO[premio]} premio`, irSorteo);
+        if (sorteos.length && !vendedor && premio && puedeSortear(participanCuantos())) {
+            const que = conLoteria() ? "Anote el resultado del" : "Sortee el";
+            return paso("sorteo", `${que} ${ORDINAL_PREMIO[premio]} premio`, irSorteo);
         }
         // Ya sorteada, lo apartado no participa: no se propone confirmar ni cobrar
         const confirmar = !sorteos.length && !vendedor && esGrupal() && dineroActivo() ? porConfirmar().length : 0;
@@ -3370,24 +3638,28 @@
             }
         }
         if (sorteos.length) {
-            const nums = sorteos.map((s) => `el ${pad2(s.numero)}`);
+            const nums = sorteos.filter((s) => s.numero).map((s) => `el ${numTxt(s.numero)}`);
+            if (!nums.length) return paso("sorteo", "Ya se sorteó: sin ganador", irSorteo);
             const lista = nums.join(", ").replace(/, ([^,]*)$/, " y $1");
             return paso("sorteo", `Ya se sorteó: ${nums.length === 1 ? "ganó" : "ganaron"} ${lista}`, irSorteo);
         }
         const fechaSorteo = String(project.fecha_sorteo || "").slice(0, 10);
         if (project.modalidad === "RNG" && !vendedor && fechaSorteo && hoyIso() >= fechaSorteo) {
             const n = pagadosNums().length;
-            if (n) return paso("sorteo", `Haga el sorteo: ${n === 1 ? "participa 1 número" : `participan ${n} números`}`, irSorteo);
+            if (n) return paso("sorteo", `Haga el sorteo: ${n === 1 ? "participa 1 número" : `participan ${miles(n)} números`}`, irSorteo);
+        }
+        if (conLoteria() && !vendedor && fechaSorteo && hoyIso() >= fechaSorteo && pagadosNums().length) {
+            return paso("sorteo", "Anote el resultado del sorteo", irSorteo);
         }
         const compartir = () => showAdTab("compartir");
         const vendidos = vendidosTotal();
-        if (vendidos === 100) {
+        if (vendidos === totalNumeros()) {
             const hecho = vendedor ? "" : "Todo vendido y cobrado. ";
             return paso("compartir", `${hecho}Comparta que se vendió completa`, () => void compartirCompleta());
         }
         if (!vendidos) return paso("compartir", "Comparta su rifa para vender el primero", compartir);
-        const quedan = 100 - vendidos;
-        return paso("compartir", `${quedan === 1 ? "Queda 1 número" : `Quedan ${quedan} números`}: comparta su rifa`, compartir);
+        const quedan = totalNumeros() - vendidos;
+        return paso("compartir", `${quedan === 1 ? "Queda 1 número" : `Quedan ${miles(quedan)} números`}: comparta su rifa`, compartir);
     }
 
     function renderSiguiente() {
@@ -3402,9 +3674,10 @@
         btn.hidden = false;
     }
 
-    /* ---------- Avisos de avance (25, 50, 75 y 100 vendidos) ---------- */
+    /* ---------- Avisos de avance (25, 50, 75 y 100 % vendido) ---------- */
     function nivelActual() {
-        return Math.floor(vendidosTotal() / 25) * 25;
+        const cuarto = totalNumeros() / 4;
+        return Math.floor(vendidosTotal() / cuarto) * cuarto;
     }
 
     function guardarHito(nivel) {
@@ -3450,16 +3723,17 @@
         }
         const nivel = nivelActual();
         const vendidos = vendidosTotal();
-        const quedan = 100 - vendidos;
+        const total = totalNumeros();
+        const quedan = total - vendidos;
+        const completa = nivel === total;
         guardarHito(nivel);
-        $("rf-hito-title").textContent = nivel === 100 ? "¡Vendida completa!" : "¡Qué buen avance!";
-        $("rf-hito-num").textContent = String(vendidos);
-        $("rf-hito-txt").textContent =
-            nivel === 100
-                ? "Se vendieron los 100 números."
-                : `números vendidos. ${quedan === 1 ? "Queda 1" : `Quedan ${quedan}`}.`;
-        $("rf-hito-compartir").querySelector("span").textContent = nivel === 100 ? "Compartir la imagen" : "Compartir la rifa";
-        $("rf-hito-seguir").textContent = nivel === 100 ? "Cerrar" : "Seguir vendiendo";
+        $("rf-hito-title").textContent = completa ? "¡Vendida completa!" : "¡Qué buen avance!";
+        $("rf-hito-num").textContent = miles(vendidos);
+        $("rf-hito-txt").textContent = completa
+            ? `Se vendieron los ${miles(total)} números.`
+            : `números vendidos. ${quedan === 1 ? "Queda 1" : `Quedan ${miles(quedan)}`}.`;
+        $("rf-hito-compartir").querySelector("span").textContent = completa ? "Compartir la imagen" : "Compartir la rifa";
+        $("rf-hito-seguir").textContent = completa ? "Cerrar" : "Seguir vendiendo";
         openModal("rf-hito");
     }
 
@@ -3575,6 +3849,8 @@
         if (filtroNumeros === "apartados" && e !== "Reservado") return false;
         if (filtroNumeros === "pagados" && e !== "Pagado") return false;
         const q = claveNombre($("rf-search")?.value);
+        // En las de 1 000, unas cifras buscan los números que empiezan así
+        if (q && esMil() && /^\d+$/.test(q)) return n.startsWith(q);
         if (q && !n.includes(q) && !claveNombre(info.nombre).includes(q)) return false;
         return true;
     }
@@ -3585,8 +3861,13 @@
         const conFoco = grid.contains(document.activeElement) ? document.activeElement.dataset.num : "";
         const frag = document.createDocumentFragment();
         if (!hoja) seleccion.forEach((n) => datos[n]?.estado === "Vendido" && seleccion.delete(n));
-        for (let i = 0; i < 100; i++) {
-            const n = String(i).padStart(2, "0");
+        const mil = esMil();
+        // Buscar, o ver apartados o pagados, recorre los 1 000; si no, se pinta el grupo activo
+        const global = mil && (!!claveNombre($("rf-search")?.value) || filtroNumeros === "apartados" || filtroNumeros === "pagados");
+        let nums = todosLosNumeros();
+        if (global) nums = nums.filter((n) => coincideFiltro(n, datos[n] || { estado: "Disponible", nombre: "" }));
+        else if (mil) nums = nums.slice(grupoActivo * 100, grupoActivo * 100 + 100);
+        for (const n of nums) {
             const info = datos[n] || { estado: "Disponible", nombre: "" };
             const estado = info.estado || "Disponible";
             const btn = document.createElement("button");
@@ -3607,9 +3888,63 @@
             frag.appendChild(btn);
         }
         grid.replaceChildren(frag);
+        pintarGrupos(global, nums);
         if (conFoco) grid.querySelector(`[data-num="${conFoco}"]`)?.focus({ preventScroll: true });
         renderSummary();
         syncSelbar();
+    }
+
+    /** Fila de grupos y «Al azar»: solo en las rifas de 1 000. */
+    function pintarGrupos(global, nums) {
+        const mil = esMil();
+        $("rifa-numbers-grid").setAttribute(
+            "aria-label",
+            !mil ? "Números del 00 al 99" : global ? "Números del 000 al 999" : `Números del ${nums[0]} al ${nums[nums.length - 1]}`
+        );
+        $("rf-grid-vacio").hidden = !(global && !nums.length);
+        $("rf-mil").hidden = !mil;
+        if (!mil) return;
+        const caja = $("rf-grupos");
+        if (!caja.children.length) {
+            for (let i = 0; i < 10; i++) {
+                const chip = crear("button", "rf-chip", `${i}00–${i}99`);
+                chip.dataset.grupo = String(i);
+                caja.appendChild(chip);
+            }
+        }
+        caja.hidden = global;
+        Array.from(caja.children).forEach((chip, i) => {
+            chip.classList.toggle("is-active", i === grupoActivo);
+            chip.setAttribute("aria-pressed", String(i === grupoActivo));
+        });
+        $("rf-azar").disabled = !libresParaAzar().length;
+        // Trae a la vista el grupo activo sin mover la página
+        if (!global && caja.dataset.visto !== String(grupoActivo) && caja.clientWidth) {
+            const chip = caja.children[grupoActivo];
+            caja.scrollLeft += chip.getBoundingClientRect().left - caja.getBoundingClientRect().left - 8;
+            caja.dataset.visto = String(grupoActivo);
+        }
+    }
+
+    function libresParaAzar() {
+        return numerosLibres().filter((n) => !seleccion.has(n));
+    }
+
+    function alAzar(lista) {
+        return lista[Math.floor(Math.random() * lista.length)];
+    }
+
+    /** Sin selección abre la venta de ese número; con una en curso, lo agrega. */
+    function venderAlAzar() {
+        const libres = libresParaAzar();
+        if (!libres.length) return;
+        const n = alAzar(libres);
+        const directa = !seleccion.size;
+        tocarNumero(n);
+        if (directa && hoja?.modo === "venta" && hoja.nums.length === 1 && hoja.nums[0] === n) {
+            hoja.azar = true;
+            pintarAcciones();
+        }
     }
 
     /** Un toque abre la venta o la ficha; con una selección en curso, agrega o quita. */
@@ -3653,7 +3988,9 @@
         bar.hidden = nums.length === 0;
         document.body.classList.toggle("rf-has-selbar", nums.length > 0);
         if (!nums.length) return;
-        $("rf-selbar-count").textContent = nums.length <= 6 ? nums.join(", ") : `${nums.slice(0, 5).join(", ")} … (${nums.length})`;
+        const caben = esMil() ? 4 : 6; // con 3 cifras caben menos en la barra
+        $("rf-selbar-count").textContent =
+            nums.length <= caben ? nums.join(", ") : `${nums.slice(0, caben - 1).join(", ")} … (${nums.length})`;
         const tabla = tablaPrecios();
         const conTotal = tabla.length && nums.every((n) => (datos[n]?.estado || "Disponible") === "Disponible");
         $("rf-selbar-nums").textContent = conTotal
@@ -3806,7 +4143,11 @@
         if (hoja.modo === "editar") return hoja.nums.every((n) => bloqueada(datos[n])) ? "" : otro;
         if (hoja.modo === "venta") {
             const ventas = opcionesVenta().map((o, i) => boton(`data-vender="${i}"`, o.html, o.estado === "Pagado"));
-            return `${otro}${htmlTotalVenta()}<div class="rf-vender">${ventas.join("")}</div>`;
+            const azar =
+                hoja.azar && hoja.nums.length === 1 && libresParaAzar().length
+                    ? '<button type="button" class="rf-linkbtn rf-otro-azar" data-hoja="azar">Otro al azar</button>'
+                    : "";
+            return `${otro}${azar}${htmlTotalVenta()}<div class="rf-vender">${ventas.join("")}</div>`;
         }
         if (hoja.modo === "ficha") {
             const g = grupoDeNums(hoja.nums);
@@ -3872,6 +4213,9 @@
             hoja = null;
             closeModal("rf-sheet");
             renderGrid();
+        } else if (que === "azar") {
+            const libres = libresParaAzar();
+            if (libres.length) reemplazarNumero(hoja.nums[0], alAzar(libres));
         } else if (que === "editar") {
             hoja.modo = "editar";
             $("rf-sheet-nota").open = true;
@@ -4341,7 +4685,7 @@
                     datos = numerosFromApi(e.data.numeros);
                     tomarVendedores(e.data);
                     tomarCuentas(e.data);
-                    const choques = (e.data.conflictos || []).map(pad2);
+                    const choques = (e.data.conflictos || []).map(numTxt);
                     // Si el choque es con una venta propia que sí llegó, se reenvía sobre ella
                     const propio = !reenviado && choques.length && choques.every((n) => opsSinConfirmar.has(datos[n].op));
                     if (!propio) throw e;
@@ -4673,6 +5017,7 @@
         const vendedor = esVendedor();
         const grupal = esGrupal();
         const raiz = $("rifa-admin");
+        pintarCantidad();
         raiz.querySelectorAll("[data-solo-organizador]").forEach((el) => (el.hidden = vendedor));
         raiz.querySelectorAll("[data-solo-vendedor]").forEach((el) => (el.hidden = !vendedor));
         raiz.querySelectorAll("[data-txt-vendedor]").forEach((el) => {
@@ -5364,7 +5709,7 @@
         } catch (e) {
             if (e.code === "CONFLICTO") {
                 refrescarVistas();
-                const ajenos = (e.data?.conflictos || []).map(pad2).filter((n) => datos[n]?.estado === "Vendido");
+                const ajenos = (e.data?.conflictos || []).map(numTxt).filter((n) => datos[n]?.estado === "Vendido");
                 showMessage(
                     ajenos.length
                         ? `${elNumeros(ajenos)} ${ajenos.length > 1 ? "los" : "lo"} vendió otra persona. Ya ve cómo están ahora.`
@@ -5454,7 +5799,10 @@
         if (inc.libres) {
             const libres = numerosLibres();
             L.push("");
-            if (libres.length) {
+            if (libres.length && esMil()) {
+                const uno = libres.length === 1;
+                L.push(`✅ ${uno ? "Queda 1 número disponible" : `Quedan ${miles(libres.length)} números disponibles`}, del 000 al 999`);
+            } else if (libres.length) {
                 L.push(`✅ *Números disponibles (${libres.length}):*`);
                 L.push(numerosEnFilas(libres));
             } else {
@@ -5463,7 +5811,10 @@
         }
         if (inc.vendidos) {
             const v = numerosVendidos();
-            if (v.length) {
+            if (v.length && esMil()) {
+                L.push("");
+                L.push(`❌ Ya vendidos: ${miles(v.length)}`);
+            } else if (v.length) {
                 L.push("");
                 L.push(`❌ *Ya vendidos (${v.length}):*`);
                 L.push(numerosEnFilas(v));
@@ -5650,9 +6001,14 @@
         // El sorteo solo se elige en el asistente de primer uso; aquí se muestra sin poder cambiarlo.
         const sorteo = $("cfg-sorteo-txt");
         if (sorteo) sorteo.textContent = configIncompleta(project) ? "Se elige al configurar la rifa." : textoSorteo() || "—";
+        const regla = $("cfg-regla-txt");
+        if (regla) {
+            regla.hidden = configIncompleta(project) || !conLoteria();
+            regla.textContent = regla.hidden ? "" : textoSinPagar();
+        }
         const rngTab = $("rifa-tab-rng");
         // El vendedor la ve solo si ya hay resultado
-        if (rngTab) rngTab.hidden = project.modalidad !== "RNG" || (esVendedor() && !sorteosRifa().length);
+        if (rngTab) rngTab.hidden = (project.modalidad !== "RNG" && !conLoteria()) || (esVendedor() && !sorteosRifa().length);
         const note = $("rf-archive-note");
         if (note) {
             note.hidden = !project.fecha_archivo;
@@ -5792,6 +6148,8 @@
     function wzSyncFecha() {
         const hint = $("wz-fecha-hint");
         if (!hint) return;
+        // La regla del número oficial: solo rifas de 1 000 que juegan con la lotería
+        $("wz-loteria").hidden = !(wzObligatorio && esMil() && ["Chances", "Loteria Nacional"].includes(wzModalidad()));
         const f = $("wz-fecha").value;
         const err = f && wzModalidad() ? wzErrorFecha(f) : "";
         hint.textContent = err || (wzModalidad() ? fechaHint(wzModalidad()) : "Primero elija con qué juega el sorteo.");
@@ -5825,6 +6183,9 @@
         if (wzObligatorio) {
             cfg.modalidad = wzModalidad();
             cfg.fecha_sorteo = $("wz-fecha").value;
+            if (conLoteria({ cantidad_numeros: project.cantidad_numeros, modalidad: cfg.modalidad })) {
+                cfg.sin_ganador = document.querySelector('input[name="wz-sin-ganador"]:checked')?.value || "app";
+            }
         }
         return cfg;
     }
@@ -5867,6 +6228,9 @@
         $("wz-sorteo-warn").hidden = !wzObligatorio;
         $("wz-sorteo-locked").hidden = wzObligatorio;
         $("wz-sorteo-txt").textContent = textoSorteo() || "—";
+        $("wz-regla-txt").hidden = !conLoteria();
+        $("wz-regla-txt").textContent = conLoteria() ? textoSinPagar() : "";
+        document.querySelectorAll('input[name="wz-sin-ganador"]').forEach((r) => (r.checked = r.value === (project?.sin_ganador || "app")));
         $("wz-sinpe").value = project?.sinpe || "";
         $("wz-whatsapp").value = project?.whatsapp || "";
         $("wz-cobro-wrap").hidden = !dineroActivo();
@@ -6048,7 +6412,19 @@
             const b = ev.target.closest("[data-num]");
             if (b) tocarNumero(b.dataset.num);
         });
-        $("rf-search")?.addEventListener("input", renderGrid);
+        $("rf-search")?.addEventListener("input", () => {
+            // Con las 3 cifras se llega a ese número: al borrar, queda en su grupo
+            const q = $("rf-search").value.trim();
+            if (esMil() && /^\d{3}$/.test(q)) grupoActivo = Number(q.charAt(0));
+            renderGrid();
+        });
+        $("rf-grupos")?.addEventListener("click", (ev) => {
+            const chip = ev.target.closest("[data-grupo]");
+            if (!chip) return;
+            grupoActivo = Number(chip.dataset.grupo);
+            renderGrid();
+        });
+        $("rf-azar")?.addEventListener("click", venderAlAzar);
         document.querySelectorAll("[data-filter]").forEach((chip) => {
             chip.addEventListener("click", () => setFiltroNumeros(chip.getAttribute("data-filter")));
         });
@@ -6062,7 +6438,7 @@
         });
         $("rf-hito-compartir")?.addEventListener("click", () => {
             closeModal("rf-hito");
-            if (hitoVisto === 100) void compartirCompleta();
+            if (hitoVisto === totalNumeros()) void compartirCompleta();
             else showAdTab("compartir");
         });
 
@@ -6372,6 +6748,16 @@
 
         // Sorteo
         $("rifa-rng-btn")?.addEventListener("click", () => void sortear());
+        ["rf-lot-numero", "rf-lot-serie"].forEach((id) =>
+            $(id)?.addEventListener("input", () => {
+                $(id).value = $(id).value.replace(/\D/g, "");
+                pintarSorteo();
+            })
+        );
+        $("rf-loteria")?.addEventListener("submit", (ev) => {
+            ev.preventDefault();
+            void sortear();
+        });
 
         $("rifa-public-home-link")?.addEventListener("click", (ev) => {
             ev.preventDefault();
@@ -6424,6 +6810,14 @@
         project = null;
         seleccion.clear();
         filtroNumeros = "todos";
+        grupoActivo = 0;
+        $("rf-grupos")?.replaceChildren();
+        delete $("rf-grupos")?.dataset.visto;
+        ["rf-mil", "rf-grid-vacio", "rf-loteria", "wz-loteria"].forEach((id) => $(id) && ($(id).hidden = true));
+        ["rf-lot-numero", "rf-lot-serie"].forEach((id) => $(id) && (($(id).value = ""), ($(id).disabled = false)));
+        ["rf-lot-vista", "rf-lot-fecha"].forEach((id) => $(id) && ($(id).textContent = ""));
+        delete $("rf-loteria")?.dataset.premio;
+        if ($("rifa-rng-display")) $("rifa-rng-display").hidden = false;
         document.querySelectorAll("[data-filter]").forEach((c) => c.classList.toggle("is-active", c.getAttribute("data-filter") === "todos"));
         setFiltroCompradores("todos");
         vendedores = null;

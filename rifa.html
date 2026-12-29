@@ -126,7 +126,7 @@
                 <form method="dialog" class="rifa-dialog__form">
                     <h3 id="rifa-grupal-title" class="rifa-card-title">Pasar a grupal</h3>
                     <p id="rifa-grupal-desc" class="rifa-muted"></p>
-                    <p>Diferencia por cobrar: <strong>₡3 000</strong>.</p>
+                    <p>Diferencia por cobrar: <strong id="rifa-grupal-precio">₡3 000</strong>.</p>
                     <p class="rifa-muted">Las ventas y el enlace de quien organiza quedan igual.</p>
                     <p class="rifa-muted">Una rifa grupal no se puede devolver a individual.</p>
                     <div class="rifa-form-actions">
@@ -150,8 +150,10 @@
                 <h3>Uso diario</h3>
                 <ul>
                     <li>Guarda la Llave Maestra en la barra superior.</li>
-                    <li>Usa <strong>+ Nuevo</strong> para crear una rifa (se crea una hoja 00–99 y un link <code>#r/…</code>).</li>
-                    <li>Hay dos tipos de rifa: <strong>individual</strong> (un solo enlace, ₡2 000) y <strong>grupal</strong> (con varios vendedores, ₡5 000). El tipo se elige al crearla. En <strong>Lista</strong>, una individual puede pasar a grupal (diferencia: ₡3 000); una grupal no se puede devolver a individual.</li>
+                    <li>Usa <strong>+ Nuevo</strong> para crear una rifa (se crea una hoja con sus números y un link <code>#r/…</code>).</li>
+                    <li>Al crear una rifa se elige la cantidad de números: <strong>100</strong> (del 00 al 99) o <strong>1 000</strong> (del 000 al 999). No se puede cambiar después. En las de 1 000 con Chances o Lotería Nacional, gana el número más la última cifra de la serie.</li>
+                    <li>Hay dos tipos de rifa: <strong>individual</strong> (un solo enlace) y <strong>grupal</strong> (con varios vendedores). El tipo se elige al crearla. En <strong>Lista</strong>, una individual puede pasar a grupal; una grupal no se puede devolver a individual.</li>
+                    <li>Precios con 100 números: individual ₡2 000, grupal ₡5 000, pasar a grupal ₡3 000. Con 1 000 números: individual ₡10 000, grupal ₡15 000, pasar a grupal ₡5 000.</li>
                     <li>Comparte el link administrador con quien gestiona la rifa (no requiere login del sitio). La primera vez que lo abra, un asistente le guía paso a paso.</li>
                     <li>El instructivo para quien organiza está en <a href="./#rifas-digitales" target="_blank" rel="noopener" data-external="1">Rifas Digitales</a>.</li>
                 </ul>
@@ -172,15 +174,23 @@
 
                 <label class="rifa-field">
                     <span class="rifa-field__label">Nombre de la rifa (hoja)</span>
-                    <span class="rifa-field__help">Identificador corto sin espacios (2–20 caracteres: letras, números, _ o -). También será el nombre de la hoja en Spreadsheets donde viven los números 00–99. Ejemplo: <code>Navidad26</code>.</span>
+                    <span class="rifa-field__help">Identificador corto sin espacios (2–20 caracteres: letras, números, _ o -). También será el nombre de la hoja en Spreadsheets donde viven los números. Ejemplo: <code>Navidad26</code>.</span>
                     <input type="text" id="rifa-new-sheet" class="rifa-input" required pattern="[A-Za-z0-9_-]{2,20}" maxlength="20" placeholder="Navidad26" autocomplete="off" />
                 </label>
+
+                <div class="rifa-field" id="rifa-new-cantidad-field">
+                    <span class="rifa-field__label" id="rifa-new-cantidad-label">Cantidad de números</span>
+                    <div class="rf-radio-cards" role="radiogroup" aria-labelledby="rifa-new-cantidad-label">
+                        <label class="rf-radio-card"><input type="radio" name="rifa-new-cantidad" value="100" checked /><span><strong>100</strong><small>Del 00 al 99</small></span></label>
+                        <label class="rf-radio-card"><input type="radio" name="rifa-new-cantidad" value="1000" /><span><strong>1 000</strong><small>Del 000 al 999</small></span></label>
+                    </div>
+                </div>
 
                 <div class="rifa-field" id="rifa-new-tipo-field">
                     <span class="rifa-field__label" id="rifa-new-tipo-label">Tipo de rifa</span>
                     <div class="rf-radio-cards" role="radiogroup" aria-labelledby="rifa-new-tipo-label">
-                        <label class="rf-radio-card"><input type="radio" name="rifa-new-tipo" value="individual" checked /><span><strong>Individual</strong><small>Un solo enlace · ₡2 000</small></span></label>
-                        <label class="rf-radio-card"><input type="radio" name="rifa-new-tipo" value="grupal" /><span><strong>Grupal</strong><small>Con varios vendedores · ₡5 000</small></span></label>
+                        <label class="rf-radio-card"><input type="radio" name="rifa-new-tipo" value="individual" checked /><span><strong>Individual</strong><small>Un solo enlace · <b data-precio-tipo="individual">₡2 000</b></small></span></label>
+                        <label class="rf-radio-card"><input type="radio" name="rifa-new-tipo" value="grupal" /><span><strong>Grupal</strong><small>Con varios vendedores · <b data-precio-tipo="grupal">₡5 000</b></small></span></label>
                     </div>
                 </div>
 
@@ -226,7 +236,7 @@
 
         <section class="rf-summary" aria-label="Resumen de la rifa">
             <div class="rf-progress">
-                <p class="rf-progress__text"><strong id="rf-sold">0</strong> de 100 números vendidos</p>
+                <p class="rf-progress__text"><strong id="rf-sold">0</strong> de <span id="rf-total">100</span> números vendidos</p>
                 <div class="rf-progress__bar" aria-hidden="true"><span class="rf-progress__paid" id="rf-progress-paid"></span><span class="rf-progress__res" id="rf-progress-res"></span><span class="rf-progress__otros" id="rf-progress-otros"></span></div>
             </div>
             <ul class="rf-legend">
@@ -267,6 +277,11 @@
                     <button type="button" class="rf-chip" data-filter="pagados">Pagados</button>
                 </div>
             </div>
+            <div class="rf-mil" id="rf-mil" hidden>
+                <button type="button" class="rifa-btn rf-azar" id="rf-azar">Al azar</button>
+                <div class="rf-filters rf-grupos" id="rf-grupos" role="group" aria-label="Grupo de números"></div>
+            </div>
+            <p class="rifa-muted rf-grid-vacio" id="rf-grid-vacio" role="status" hidden>No hay números que coincidan.</p>
             <div id="rifa-numbers-grid" class="rf-grid" role="group" aria-label="Números del 00 al 99"></div>
         </div>
 
@@ -305,16 +320,17 @@
             <details class="rf-advanced rf-advanced--destacado" id="rf-lista-details" data-solo-organizador>
                 <summary>
                     <span class="rf-advanced__ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
-                    <span class="rf-advanced__txt"><strong>Ver todos los números en cuadrícula</strong><small>Los 100 números en una sola lista: edite varios a la vez o descárguela en Excel.</small></span>
+                    <span class="rf-advanced__txt"><strong data-solo-100>Ver todos los números en cuadrícula</strong><small data-solo-100>Los 100 números en una sola lista: edite varios a la vez o descárguela en Excel.</small><strong data-solo-mil hidden>Descargar todos los números</strong><small data-solo-mil hidden>Los 1 000 números en un archivo para Excel.</small></span>
                 </summary>
                 <div class="rf-advanced__body">
-                    <p class="rifa-muted">Edite varios números a la vez directamente en la tabla. Los cambios se guardan al tocar «Guardar cambios».</p>
+                    <p class="rifa-muted" data-solo-100>Edite varios números a la vez directamente en la tabla. Los cambios se guardan al tocar «Guardar cambios».</p>
+                    <p class="rifa-muted" data-solo-mil hidden>La lista lleva los 1 000 números con sus compradores. Para cambiar un número, búsquelo en «Números».</p>
                     <div class="rf-actions">
-                        <button type="button" class="rifa-btn rifa-btn--primary" id="rifa-lista-guardar" disabled>Guardar cambios</button>
+                        <button type="button" class="rifa-btn rifa-btn--primary" id="rifa-lista-guardar" data-solo-100 disabled>Guardar cambios</button>
                         <button type="button" class="rifa-btn" id="rifa-lista-traer" hidden>Traer los números al día</button>
                         <button type="button" class="rifa-btn" id="rifa-csv-dl">Descargar Excel (CSV)</button>
                     </div>
-                    <div class="rifa-table-scroll">
+                    <div class="rifa-table-scroll" data-solo-100>
                         <table class="rifa-tabla rifa-lista-table">
                             <thead>
                                 <tr>
@@ -679,6 +695,7 @@
                         <div class="rf-locked" aria-live="polite">
                             <p class="rf-locked__title">🔒 Sorteo</p>
                             <p class="rf-locked__value" id="cfg-sorteo-txt">—</p>
+                            <p class="rf-locked__note" id="cfg-regla-txt" hidden></p>
                             <p class="rf-locked__note">La fecha del sorteo y con qué juega quedaron fijas al configurar la rifa. Si requiere cambiarlas, pídaselo a Chino PC Master.</p>
                         </div>
                         <label class="rifa-field">
@@ -730,7 +747,8 @@
         <div class="rifa-adpanel rf-panel" data-adpanel="sorteo" hidden>
             <div class="rf-panel__head">
                 <h2>Sorteo</h2>
-                <p>Participan solo los números pagados. El resultado queda guardado y no se puede repetir.</p>
+                <p id="rf-sorteo-intro">Participan solo los números pagados. El resultado queda guardado y no se puede repetir.</p>
+                <p id="rf-sorteo-intro-loteria" hidden>Anote aquí el resultado de la lotería. Gana el número más la última cifra de la serie, y el resultado no se puede cambiar.</p>
             </div>
             <div class="rifa-rng">
                 <p id="rf-sorteo-participan" class="rf-sorteo-participan"></p>
@@ -738,6 +756,16 @@
                 <div id="rifa-rng-display" class="rifa-rng-display" aria-hidden="true">--</div>
                 <p id="rf-sorteo-estado" class="rf-sorteo-estado" role="status"></p>
                 <button type="button" class="rifa-btn rifa-btn--primary rifa-btn--lg" id="rifa-rng-btn">Sortear el ganador</button>
+                <form id="rf-loteria" class="rf-card rf-loteria" aria-labelledby="rf-lot-titulo" novalidate hidden>
+                    <h3 id="rf-lot-titulo">Resultado del 1.er premio</h3>
+                    <div class="rf-lot-campos">
+                        <label class="rifa-field"><span class="rifa-field__label">Número (2 cifras)</span><input type="text" id="rf-lot-numero" class="rifa-input" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="47" /></label>
+                        <label class="rifa-field"><span class="rifa-field__label">Serie (hasta 3)</span><input type="text" id="rf-lot-serie" class="rifa-input" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="382" /></label>
+                    </div>
+                    <p id="rf-lot-vista" class="rf-lot-vista" role="status"></p>
+                    <p id="rf-lot-fecha" class="rf-wz-note" hidden></p>
+                    <button type="submit" class="rifa-btn rifa-btn--primary rifa-btn--lg" id="rf-lot-guardar" disabled>Guardar el resultado</button>
+                </form>
                 <ul id="rifa-rng-winners" class="rifa-rng-winners"></ul>
             </div>
         </div>
@@ -875,6 +903,7 @@
                     <div class="rf-locked" id="wz-sorteo-locked" hidden>
                         <p class="rf-locked__title">🔒 Sorteo</p>
                         <p class="rf-locked__value" id="wz-sorteo-txt">—</p>
+                        <p class="rf-locked__note" id="wz-regla-txt" hidden></p>
                         <p class="rf-locked__note">Quedó fijo al configurar la rifa. Si requiere cambiarlo, pídaselo a Chino PC Master.</p>
                     </div>
                     <div id="wz-sorteo-edit">
@@ -883,6 +912,14 @@
                         <label class="rf-radio-card"><input type="radio" name="wz-modalidad" value="Chances" /><span><strong>Chances</strong><small>Juega martes o viernes, 7:30 p.m.</small></span></label>
                         <label class="rf-radio-card"><input type="radio" name="wz-modalidad" value="Loteria Nacional" /><span><strong>Lotería Nacional</strong><small>Juega los domingos, 7:30 p.m.</small></span></label>
                         <label class="rf-radio-card"><input type="radio" name="wz-modalidad" value="RNG" /><span><strong>Sorteo en esta app</strong><small>Cualquier día: la app saca el ganador entre los números pagados.</small></span></label>
+                    </div>
+                    <div id="wz-loteria" hidden>
+                        <p class="rf-wz-note">Gana el número más la última cifra de la serie. Ejemplo: si sale el 47 con serie 382, gana el 472.</p>
+                        <p class="rf-label">¿Qué pasa si nadie pagó ese número? (No se puede cambiar después)</p>
+                        <div class="rf-radio-cards" role="radiogroup" aria-label="¿Qué pasa si nadie pagó ese número?">
+                            <label class="rf-radio-card"><input type="radio" name="wz-sin-ganador" value="app" checked /><span><strong>La app saca un ganador entre los pagados</strong><small>Recomendado: siempre hay ganador</small></span></label>
+                            <label class="rf-radio-card"><input type="radio" name="wz-sin-ganador" value="nadie" /><span><strong>El premio queda sin ganador</strong></span></label>
+                        </div>
                     </div>
                     <label class="rifa-field"><span class="rifa-field__label">Fecha del sorteo</span><input type="date" id="wz-fecha" class="rifa-input" /><span class="rifa-field__hint" id="wz-fecha-hint"></span></label>
                     <p class="rf-wz-note" id="wz-archivo-note" hidden></p>

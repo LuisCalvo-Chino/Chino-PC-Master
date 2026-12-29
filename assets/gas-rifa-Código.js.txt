@@ -5,7 +5,7 @@
  *   - Hoja «Vendedores de rifas»: vendedores de las rifas grupales
  *   - Hoja «Entregas de rifas»: dinero que los vendedores entregan a quien organiza
  *   - Hoja «Sorteos de rifas»: resultados del sorteo hecho en la app
- *   - Una hoja por rifa (sheet_name): números 00–99
+ *   - Una hoja por rifa (sheet_name): números 00–99, o 000–999 en las rifas de 1 000
  *
  * Script Properties (obligatorias):
  *   SPREADSHEET_ID  — ID de la hoja de cálculo principal
@@ -14,6 +14,10 @@
  * Copia este archivo completo a Código.js en script.google.com,
  * configura las propiedades, despliega como Aplicación web (Cualquiera)
  * y pega la URL /exec en index.html como window.CPM_RIFA_GAS_URL.
+ *
+ * Versión 9 — rifas de 1 000 números (no requiere ejecutar nada a mano):
+ *   - Columnas «cantidad_numeros» y «sin_ganador»; la respuesta omite los libres sin nada guardado.
+ *   - Con Chances o Lotería Nacional, «sortear» recibe el número y la serie ganadores.
  *
  * Versión 8 — tabla de precios por cantidad (no requiere ejecutar nada a mano):
  *   - Columna «precios» (p. ej. 2 por ₡1 800), se crea al guardar la primera tabla.
@@ -79,12 +83,14 @@ var PROYECTOS_HEADERS_ = [
   "tipo",
   "cobro",
   "cobro_desde",
-  "precios"
+  "precios",
+  "cantidad_numeros",
+  "sin_ganador"
 ];
 /** Columnas que una hoja «Proyectos» anterior gana solo al escribir en ellas, no al leer. */
-var PROYECTOS_AL_ESCRIBIR_ = { cobro: 1, cobro_desde: 1, precios: 1 };
+var PROYECTOS_AL_ESCRIBIR_ = { cobro: 1, cobro_desde: 1, precios: 1, cantidad_numeros: 1, sin_ganador: 1 };
 
-var API_VERSION_ = 8;
+var API_VERSION_ = 9;
 
 /* A–E van por posición; las demás se localizan por nombre de encabezado. */
 var NUMEROS_EXTRA_ = ["precio_venta", "vendido_en", "pagado_en", "op_id", "vendedor", "dinero"];
@@ -99,7 +105,7 @@ var ENTREGAS_HEADERS_ = ["entrega_id", "project_id", "vendedor_id", "monto", "fe
 var SORTEOS_HOJA_ = "Sorteos de rifas";
 var SORTEOS_HEADERS_ = [
   "sorteo_id", "project_id", "premio", "premio_texto", "numero", "nombre", "telefono", "fecha",
-  "cantidad", "participantes", "op_id", "anulado"
+  "cantidad", "participantes", "op_id", "anulado", "resultado"
 ];
 /** Valor de la columna «vendedor» para las ventas de quien organiza. */
 var VENDEDOR_ORGANIZADOR_ = "organizador";
@@ -419,8 +425,25 @@ function rowToProject_(headers, row) {
     fecha_archivo: formatFechaIso_(cell("fecha_archivo")),
     tipo: normalizarTipo_(cell("tipo")),
     cobro: String(cell("cobro") || "").trim().toLowerCase(),
-    cobro_desde: textoFechaHora_(cell("cobro_desde"))
+    cobro_desde: textoFechaHora_(cell("cobro_desde")),
+    cantidad_numeros: totalNumeros_({ cantidad_numeros: cell("cantidad_numeros") }),
+    sin_ganador: normalizarSinGanador_(cell("sin_ganador"))
   };
+}
+
+/** Cuántos números tiene la rifa. Vacío = 100. */
+function totalNumeros_(p) {
+  return Number(p.cantidad_numeros) === 1000 ? 1000 : 100;
+}
+
+/** Vacío = "app": si nadie pagó el número oficial, se sortea en la app. */
+function normalizarSinGanador_(v) {
+  return String(v || "").trim().toLowerCase() === "nadie" ? "nadie" : "app";
+}
+
+/** En las rifas de 1 000 se sortea en la app con cualquier modalidad. */
+function usaSorteo_(p) {
+  return p.modalidad === "RNG" || totalNumeros_(p) === 1000;
 }
 
 /** Forma de cobro ya normalizada: solo una rifa grupal puede ser de «cada vendedor cobra». */
@@ -635,24 +658,26 @@ function deleteSheetByName_(ss, sheetName) {
   if (sh) ss.deleteSheet(sh);
 }
 
-function initNumerosSheet_(ss, sheetName) {
+function initNumerosSheet_(ss, sheetName, total) {
   var existing = ss.getSheetByName(sheetName);
   if (existing) {
     throw new Error("Ya existe una hoja llamada «" + sheetName + "».");
   }
   var sh = ss.insertSheet(sheetName);
+  // Una hoja nueva trae 1 000 filas y con el encabezado pueden requerirse 1 001
+  if (sh.getMaxRows() < total + 1) sh.insertRowsAfter(sh.getMaxRows(), total + 1 - sh.getMaxRows());
   sh.getRange(1, 1, 1, NUMEROS_HEADERS_.length).setValues([NUMEROS_HEADERS_]);
-  // Columna A como texto para conservar 00–09 (Apps Script: numRows/numColumns)
-  sh.getRange(2, 1, 100, 1).setNumberFormat("@");
+  // Columna A como texto para conservar los ceros a la izquierda (Apps Script: numRows/numColumns)
+  sh.getRange(2, 1, total, 1).setNumberFormat("@");
   for (var t = 0; t < NUMEROS_HEADERS_.length; t++) {
-    if (NUMEROS_TEXTO_[NUMEROS_HEADERS_[t]]) sh.getRange(2, t + 1, 100, 1).setNumberFormat("@");
+    if (NUMEROS_TEXTO_[NUMEROS_HEADERS_[t]]) sh.getRange(2, t + 1, total, 1).setNumberFormat("@");
   }
   var rows = [];
-  for (var i = 0; i < 100; i++) {
-    var num = (i < 10 ? "0" : "") + String(i);
+  for (var i = 0; i < total; i++) {
+    var num = padNum_(i, total);
     rows.push([num, "Disponible", "", "", "", "", "", "", "", "", ""]);
   }
-  sh.getRange(2, 1, 100, NUMEROS_HEADERS_.length).setValues(rows);
+  sh.getRange(2, 1, total, NUMEROS_HEADERS_.length).setValues(rows);
   sh.setFrozenRows(1);
   return sh;
 }
@@ -699,20 +724,22 @@ function textoFechaHora_(v) {
 }
 
 /** Una sola lectura: numeros (lo que se devuelve) y extra (valores tal cual de las columnas nuevas). */
-function leerHoja_(sh) {
-  var values = sh.getRange(1, 1, 101, Math.max(sh.getLastColumn(), 5)).getValues();
+function leerHoja_(sh, total) {
+  // Si la hoja tiene menos filas que la rifa, las que faltan se leen como libres
+  var filas = Math.min(total, sh.getMaxRows() - 1);
+  var values = sh.getRange(1, 1, filas + 1, Math.max(sh.getLastColumn(), 5)).getValues();
   var cols = columnasExtra_(values[0]);
   var numeros = [];
   var extra = [];
-  for (var i = 0; i < 100; i++) {
-    var fila = values[i + 1];
+  for (var i = 0; i < total; i++) {
+    var fila = values[i + 1] || [];
     var crudo = {};
     for (var k = 0; k < NUMEROS_EXTRA_.length; k++) {
       var c = cols[NUMEROS_EXTRA_[k]];
-      crudo[NUMEROS_EXTRA_[k]] = c < 0 ? "" : fila[c];
+      crudo[NUMEROS_EXTRA_[k]] = c < 0 || !fila.length ? "" : fila[c];
     }
-    var num = pad2_(fila[0]);
-    if (!num) num = (i < 10 ? "0" : "") + String(i);
+    var num = padNum_(fila[0], total);
+    if (!num) num = padNum_(i, total);
     var n = {
       numero: num,
       estado: String(fila[1] || "Disponible").trim() || "Disponible",
@@ -736,8 +763,8 @@ function leerHoja_(sh) {
   return { numeros: numeros, extra: extra };
 }
 
-function readNumbers_(sheetName) {
-  return leerHoja_(getNumerosSheet_(sheetName)).numeros;
+function readNumbers_(sheetName, total) {
+  return leerHoja_(getNumerosSheet_(sheetName), total).numeros;
 }
 
 /** Recorre índices de fila (en orden) agrupados en tramos seguidos. */
@@ -869,10 +896,10 @@ function preciosVenta_(numeros, cambios, deseados, p) {
 }
 
 /** Antes de cambiar el precio: las ventas sin precio guardado se quedan con el anterior. */
-function guardarPrecioAnterior_(sheetName, precio) {
+function guardarPrecioAnterior_(sheetName, precio, total) {
   var sh = getSs_().getSheetByName(sheetName);
   if (!sh) return;
-  var hoja = leerHoja_(sh);
+  var hoja = leerHoja_(sh, total);
   var valores = {};
   var hay = false;
   for (var i = 0; i < hoja.numeros.length; i++) {
@@ -903,6 +930,32 @@ function pad2_(v) {
   return s;
 }
 
+/** Número leído de la hoja o generado: 2 cifras; 3 en las rifas de 1 000. */
+function padNum_(v, total) {
+  if (total !== 1000) return pad2_(v);
+  var s = String(v == null ? "" : v).trim();
+  if (!/^\d{1,3}$/.test(s)) return s;
+  return ("00" + s).slice(-3);
+}
+
+/** Número que llega de la página: en las de 1 000 no se rellena (una página vieja manda «72»). */
+function numeroPedido_(v, total) {
+  if (total !== 1000) return pad2_(v);
+  return String(v == null ? "" : v).trim();
+}
+
+/** Número de la hoja de sorteos, que mezcla rifas: con 3 cifras se conserva. */
+function numeroSorteo_(v) {
+  var s = String(v == null ? "" : v).trim();
+  return /^\d{3}$/.test(s) ? s : pad2_(v);
+}
+
+/** «47-382» → «472»: el número ganador y la última cifra de la serie. */
+function oficialDe_(resultado) {
+  var m = /^(\d{2})-(\d{1,3})$/.exec(resultado);
+  return m ? m[1] + m[2].slice(-1) : "";
+}
+
 function projectPublic_(p) {
   return {
     project_id: p.project_id,
@@ -926,7 +979,9 @@ function projectPublic_(p) {
     vencida: estaVencida_(p.fecha_archivo),
     tipo: normalizarTipo_(p.tipo),
     cobro: cobroDe_(p),
-    cobro_desde: p.cobro_desde || ""
+    cobro_desde: p.cobro_desde || "",
+    cantidad_numeros: totalNumeros_(p),
+    sin_ganador: normalizarSinGanador_(p.sin_ganador)
   };
 }
 
@@ -991,6 +1046,12 @@ function handleCreateProject_(data) {
       throw new Error("Tipo de rifa inválido (use «individual» o «grupal»).");
     }
 
+    var pedida = String(data.cantidad_numeros == null ? "" : data.cantidad_numeros).trim();
+    if (pedida !== "" && pedida !== "100" && pedida !== "1000") {
+      throw new Error("Cantidad de números inválida (use 100 o 1000).");
+    }
+    var totalNumeros = pedida === "1000" ? 1000 : 100;
+
     var existing = listAllProjects_(true);
     for (var i = 0; i < existing.length; i++) {
       if (existing[i].sheet_name.toLowerCase() === sheetName.toLowerCase()) {
@@ -1005,7 +1066,7 @@ function handleCreateProject_(data) {
     }
 
     try {
-      initNumerosSheet_(ss, sheetName);
+      initNumerosSheet_(ss, sheetName, totalNumeros);
 
       var projectId = "rifa_" + Utilities.getUuid().replace(/-/g, "").slice(0, 12);
       var hash = uniqueHash_();
@@ -1016,6 +1077,10 @@ function handleCreateProject_(data) {
       );
 
       var sh = ensureProyectosSheet_();
+      // La columna se crea antes de leer los encabezados, para que no quede un hueco
+      if (totalNumeros === 1000) {
+        agregarColumnas_(sh, sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0], ["cantidad_numeros"]);
+      }
       var row = [
         projectId,
         sheetName,
@@ -1037,6 +1102,8 @@ function handleCreateProject_(data) {
         tipo,
         "",
         "",
+        "",
+        totalNumeros === 1000 ? 1000 : "",
         ""
       ];
       // Escribir por nombre de columna: en hojas de la versión 1 las columnas nuevas quedan al final
@@ -1071,7 +1138,8 @@ function handleCreateProject_(data) {
         banner: JSON.parse(defaultBannerJson_()),
         activo: true,
         fecha_archivo: fechaArchivo,
-        tipo: tipo
+        tipo: tipo,
+        cantidad_numeros: totalNumeros
       });
 
       confirmar_(hash);
@@ -1185,7 +1253,7 @@ function applyProjectUpdates_(p, data, allowDisplay, isSuper) {
 
   var precioAntes = digitos_(p.precio);
   if (data.precio != null && precioAntes && digitos_(data.precio) !== precioAntes) {
-    guardarPrecioAnterior_(p.sheet_name, precioAntes);
+    guardarPrecioAnterior_(p.sheet_name, precioAntes, totalNumeros_(p));
   }
 
   sh.getRange(p._row, 1, 1, lastCol).setValues([filaSinFormulas_(rowVals)]);
@@ -1235,7 +1303,7 @@ function soloOrganizador_(hash) {
 function vistaRifa_(acceso, numeros) {
   var project;
   var vendedores = null;
-  var sorteos = acceso.p.modalidad === "RNG" ? sorteosDe_(sorteosAcceso_(acceso), acceso.p.project_id) : [];
+  var sorteos = usaSorteo_(acceso.p) ? sorteosDe_(sorteosAcceso_(acceso), acceso.p.project_id) : [];
   var propios = {}; // números vendidos por el vendedor del enlace (antes de ocultar los ajenos)
   if (acceso.rol === "vendedor") {
     numeros.forEach(function (n) {
@@ -1272,7 +1340,7 @@ function vistaRifa_(acceso, numeros) {
   // Sin sorteos no se agrega el campo: la versión de esas rifas queda igual. Nunca teléfono ni participantes
   if (sorteos.length) {
     project.sorteos = sorteos.map(function (s) {
-      return {
+      var publico = {
         premio: s.premio,
         premio_texto: s.premio_texto,
         numero: s.numero,
@@ -1280,6 +1348,17 @@ function vistaRifa_(acceso, numeros) {
         fecha: s.fecha,
         cantidad: s.cantidad
       };
+      if (s.resultado) {
+        publico.resultado = s.resultado;
+        publico.oficial = s.oficial;
+      }
+      return publico;
+    });
+  }
+  // Rifa de 1 000: los libres sin nada guardado no viajan. Va después de todos los cálculos
+  if (totalNumeros_(acceso.p) === 1000) {
+    numeros = numeros.filter(function (n) {
+      return n.estado !== "Disponible" || n.op;
     });
   }
   var vista = { project: project, numeros: numeros };
@@ -1321,7 +1400,7 @@ function projectVendedor_(p, v, numeros, hojaEntregas) {
   [
     "nombre_display", "cantidad_premios", "premio_1", "premio_2", "premio_3", "modalidad",
     "fecha_sorteo", "sinpe", "precio", "precios", "banner", "activo", "fecha_archivo", "vencida", "tipo",
-    "cobro", "cobro_desde"
+    "cobro", "cobro_desde", "cantidad_numeros", "sin_ganador"
   ].forEach(function (k) {
     project[k] = completo[k];
   });
@@ -1518,12 +1597,14 @@ function leerSorteos_() {
       project_id: String(valor(fila, "project_id")).trim(),
       premio: Number(valor(fila, "premio")) || 0,
       premio_texto: String(valor(fila, "premio_texto")).trim(),
-      numero: pad2_(valor(fila, "numero")),
+      numero: numeroSorteo_(valor(fila, "numero")),
       nombre: String(valor(fila, "nombre")).trim(),
       telefono: String(valor(fila, "telefono")).trim(),
       fecha: textoFechaHora_(valor(fila, "fecha")),
       cantidad: Number(valor(fila, "cantidad")) || 0,
-      participantes: String(valor(fila, "participantes")).split(",").map(pad2_).filter(String),
+      participantes: String(valor(fila, "participantes")).split(",").map(numeroSorteo_).filter(String),
+      resultado: String(valor(fila, "resultado")).trim(),
+      oficial: oficialDe_(String(valor(fila, "resultado")).trim()),
       op_id: String(valor(fila, "op_id")).trim(),
       anulado: String(valor(fila, "anulado")).trim().toUpperCase() === "TRUE"
     });
@@ -1629,7 +1710,7 @@ function rifaConVendedores_(hash) {
 function respuestaVendedor_(p, id, leido) {
   var ya = leido || {};
   var acceso = { p: p, rol: "organizador", vendedor: null, vendedores: ya.vendedores, entregas: ya.entregas };
-  var vista = vistaRifa_(acceso, ya.numeros || readNumbers_(p.sheet_name));
+  var vista = vistaRifa_(acceso, ya.numeros || readNumbers_(p.sheet_name, totalNumeros_(p)));
   vista.vendedor_id = id;
   return { status: "SUCCESS", data: vista };
 }
@@ -1713,7 +1794,7 @@ function handleEntregaRegistrar_(data) {
       return v.id === id;
     })[0];
     if (!vendedor) throw new Error("No se encontró ese vendedor.");
-    var numeros = readNumbers_(p.sheet_name);
+    var numeros = readNumbers_(p.sheet_name, totalNumeros_(p));
     var falta = cuentaVendedor_(numeros, entregasDe_(entregas, p.project_id, id), id, p.precio).por_entregar;
     var monto = Number(data.monto);
     if (falta <= 0) throw errorCon_(vendedor.nombre + " no tiene dinero por entregar.", "MONTO");
@@ -1769,15 +1850,21 @@ function handleEntregaAnular_(data) {
 function handleSortear_(data) {
   return conBloqueo_(function () {
     var p = soloOrganizador_(String(data.hash || data.hash_admin || "").trim());
-    if (p.modalidad !== "RNG") throw new Error("El sorteo en la app es solo para las rifas con esa modalidad.");
+    if (!usaSorteo_(p)) throw new Error("El sorteo en la app es solo para las rifas con esa modalidad.");
     var acceso = { p: p, rol: "organizador", vendedor: null };
-    var numeros = readNumbers_(p.sheet_name);
+    var total = totalNumeros_(p);
+    var conLoteria = total === 1000 && p.modalidad !== "RNG"; // el ganador sale del resultado oficial
+    var numeros = readNumbers_(p.sheet_name, total);
     var sorteos = sorteosDe_(sorteosAcceso_(acceso), p.project_id);
     var op = OP_RE_.test(String(data.op || "")) ? String(data.op) : "";
 
     function responder(sorteo) {
       var vista = vistaRifa_(acceso, numeros);
       vista.sorteado = { premio: sorteo.premio, numero: sorteo.numero };
+      if (sorteo.resultado) {
+        vista.sorteado.resultado = sorteo.resultado;
+        vista.sorteado.oficial = sorteo.oficial;
+      }
       return { status: "SUCCESS", data: vista };
     }
     function fallo(mensaje, code) {
@@ -1799,12 +1886,25 @@ function handleSortear_(data) {
     if (!premio) throw fallo("Ya se sortearon todos los premios.", "YA_SORTEADO");
     if (Number(data.premio) !== premio) throw fallo("Ese premio ya se sorteó desde otro teléfono.", "YA_SORTEADO");
 
+    var resultado = "";
+    if (conLoteria) {
+      var ganadorOficial = String(data.numero == null ? "" : data.numero).trim();
+      var serie = String(data.serie == null ? "" : data.serie).trim();
+      if (!/^\d{2}$/.test(ganadorOficial)) throw new Error("Escriba el número ganador con 2 cifras.");
+      if (!/^\d{1,3}$/.test(serie)) throw new Error("Escriba la serie (1 a 3 cifras).");
+      if (hoyIso_() < p.fecha_sorteo) throw fallo("Anote el resultado a partir del día del sorteo.", "FECHA");
+      resultado = ganadorOficial + "-" + serie;
+    }
+    var oficial = oficialDe_(resultado);
+
     var porNumero = {};
     numeros.forEach(function (n) {
       porNumero[n.numero] = n;
     });
     var participan = participantesSorteo_(sorteos, numeros);
-    if (!participan.length) {
+    // Con «nadie», los premios después del primero se guardan aunque no queden participantes
+    var quedaSinGanador = conLoteria && p.sin_ganador === "nadie";
+    if (!participan.length && !(sorteos.length && quedaSinGanador)) {
       throw fallo(
         sorteos.length ? "No quedan números participantes para sortear." : "Todavía no hay números pagados para sortear.",
         "SIN_PAGADOS"
@@ -1812,7 +1912,9 @@ function handleSortear_(data) {
     }
     if (!sorteos.length) {
       var vistos = (Array.isArray(data.participantes) ? data.participantes : [])
-        .map(pad2_)
+        .map(function (v) {
+          return numeroPedido_(v, total);
+        })
         .sort()
         .filter(function (num, j, lista) {
           return num && num !== lista[j - 1];
@@ -1822,8 +1924,10 @@ function handleSortear_(data) {
       }
     }
 
-    var numero = participan[azarEntero_(participan.length)];
-    var ganador = porNumero[numero];
+    var numero = "";
+    if (oficial && participan.indexOf(oficial) >= 0) numero = oficial;
+    else if (!quedaSinGanador) numero = participan[azarEntero_(participan.length)];
+    var ganador = porNumero[numero] || { nombre: "", telefono: "" };
     var nuevo = {
       id: "s_" + Utilities.getUuid().replace(/-/g, "").slice(0, 12),
       project_id: p.project_id,
@@ -1836,7 +1940,9 @@ function handleSortear_(data) {
       cantidad: participan.length,
       participantes: participan,
       op_id: op,
-      anulado: false
+      anulado: false,
+      resultado: resultado,
+      oficial: oficial
     };
     var hoja = asegurarHoja_(SORTEOS_HOJA_, SORTEOS_HEADERS_);
     escribirTexto_(hoja, filaNueva_(hoja.sh), {
@@ -1851,7 +1957,8 @@ function handleSortear_(data) {
       cantidad: nuevo.cantidad,
       participantes: participan.join(","),
       op_id: nuevo.op_id,
-      anulado: "FALSE"
+      anulado: "FALSE",
+      resultado: nuevo.resultado
     });
     acceso.sorteos.lista.push(nuevo);
     confirmar_(p.hash_admin);
@@ -1882,7 +1989,7 @@ function leerRifa_(hash) {
     }
     acceso = accesoPorHash_(hash); // se relee ya con la generación tomada
   }
-  var vista = vistaRifa_(acceso, readNumbers_(acceso.p.sheet_name));
+  var vista = vistaRifa_(acceso, readNumbers_(acceso.p.sheet_name, totalNumeros_(acceso.p)));
   if (cache) {
     try {
       cache.put("rt_" + hash, dueno + "|" + generacion + "|" + vista.version, CACHE_VERSION_SEG_);
@@ -1953,7 +2060,8 @@ function guardarNumeros_(data) {
   var op = OP_RE_.test(String(data.op || "")) ? String(data.op) : "";
 
   var sh = getNumerosSheet_(p.sheet_name);
-  var hoja = leerHoja_(sh);
+  var total = totalNumeros_(p);
+  var hoja = leerHoja_(sh, total);
   var indice = {};
   for (var i = 0; i < hoja.numeros.length; i++) indice[hoja.numeros[i].numero] = i;
 
@@ -1961,7 +2069,7 @@ function guardarNumeros_(data) {
   var pedidos = {};
   for (var c = 0; c < lista.length; c++) {
     var item = lista[c] || {};
-    var num = pad2_(item.num != null ? item.num : item.numero);
+    var num = numeroPedido_(item.num != null ? item.num : item.numero, total);
     if (indice[num] == null) throw new Error("El número «" + num + "» no existe en esta rifa.");
     pedidos[indice[num]] = item;
   }
@@ -2047,7 +2155,7 @@ function guardarNumeros_(data) {
   var vendeLibre = cambios.some(function (f) {
     return hoja.numeros[f].estado === "Disponible" && deseados[f].estado !== "Disponible";
   });
-  if (vendeLibre && p.modalidad === "RNG" && sorteosDe_(sorteosAcceso_(acceso), p.project_id).length) {
+  if (vendeLibre && usaSorteo_(p) && sorteosDe_(sorteosAcceso_(acceso), p.project_id).length) {
     throw errorCon_("La rifa ya se sorteó. No se pueden vender más números.", "SORTEADA");
   }
   var precios = preciosVenta_(hoja.numeros, cambios, deseados, p);
@@ -2055,7 +2163,7 @@ function guardarNumeros_(data) {
 
   if (cambios.length) escribirCambios_(sh, hoja, cambios, deseados, precios, op, quien);
   confirmar_(p.hash_admin);
-  var vista = vistaRifa_(acceso, readNumbers_(p.sheet_name));
+  var vista = vistaRifa_(acceso, readNumbers_(p.sheet_name, totalNumeros_(p)));
   vista.updated = filas.length;
   return { status: "SUCCESS", data: vista };
 }
@@ -2187,6 +2295,12 @@ function handleUpdateConfig_(data) {
         throw new Error("Forma de cobro inválida (use «organizador» o «vendedor»).");
       }
     }
+    // Qué pasa si nadie pagó el número oficial: solo en el primer uso y en las rifas de 1 000
+    var sinGanador = primerUso && totalNumeros_(p) === 1000 ? cfg.sin_ganador : null;
+    delete cfg.sin_ganador;
+    if (sinGanador != null && sinGanador !== "app" && sinGanador !== "nadie") {
+      throw new Error("Elija qué pasa si nadie pagó el número ganador.");
+    }
     // «Una semana después del sorteo»: el hub crea la rifa con la fecha marcadora 2099-12-31
     // y aquí se cambia por la real en cuanto el cliente elige el sorteo.
     var archivoAuto = false;
@@ -2200,6 +2314,7 @@ function handleUpdateConfig_(data) {
     }
     applyProjectUpdates_(p, cfg, true, archivoAuto);
     if (cobro != null && cobro !== cobroDe_(p)) guardarCobro_(p, cobro);
+    if (sinGanador != null && sinGanador !== p.sin_ganador) guardarSinGanador_(p, sinGanador);
     confirmar_(hash);
     return respuestaProyecto_(hash);
   });
@@ -2214,9 +2329,17 @@ function guardarCobro_(p, cobro) {
   sh.getRange(p._row, colIndex_(headers, "cobro_desde") + 1).setNumberFormat("@").setValue(fechaHora_(new Date()));
 }
 
+function guardarSinGanador_(p, valor) {
+  var sh = ensureProyectosSheet_();
+  var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  agregarColumnas_(sh, headers, ["sin_ganador"]);
+  sh.getRange(p._row, colIndex_(headers, "sin_ganador") + 1).setValue(valor);
+}
+
 function respuestaProyecto_(hash) {
   var acceso = accesoPorHash_(hash);
-  return { status: "SUCCESS", data: vistaRifa_(acceso, readNumbers_(acceso.p.sheet_name)) };
+  var numeros = readNumbers_(acceso.p.sheet_name, totalNumeros_(acceso.p));
+  return { status: "SUCCESS", data: vistaRifa_(acceso, numeros) };
 }
 
 function handleUpdateBanner_(data) {

@@ -95,6 +95,28 @@ El enlace `#r/<hash>` es **público**: no requiere iniciar sesión; el hash es e
 
 Al convertirla en grupal se conservan las ventas, el enlace y el diseño. Lo vendido antes figura como «Venta anterior».
 
+### Cantidad de números
+
+| | 100 (de siempre) | 1 000 |
+|---|---|---|
+| Números | `00`–`99` | `000`–`999`, siempre texto de 3 cifras |
+| Columna `cantidad_numeros` | vacía | `1000` |
+| Se elige | En el hub, al crearla. No cambia después | Igual |
+| Precio individual / grupal / pasar a grupal | ₡2 000 / ₡5 000 / ₡3 000 | ₡10 000 / ₡15 000 / ₡5 000 (`PRECIOS_RIFA` en `rifa.js`) |
+| Cuadrícula | Los 100 | Grupos de 100, búsqueda en todos y «Al azar» |
+| Imagen y mensaje | Todos los números | Cuántos quedan y barra de avance |
+| Tabla editable | Sí | No: solo descarga en Excel |
+| Con Chances o Lotería Nacional | El resultado no se anota en la app | Se anota en «Sorteo» |
+
+Individual o grupal es aparte: ambas pueden ser de 1 000. La respuesta de las de 1 000 omite los números libres sin nada guardado.
+
+### Ganador de una rifa de 1 000 con la lotería
+
+- Número ganador = número de la lotería (2 cifras) + última cifra de la serie: 47 con serie 382 → 472.
+- Desde el día del sorteo, quien organiza anota número y serie en «Sorteo». Antes de guardar ve quién gana.
+- Gana ese número si está pagado y no ha ganado otro premio. Si no, se aplica `sin_ganador`, que se elige en el asistente y queda fija: `app` (vacío; la app sortea entre los pagados) o `nadie` (el premio queda sin ganador).
+- Valen las reglas del sorteo en la app: participantes fijos desde el primer premio, un resultado por premio, no se repite y cierra las ventas.
+
 ### Qué puede hacer cada quien
 
 | Acción | Hub (llave maestra) | Organiza | Vende |
@@ -176,14 +198,14 @@ Sin configurar (abre el asistente) → vigente → completa (100 vendidos) → s
   - Se guarda solo; «Deshacer» y «Volver al diseño original». «Opciones avanzadas» conserva el control detallado.
   - `estilo: "moderno"` indica un diseño nuevo. Sin ese campo se dibuja el diseño clásico, idéntico al de antes.
 - **Ajustes** — datos de la rifa, precio por varios números, forma de cobro (grupal), acceso directo, enlace privado y asistente.
-- **Sorteo** — solo con modalidad `RNG`. Lo hace el Apps Script (`sortear`), no el teléfono.
+- **Sorteo** — con modalidad `RNG`, y en las rifas de 1 000 también con la lotería (se anota el resultado). Lo hace el Apps Script (`sortear`), no el teléfono.
   - Participan solo los números en `Pagado`. Apartados y pagos por confirmar no participan: la pantalla los avisa con un botón para cobrarlos o confirmarlos.
   - La lista queda fija desde el primer premio. De ella salen los que ya ganaron y los que dejaron de estar pagados.
   - Se guarda número, comprador, premio, hora y participantes. No se puede repetir desde la app. Para anularlo, el dueño del sistema escribe `TRUE` en `anulado` en la hoja; puede tardar hasta 2 minutos en verse.
   - Si la respuesta se pierde, «Intentar de nuevo» devuelve el mismo resultado. Si los pagados cambiaron mientras tanto, no sortea y pide revisar.
   - Después del sorteo no se venden números libres; cobrar, cambiar o liberar lo ya vendido sigue permitido.
   - Al llegar la fecha, el siguiente paso es «Haga el sorteo»; después, «Ya se sorteó: ganó el 47».
-- **Avisos de avance** — al llegar a 25, 50, 75 y 100 vendidos, una vez por enlace y teléfono (`localStorage`, clave `cpm_rifa_hito_<hash>`). Esperan a que no haya nada abierto. Al llegar a 100 se ofrece la imagen «¡Vendida completa!».
+- **Avisos de avance** — al llegar a 25, 50, 75 y 100 vendidos, (en las de 1 000: 250, 500, 750 y 1 000) una vez por enlace y teléfono (`localStorage`, clave `cpm_rifa_hito_<hash>`). Esperan a que no haya nada abierto. Al llegar a 100 se ofrece la imagen «¡Vendida completa!».
 
 **Acceso directo:** la página cambia su manifest por uno propio de la rifa (`start_url` = el enlace `#r/…`). En Android Chrome se ofrece el botón nativo; si no, y en iPhone, se muestran los pasos.
 
@@ -191,11 +213,11 @@ Sin configurar (abre el asistente) → vigente → completa (100 vendidos) → s
 
 Las columnas nuevas siempre van al final y se crean solas. Se localizan por nombre, no por posición (salvo A–E de cada rifa).
 
-- **`Proyectos`**: `project_id`, `sheet_name`, `nombre_display`, `hash_admin`, `created_at`, `cantidad_premios`, `premio_1`–`premio_3`, `modalidad`, `fecha_sorteo`, `whatsapp`, `sinpe`, `precio`, `banner_json`, `activo`, `fecha_archivo`, `tipo`, `cobro`, `cobro_desde`, `precios`.
+- **`Proyectos`**: `project_id`, `sheet_name`, `nombre_display`, `hash_admin`, `created_at`, `cantidad_premios`, `premio_1`–`premio_3`, `modalidad`, `fecha_sorteo`, `whatsapp`, `sinpe`, `precio`, `banner_json`, `activo`, `fecha_archivo`, `tipo`, `cobro`, `cobro_desde`, `precios`, `cantidad_numeros`, `sin_ganador`.
 - **Una hoja por rifa**: `numero`, `estado`, `nombre`, `telefono`, `contacto`, `precio_venta`, `vendido_en`, `pagado_en`, `op_id`, `vendedor`, `dinero`. Cada venta conserva su precio aunque luego cambie el de la rifa.
 - **`Vendedores de rifas`**: `vendedor_id`, `project_id`, `nombre`, `whatsapp`, `hash`, `activo`, `creado_en`, `op_id`, `sinpe` (vacío = su WhatsApp).
 - **`Entregas de rifas`**: `entrega_id`, `project_id`, `vendedor_id`, `monto`, `fecha`, `anulada`, `op_id`.
-- **`Sorteos de rifas`**: `sorteo_id`, `project_id`, `premio`, `premio_texto`, `numero`, `nombre`, `telefono`, `fecha`, `cantidad`, `participantes`, `op_id`, `anulado`. Se crea con el primer sorteo.
+- **`Sorteos de rifas`**: `sorteo_id`, `project_id`, `premio`, `premio_texto`, `numero`, `nombre`, `telefono`, `fecha`, `cantidad`, `participantes`, `op_id`, `anulado`, `resultado` (`47-382`; vacío si fue sorteo en la app). `numero` vacío = sin ganador. Se crea con el primer sorteo.
 
 `banner_json` guarda el diseño y además `theme`, `setup` (asistente terminado), `mensaje` (saludo, despedida y qué incluir), `estilo` y `original` (el diseño previo al editor nuevo).
 
@@ -210,10 +232,10 @@ Las escrituras pasan por un candado (`conBloqueo_`) y se confirman al terminar.
 | `resolve_by_hash` / `get_project_data`, `novedades` | Cualquier enlace vigente |
 | `update_numbers` (`listaCambios` con `rev`, `op`, `dinero`) | Organiza o vende, con las reglas del punto 6 |
 | `update_config`, `update_banner` | Organiza |
-| `sortear` (`premio`, `participantes` que ve la pantalla, `op`) | Organiza, solo con `RNG` |
+| `sortear` (`premio`, `participantes` que ve la pantalla, `op`; con lotería, además `numero` y `serie`) | Organiza, con `RNG` o en rifas de 1 000 |
 | `vendedor_agregar`, `vendedor_cambiar`, `entrega_registrar`, `entrega_anular` | Organiza, solo en grupales |
 
-Respuesta exitosa: `{ "status": "SUCCESS", "data": { … } }`. Errores con código: `CONFLICTO` (trae los números actuales), `PERMISO`, `MONTO`, `SORTEADA`, `YA_SORTEADO`, `PARTICIPANTES`, `SIN_PAGADOS`.
+Respuesta exitosa: `{ "status": "SUCCESS", "data": { … } }`. Errores con código: `CONFLICTO` (trae los números actuales), `PERMISO`, `MONTO`, `SORTEADA`, `YA_SORTEADO`, `PARTICIPANTES`, `SIN_PAGADOS`, `FECHA` (resultado antes del día del sorteo).
 
 **Publicar:** primero el Apps Script (nueva versión sobre la misma implementación), que debe funcionar con la página anterior; después la página, subiendo las versiones de caché de `index.html`.
 
@@ -231,6 +253,7 @@ Con el emulador local, nunca contra el Apps Script real:
 - [ ] Editor de la imagen: guardado, error y reintento, Deshacer, volver al original
 - [ ] Sorteo: solo pagados, varios premios, doble toque, dos teléfonos a la vez, respuesta perdida, vendedor sin permiso
 - [ ] Tabla de precios: 1, 2, 3 y 5 números, errores en Ajustes, varias personas en un guardado, cambio de tabla con la venta abierta, página anterior
+- [ ] Rifa de 1 000: grupos, búsqueda, «Al azar», choque, respuesta perdida, imagen, descarga, vendedores, resultado de la lotería con las dos reglas, cambio de una de 1 000 a una de 100
 - [ ] Avisos de avance una sola vez y sin tapar lo que está abierto
 - [ ] Rifa nueva abre el asistente; al terminarlo no vuelve a aparecer
 - [ ] Hub: llave incorrecta rechazada, archivar, reactivar y convertir en grupal

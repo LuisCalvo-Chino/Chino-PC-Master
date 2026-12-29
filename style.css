@@ -11599,3 +11599,22 @@ body.cpm-no-footer .site-footer {
     .rf-tabs.rf-tabs--equipo { gap: 0; padding-left: 2px; padding-right: 2px; }
     .rf-tabs--equipo .rf-tab { padding-left: 1px; padding-right: 1px; font-size: 0.64rem; }
 }
+
+/* Rifa de 1 000 números: grupos de 100, «Al azar» y resultado de la lotería. */
+.rf-mil { display: flex; align-items: center; gap: 8px; max-width: 760px; margin: 0 auto 10px; }
+.rf-mil .rf-grupos { flex: 1 1 auto; flex-wrap: nowrap; width: auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.rf-mil .rf-grupos::-webkit-scrollbar { display: none; }
+.rf-mil .rf-grupos .rf-chip { flex: 0 0 auto; white-space: nowrap; }
+#rifa-app .rf-azar { flex: 0 0 auto; min-height: 44px; }
+.rf-mil[hidden], .rf-mil .rf-grupos[hidden] { display: none; }
+.rf-grid-vacio { text-align: center; }
+#rifa-app .rf-otro-azar { margin-left: 18px !important; }
+#rifa-app [data-solo-100][hidden], #rifa-app [data-solo-mil][hidden] { display: none; }
+#rifa-app #rifa-lista-guardar[hidden] + #rifa-lista-traer { display: none; }
+.rf-loteria { max-width: 420px; margin: 0 auto 12px; text-align: left; }
+.rf-loteria[hidden] { display: none; }
+.rf-lot-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 10px; }
+#rifa-app .rf-lot-campos .rifa-input { min-width: 0; font-size: 1.4rem; text-align: center; }
+.rf-lot-vista { margin: 12px 0; color: var(--text-heading); font-weight: 700; line-height: 1.5; }
+.rf-lot-vista:empty { margin: 6px 0; }
+#rifa-app .rf-loteria .rifa-btn { width: 100%; min-height: 44px; }
