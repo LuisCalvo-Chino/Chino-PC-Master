@@ -977,7 +977,7 @@
                         <div class="rifa-link-actions rifa-mt">
                             <a class="rifa-icon-btn rifa-icon-btn--primary" href="${escapeAttr(link)}" target="_blank" rel="noopener noreferrer" data-external="1" title="Abrir la rifa" aria-label="Abrir la rifa">${ICON_OPEN}</a>
                             <button type="button" class="rifa-icon-btn" data-copy-link="${escapeAttr(link)}" title="Copiar link" aria-label="Copiar link">${ICON_COPY}</button>
-                            <a class="rifa-btn rifa-btn--sm rifa-btn--primary" href="https://wa.me/?text=${encodeURIComponent(envio)}" target="_blank" rel="noopener noreferrer" data-external="1">Enviar por WhatsApp</a>
+                            <a class="rifa-btn rifa-btn--sm rifa-btn--primary" href="${escapeAttr(waUrl("", envio))}" target="_blank" rel="noopener noreferrer" data-external="1">Enviar por WhatsApp</a>
                         </div>`;
                 }
                 if (payload.tipo === "grupal" && tipo !== "grupal") {
@@ -1615,9 +1615,19 @@
         v.pintando = false;
     }
 
+    /** Sin ventas no se vería el color de los vendidos: solo al editar, la vista previa marca unos de ejemplo. */
+    const VENDIDOS_EJEMPLO = new Set(["04", "17", "23", "38", "46", "52", "69", "75", "81", "90"]);
+
+    function vistaConEjemplo() {
+        const editando = parteElegida === "numeros" || $("rf-banner-advanced").open;
+        return editando && !esVendedor() && !esMil() && libresImagen() === totalNumeros();
+    }
+
     function refreshBannerPreview() {
         const stage = $("rifa-banner-stage");
         if (!stage || !diseno || stage.closest(".rifa-adpanel[hidden]")) return;
+        $("rf-ejemplo").hidden = !vistaConEjemplo();
+        document.querySelectorAll("[data-solo-cuadricula]").forEach((el) => (el.hidden = esMil()));
         pintarEn(
             stage,
             () => {
@@ -1628,7 +1638,7 @@
                 caja.classList.toggle("is-editando", editando);
                 const altoMax = editando ? Math.min(movil ? 300 : 460, window.innerHeight * (movil ? 0.4 : 0.52)) : movil ? 400 : 640;
                 const escala = Math.max(0.1, Math.min(0.32, (caja.clientWidth - 22) / 1080, altoMax / 1920));
-                return { b: diseno, ancho: Math.round(1080 * escala), p: project };
+                return { b: diseno, ancho: Math.round(1080 * escala), p: vistaConEjemplo() ? Object.assign({ ejemplo: true }, project) : project };
             },
             (r) => {
                 r.canvas.setAttribute("role", "img");
@@ -1780,6 +1790,11 @@
             .join("")}</select></label>`;
     }
 
+    /** El selector de color del navegador devuelve minúsculas y las paletas van en mayúsculas. */
+    function mismoColor(a, b) {
+        return String(a).toLowerCase() === String(b).toLowerCase();
+    }
+
     function controlesParte(id, b) {
         const moderno = b.estilo === "moderno";
         if (id === "titulo") {
@@ -1795,12 +1810,15 @@
         }
         if (id === "premios") return selectorTamano("premio1", b) + selectorLetra(b.typography.premio1.font);
         if (id === "numeros") {
+            if (esMil()) {
+                return '<p class="rf-label">En las rifas de 1 000 números, la imagen muestra cuántos quedan. Cambie sus colores en «Opciones avanzadas», en «Colores de los números».</p>';
+            }
             const marca = b.icons.tomado.enabled ? "icono" : moderno ? b.marca || "tachado" : "signo";
             const formas = moderno
                 ? [["tachado", "Tachado"], ["x", "Una X"], ["icono", "Un ícono"]]
                 : [["signo", "El signo ø"], ["icono", "Un ícono"]];
             const colores = coloresVendidos(b);
-            const actual = colores.find((c) => c.tom[0] === b.numberColors.tomadoText && c.tom[1] === b.numberColors.tomadoBg);
+            const actual = colores.find((c) => mismoColor(c.tom[0], b.numberColors.tomadoText) && mismoColor(c.tom[1], b.numberColors.tomadoBg));
             return (
                 segmento("marca", "Cómo se ven los vendidos", formas, marca) +
                 `<p class="rf-label">Color de los vendidos</p><div class="rf-muestras" role="group" aria-label="Color de los vendidos">${colores
@@ -1821,7 +1839,7 @@
                     c.nombre,
                     `linear-gradient(${c.bg[2]},${c.bg[0]},${c.bg[1]})`,
                     c.text,
-                    b.bg.color1 === c.bg[0] && b.bg.color2 === c.bg[1] && b.numberColors.disponibleBg === c.disp[1]
+                    mismoColor(b.bg.color1, c.bg[0]) && mismoColor(b.bg.color2, c.bg[1]) && mismoColor(b.numberColors.disponibleBg, c.disp[1])
                 )
         ).join("")}</div>`;
     }
@@ -2145,9 +2163,15 @@
         // el menú de compartir tiene «Guardar imagen», que la manda a Fotos.
         const guardarPorMenu = p.iOS && canShareFile;
         const movil = isMobileLike();
+        // En computadora el menú de compartir le entrega a WhatsApp la imagen y el texto como dos mensajes.
+        // Pegar la imagen y después el texto en su comentario los deja en uno solo.
+        const porPasos = conMensaje && !movil && canCopyImg;
+        const pegar = /Mac/i.test(navigator.userAgent || "") ? "⌘ + V" : "Ctrl + V";
 
         let hint;
-        if (conMensaje && canShareFile) {
+        if (porPasos) {
+            hint = `Para que salgan en un solo mensaje, con el texto debajo de la imagen:<br /><strong>1.</strong> Copie la imagen y péguela en el chat de WhatsApp (${pegar}). No la envíe todavía.<br /><strong>2.</strong> Vuelva aquí, copie el mensaje, péguelo en el espacio de texto que aparece con la imagen y envíe.`;
+        } else if (conMensaje && canShareFile) {
             hint = "Toque <strong>Compartir imagen y mensaje</strong> y elija WhatsApp u otra app. El mensaje queda copiado: si la app solo toma la imagen, péguelo en el chat.";
         } else if (conMensaje) {
             hint = "Guarde la imagen y copie el mensaje. Luego adjunte la imagen en el chat y pegue el mensaje.";
@@ -2159,7 +2183,10 @@
         if (movil) hint += " También puede mantener presionada la imagen para guardarla.";
 
         const botones = [];
-        if (canShareFile) {
+        if (porPasos) {
+            botones.push('<button type="button" class="rifa-btn rifa-btn--primary" data-act="copy-img">1. Copiar imagen</button>');
+            botones.push('<button type="button" class="rifa-btn" data-act="copy-text">2. Copiar mensaje</button>');
+        } else if (canShareFile) {
             botones.push(
                 conMensaje
                     ? '<button type="button" class="rifa-btn rifa-btn--primary" data-act="share-both">Compartir imagen y mensaje</button>'
@@ -2167,12 +2194,12 @@
             );
         }
         botones.push(
-            `<button type="button" class="rifa-btn${!canShareFile ? " rifa-btn--primary" : ""}" data-act="save">${
+            `<button type="button" class="rifa-btn${!canShareFile && !porPasos ? " rifa-btn--primary" : ""}" data-act="save">${
                 guardarPorMenu ? "Guardar en Fotos" : "Descargar imagen"
             }</button>`
         );
-        if (canCopyImg) botones.push('<button type="button" class="rifa-btn" data-act="copy-img">Copiar imagen</button>');
-        if (conMensaje) botones.push('<button type="button" class="rifa-btn" data-act="copy-text">Copiar mensaje</button>');
+        if (canCopyImg && !porPasos) botones.push('<button type="button" class="rifa-btn" data-act="copy-img">Copiar imagen</button>');
+        if (conMensaje && !porPasos) botones.push('<button type="button" class="rifa-btn" data-act="copy-text">Copiar mensaje</button>');
         botones.push('<button type="button" class="rifa-btn" data-act="close">Cerrar</button>');
 
         const ov = document.createElement("div");
@@ -2188,6 +2215,14 @@
                 <div class="rifa-banner-result__actions">${botones.join("")}</div>
             </div>`;
         const img = ov.querySelector("img");
+
+        // Por pasos, el botón principal es el que sigue
+        const marcarPaso = (act) => {
+            if (!porPasos) return;
+            ov.querySelectorAll('[data-act^="copy-"]').forEach((b) =>
+                b.classList.toggle("rifa-btn--primary", b.getAttribute("data-act") === act)
+            );
+        };
 
         const compartir = async (data) => {
             try {
@@ -2237,12 +2272,19 @@
                 try {
                     // Se pasa la promesa (no el archivo ya hecho) para que Safari acepte la copia en este toque.
                     await navigator.clipboard.write([new ClipboardItem({ "image/png": imagenAPng(img) })]);
-                    showMessage("Imagen copiada. Péguela en el chat (por ejemplo en WhatsApp Web).", "success");
+                    showMessage(
+                        porPasos
+                            ? `Imagen copiada. Péguela en el chat (${pegar}) y vuelva por el mensaje.`
+                            : "Imagen copiada. Péguela en el chat (por ejemplo en WhatsApp Web).",
+                        "success"
+                    );
+                    marcarPaso("copy-text");
                 } catch (e) {
                     showMessage("No se pudo copiar la imagen. Use «Descargar imagen».", "error");
                 }
             } else if (act === "copy-text") {
-                await copiarTexto(text, "Mensaje copiado. Péguelo en el chat o grupo.");
+                const listo = porPasos ? "Mensaje copiado. Péguelo junto a la imagen y envíe." : "Mensaje copiado. Péguelo en el chat o grupo.";
+                if (await copiarTexto(text, listo)) marcarPaso("copy-text");
             }
         });
 
@@ -2578,7 +2620,7 @@
                 const y0 = y + 24 * m;
                 for (let i = 0; i < 100; i++) {
                     const num = numTxt(i);
-                    const tomado = estaTomado(datos[num] || { estado: "Disponible" });
+                    const tomado = estaTomado(datos[num] || { estado: "Disponible" }) || (p?.ejemplo && VENDIDOS_EJEMPLO.has(num));
                     const x = x0 + (i % 10) * (celda + GAP);
                     const yy = y0 + Math.floor(i / 10) * (celda + GAP);
                     ctx.fillStyle = tomado ? b.numberColors.tomadoBg : b.numberColors.disponibleBg;
@@ -2857,7 +2899,7 @@
                     for (let i = 0; i < 100; i++) {
                         const num = String(i).padStart(2, "0");
                         const info = datos[num] || { estado: "Disponible" };
-                        const taken = estaTomado(info);
+                        const taken = estaTomado(info) || (p?.ejemplo && VENDIDOS_EJEMPLO.has(num));
                         const x = x0 + (i % 10) * (celda + GAP);
                         const yy = y0 + Math.floor(i / 10) * (celda + GAP);
                         ctx.fillStyle = taken ? b.numberColors.tomadoBg : b.numberColors.disponibleBg;
@@ -3454,6 +3496,7 @@
     let bannerExtras = {};
     let filtroNumeros = "todos";
     let grupoActivo = 0; // rifas de 1 000: centena a la vista
+    let numAzar = ""; // último número que marcó «Al azar»
     let filtroCompradores = "todos";
     /** Clave → cuántos debía: quien se acaba de cobrar no se mueve ni sale de «Deben». */
     const cobrados = new Map();
@@ -3671,6 +3714,15 @@
         if (!d) return "";
         if (d.length === 8) d = "506" + d;
         return d.length >= 10 ? d : "";
+    }
+
+    /**
+     * WhatsApp con el mensaje listo; sin teléfono, deja elegir el chat.
+     * No usa wa.me: su redirección cambia los emojis por un signo de pregunta en computadora.
+     */
+    function waUrl(telefono, texto) {
+        const base = isMobileLike() ? "https://api.whatsapp.com/send" : "https://web.whatsapp.com/send";
+        return `${base}?${telefono ? `phone=${telefono}&` : ""}text=${encodeURIComponent(String(texto || ""))}`;
     }
 
     function tituloRifa() {
@@ -4095,20 +4147,17 @@
         return lista[Math.floor(Math.random() * lista.length)];
     }
 
-    /** Sin selección abre la venta de ese número; con una en curso, lo agrega. */
+    /** Marca un número libre al azar y muestra su grupo. */
     function venderAlAzar() {
         const libres = libresParaAzar();
         if (!libres.length) return;
         const n = alAzar(libres);
-        const directa = !seleccion.size;
+        grupoActivo = Math.floor(Number(n) / 100);
         tocarNumero(n);
-        if (directa && hoja?.modo === "venta" && hoja.nums.length === 1 && hoja.nums[0] === n) {
-            hoja.azar = true;
-            pintarAcciones();
-        }
+        numAzar = n;
     }
 
-    /** Un toque abre la venta o la ficha; con una selección en curso, agrega o quita. */
+    /** Un toque marca o quita el número; se sigue desde la barra flotante. */
     function tocarNumero(n) {
         if (datos[n]?.estado === "Vendido") {
             showMessage(`El ${n} lo vendió otra persona.`, "info");
@@ -4119,20 +4168,14 @@
             showMessage(MSG_SORTEADA, "info");
             return;
         }
-        if (seleccion.size) {
-            if (seleccion.has(n)) seleccion.delete(n);
-            else seleccion.add(n);
-            if (!seleccion.size) borrador = null;
-            renderGrid();
-            return;
-        }
-        if (guardando) {
+        if (!seleccion.size && guardando) {
             showMessage("Espere un momento, estamos guardando.", "info");
             return;
         }
-        seleccion.add(n);
+        if (seleccion.has(n)) seleccion.delete(n);
+        else seleccion.add(n);
+        if (!seleccion.size) borrador = null;
         renderGrid();
-        abrirHoja();
     }
 
     function limpiarSeleccion() {
@@ -4154,6 +4197,12 @@
             nums.length <= caben ? nums.join(", ") : `${nums.slice(0, caben - 1).join(", ")} … (${nums.length})`;
         const tabla = tablaPrecios();
         const conTotal = tabla.length && nums.every((n) => (datos[n]?.estado || "Disponible") === "Disponible");
+        const uno = nums.length === 1 ? datos[nums[0]] : null;
+        if (uno?.nombre) {
+            const como = esPorConfirmar(uno) ? "por confirmar" : uno.estado === "Pagado" ? "pagado" : "apartado";
+            $("rf-selbar-nums").textContent = `${uno.nombre} · ${como}`;
+            return;
+        }
         $("rf-selbar-nums").textContent = conTotal
             ? `Total ${colones(totalCompra(nums.length, precioNumero(), tabla))} · toque otros números`
             : "Toque otros números";
@@ -4489,7 +4538,10 @@
         }
         const tomados = nums.filter((n) => datos[n].estado !== "Disponible");
         const modo = editar ? "editar" : !tomados.length ? "venta" : nums.length === 1 ? "ficha" : "editar";
-        hoja = { modo, nums, vistas: {}, mixta: false, choque: false, elegido: "", tocoApartado: false, deBarra };
+        hoja = { modo, nums, vistas: {}, mixta: false, choque: false, elegido: "", tocoApartado: false };
+        // Al cerrar una venta la selección se conserva; la de un solo número vendido se suelta
+        hoja.deBarra = deBarra && modo !== "ficha";
+        hoja.azar = modo === "venta" && nums.length === 1 && nums[0] === numAzar;
         nums.forEach((n) => (hoja.vistas[n] = Object.assign({}, datos[n])));
         // Prellenar si todos los tomados son de la misma persona
         const lista = compradores();
@@ -5539,13 +5591,13 @@
     function enviarEnlaceVendedor(id) {
         const v = vendedorPorId(id);
         if (!v) return;
-        const texto = `¡Hola ${String(v.nombre).trim().split(/\s+/)[0]}! Gracias por apoyar con la rifa «${tituloRifa()}». Este es su enlace para vender:\n${adminLink(v.hash)}\n\nToque un número libre, escriba el nombre de quien compra y listo. El enlace es solo suyo: no lo comparta con los compradores.`;
+        const texto = `¡Hola ${String(v.nombre).trim().split(/\s+/)[0]}! Gracias por apoyar con la rifa «${tituloRifa()}». Este es su enlace para vender:\n${adminLink(v.hash)}\n\nToque los números que vendió, luego «Seguir», y escriba el nombre de quien compra. El enlace es solo suyo: no lo comparta con los compradores.`;
         const pago = !dineroActivo()
             ? ""
             : project.cobro === "vendedor"
               ? "\n\nUsted cobra con su SINPE y después me entrega el dinero."
               : "\n\nEl dinero llega a mi SINPE: cuando le paguen, márquelo y yo lo confirmo.";
-        window.open(`https://wa.me/${telefonoWa(v.whatsapp)}?text=${encodeURIComponent(texto + pago)}`, "_blank", "noopener");
+        window.open(waUrl(telefonoWa(v.whatsapp), texto + pago), "_blank", "noopener");
     }
 
     function errorDatosVendedor(nombre, whatsapp, sinpe) {
@@ -5847,7 +5899,7 @@
 
     function enviarComprobante(g, accion) {
         if (accion === "copiar") void copiarTexto(mensajeComprador(g), "Comprobante copiado. Péguelo en el chat.");
-        else window.open(`https://wa.me/${telefonoWa(g.telefono)}?text=${encodeURIComponent(mensajeComprador(g))}`, "_blank", "noopener");
+        else window.open(waUrl(telefonoWa(g.telefono), mensajeComprador(g)), "_blank", "noopener");
     }
 
     /** Guarda el mismo cambio en varios números de un comprador; `alGuardar` reemplaza el aviso. */
@@ -6689,7 +6741,7 @@
                 if (act === "both") void compartirImagenYMensaje();
                 else if (act === "download") void descargarBannerJpg();
                 else if (act === "copy") void copiarTexto($("rf-msg-text").value, "Mensaje copiado. Péguelo en el chat o grupo.");
-                else if (act === "wa") window.open(`https://wa.me/?text=${encodeURIComponent($("rf-msg-text").value)}`, "_blank", "noopener");
+                else if (act === "wa") window.open(waUrl("", $("rf-msg-text").value), "_blank", "noopener");
             });
         });
         ["rf-msg-saludo", "rf-msg-despedida"].forEach((id) => $(id)?.addEventListener("input", () => renderMensaje(true)));

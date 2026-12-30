@@ -273,7 +273,23 @@ body.cpm-rifa-standalone #rifa-app .rf-app {
 #rifa-app .rf-mil:not([hidden]) ~ .rf-grid .rf-num__n { font-size: .95rem; }
 #rifa-app .rf-mil:not([hidden]) ~ .rf-grid .rf-num__i { width: 11px; height: 11px; }
 
-#rifa-app .rf-selbar { max-width: none; margin: 16px 0 0; border-color: var(--cy); background: var(--g1); box-shadow: 0 8px 20px rgba(0, 0, 0, .45); }
+/* Menú flotante: solo existe mientras hay números marcados y no mueve la cuadrícula */
+#rifa-app .rf-selbar {
+  position: fixed;
+  z-index: 1400;
+  left: calc(var(--rail) + (100vw - var(--rail)) / 2);
+  bottom: 24px;
+  width: min(560px, calc(100vw - var(--rail) - 2 * var(--px)));
+  max-width: none;
+  margin: 0;
+  transform: translateX(-50%);
+  border-color: var(--cy);
+  background: var(--g1);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .45);
+  animation: rft-barra .22s ease-out;
+}
+@keyframes rft-barra { from { opacity: 0; translate: 0 16px; } }
+body.rf-has-selbar #rifa-app .rf-grid { margin-bottom: 96px; }
 #rifa-app .rf-selbar[hidden] { display: none; }
 #rifa-app .rf-selbar__clear { border-color: var(--ctl); border-radius: 10px; }
 
@@ -316,6 +332,7 @@ body.cpm-rifa-standalone #rifa-app .rf-app {
 
 /* ---------- 11. Compartir, ajustes y sorteo ---------- */
 #rifa-app .rf-share__preview { background: var(--field); }
+#rifa-app [data-solo-cuadricula][hidden] { display: none; }
 #rifa-app .rf-share__preview.is-editando { background: var(--field); }
 #rifa-app .rf-parte { border-color: var(--ctl); }
 #rifa-app .rf-partes .rifa-btn.is-active { border-color: var(--cy); background: var(--g3); color: #fff; }
@@ -531,7 +548,7 @@ body.cpm-rifa-standalone .auth-message__close:focus-visible { outline: 2px solid
   #rifa-app .rf-num { min-height: 56px; }
   #rifa-app .rf-num__who { font-size: .7rem; }
 
-  #rifa-app .rf-selbar { left: 10px; right: 10px; bottom: calc(80px + env(safe-area-inset-bottom)); margin: 0; }
+  #rifa-app .rf-selbar { left: 10px; right: 10px; bottom: calc(80px + env(safe-area-inset-bottom)); width: auto; transform: none; }
   #rifa-app .rf-modal__box { border-radius: 18px 18px 0 0; animation-name: rft-hoja; }
   #rifa-app .rf-wizard__box { border: 0; }
 

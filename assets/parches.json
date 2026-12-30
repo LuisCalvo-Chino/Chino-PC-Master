@@ -47,6 +47,35 @@
     ],
     "parches": [
         {
+            "id": "2026-12-30-rifa-marcar-y-compartir",
+            "fecha": "2026-12-30T01:55:00-06:00",
+            "producto": "rifa",
+            "titulo": "Marcar varios números y compartir desde la computadora es más fácil",
+            "resumen": "Toque los números que quiera vender y siga desde el menú que aparece abajo. Los emojis llegan bien a WhatsApp y la guía de Rifas está al día.",
+            "cambios": [
+                {
+                    "tipo": "mejorado",
+                    "texto": "Marcar números es más directo: toque uno o varios y un menú aparece abajo para seguir con la venta. Si no hay números marcados, el menú no se muestra."
+                },
+                {
+                    "tipo": "corregido",
+                    "texto": "Los emojis del comprobante, los recordatorios y el mensaje para compartir llegan bien cuando los envía desde la computadora."
+                },
+                {
+                    "tipo": "mejorado",
+                    "texto": "En la computadora, «Compartir imagen y mensaje» le guía en dos pasos para que salgan en un solo mensaje, con el texto debajo de la imagen."
+                },
+                {
+                    "tipo": "corregido",
+                    "texto": "Al cambiar los colores de la imagen, la muestra elegida queda marcada. Si todavía no hay vendidos, la vista previa marca algunos de ejemplo para que vea el color."
+                },
+                {
+                    "tipo": "mejorado",
+                    "texto": "La página de Rifas Digitales tiene imágenes nuevas, los precios al día y una guía actualizada, con una sección para vender en equipo."
+                }
+            ]
+        },
+        {
             "id": "2026-12-29-rifa-ventas-protegidas",
             "fecha": "2026-12-29T23:56:00-06:00",
             "producto": "rifa",

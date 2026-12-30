@@ -271,7 +271,7 @@
             <button type="button" class="rf-siguiente" id="rf-siguiente" hidden></button>
             <div class="rf-panel__head">
                 <h2>Números</h2>
-                <p>Toque un número libre para venderlo. Toque uno vendido para cobrarlo o cambiarlo.</p>
+                <p>Toque uno o varios números para venderlos. Toque uno vendido para cobrarlo o cambiarlo.</p>
             </div>
             <div class="rf-tools">
                 <input type="search" id="rf-search" class="rifa-input rf-search" placeholder="Buscar por nombre o número" autocomplete="off" aria-label="Buscar por nombre o número" />
@@ -407,6 +407,7 @@
                     <div class="rf-share__preview" id="rf-share-preview">
                         <div id="rifa-banner-stage" class="rifa-banner-stage"><div id="rf-zonas" class="rf-zonas" data-solo-organizador></div></div>
                     </div>
+                    <p class="rf-label" id="rf-ejemplo" role="status" hidden>Todavía no hay vendidos: aquí se marcan algunos de ejemplo para ver los colores. No salen en la imagen que comparte.</p>
                     <div id="rf-share-estilos" data-solo-organizador>
                     <div class="rf-parte" id="rf-parte" tabindex="-1" aria-labelledby="rf-parte-titulo" role="group" hidden>
                         <div class="rf-parte__head"><h4 id="rf-parte-titulo"></h4><button type="button" class="rifa-btn" id="rf-parte-cerrar">Listo</button></div>
@@ -566,8 +567,8 @@
                                 <label class="rf-color"><input type="color" id="bn-n-db" value="#FFFFFF" /><span>Fondo</span></label>
                                 <label class="rf-color"><input type="color" id="bn-n-dt" value="#222222" /><span>Número</span></label>
                             </div>
-                            <p class="rf-custom__sub">Números vendidos</p>
-                            <div class="rf-colors">
+                            <p class="rf-custom__sub" data-solo-cuadricula>Números vendidos</p>
+                            <div class="rf-colors" data-solo-cuadricula>
                                 <label class="rf-color"><input type="color" id="bn-n-tb" value="#DDDDDD" /><span>Fondo</span></label>
                                 <label class="rf-color"><input type="color" id="bn-n-tt" value="#777777" /><span>Marca</span></label>
                             </div>
@@ -591,7 +592,7 @@
                                     <input type="hidden" id="bn-i-sinpe-url" />
                                 </div>
                             </div>
-                            <div class="rf-icon">
+                            <div class="rf-icon" data-solo-cuadricula>
                                 <label class="rf-switch"><input type="checkbox" id="bn-i-tomado" /> <span>Marcar los números vendidos con un ícono</span></label>
                                 <div class="rf-icon__opts" data-icon-panel="tomado" hidden>
                                     <label class="rifa-btn rifa-btn--sm rf-upload"><span>Usar mi propio ícono</span><input type="file" id="bn-i-tomado-file" accept="image/*" data-icon-file="tomado" /></label>
