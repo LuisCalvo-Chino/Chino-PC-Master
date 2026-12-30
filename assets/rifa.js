@@ -330,17 +330,17 @@
     }
 
     const ICON_OPEN =
-        '<svg class="rifa-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M14 3h7v7h-2V6.41l-9.29 9.3-1.42-1.42 9.3-9.29H14V3zM5 5h6v2H7v10h10v-4h2v6H5V5z"/></svg>';
+        '<svg class="rifa-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
     const ICON_COPY =
-        '<svg class="rifa-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>';
+        '<svg class="rifa-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v11H9zM15 5V4H4v11h1"/></svg>';
     const ICON_ARCHIVE =
-        '<svg class="rifa-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.54 5.23 19.15 3.55A1.99 1.99 0 0 0 17.56 3H6.44c-.62 0-1.2.29-1.59.76L3.46 5.23C3.17 5.57 3 6.01 3 6.5V19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.5c0-.49-.17-.93-.46-1.27zM12 17.5 6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z"/></svg>';
+        '<svg class="rifa-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v4H3zM5 8v12h14V8M12 11v6M9 14.5l3 3 3-3"/></svg>';
     const ICON_CALENDAR =
-        '<svg class="rifa-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 2h2v2h6V2h2v2h3a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3V2zm12 8H5v9h14v-9zM5 6v2h14V6H5z"/></svg>';
+        '<svg class="rifa-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v16H4zM4 10h16M8 3v4M16 3v4"/></svg>';
     const ICON_EDIT =
-        '<svg class="rifa-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
+        '<svg class="rifa-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg>';
     const ICON_TRASH =
-        '<svg class="rifa-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>';
+        '<svg class="rifa-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
 
     async function copyText(text) {
         try {
@@ -3565,6 +3565,31 @@
     }
 
     /* ---------- Resumen ---------- */
+    /** Mapa decorativo de toda la rifa: 100 celdas; en las de 1 000, cada una reúne diez números. */
+    function pintarMapa() {
+        const mapa = $("rf-mapa");
+        if (!mapa) return;
+        while (mapa.children.length < 100) mapa.appendChild(document.createElement("i"));
+        const nums = todosLosNumeros();
+        const porCelda = nums.length / 100;
+        Array.from(mapa.children).forEach((celda, i) => {
+            const grupo = nums.slice(i * porCelda, (i + 1) * porCelda).map((n) => datos[n] || {});
+            if (porCelda === 1) {
+                const info = grupo[0] || {};
+                const clase = { Pagado: "pagado", Reservado: "apartado", Vendido: "vendido" }[info.estado];
+                celda.className = esPorConfirmar(info) ? "is-avisado" : clase ? "is-" + clase : "";
+                return;
+            }
+            let suma = 0;
+            // Límites acumulados del relleno: pagados, apartados y vendidos por otra persona
+            [["--p", "Pagado"], ["--r", "Reservado"], ["--v", "Vendido"]].forEach(([prop, estado]) => {
+                suma += grupo.filter((x) => x.estado === estado).length;
+                celda.style.setProperty(prop, `${(suma * 100) / porCelda}%`);
+            });
+            celda.className = "is-parte";
+        });
+    }
+
     function renderSummary() {
         const s = countStats();
         updateStatsUI();
@@ -3595,6 +3620,7 @@
         $("rf-leyenda-conf").hidden = !avisados;
         $("rf-leyenda-conf").querySelector("strong").textContent = miles(avisados);
         renderSiguiente();
+        pintarMapa();
         pintarSorteo();
         programarHito();
     }
@@ -3876,6 +3902,8 @@
         let nums = todosLosNumeros();
         if (global) nums = nums.filter((n) => coincideFiltro(n, datos[n] || { estado: "Disponible", nombre: "" }));
         else if (mil) nums = nums.slice(grupoActivo * 100, grupoActivo * 100 + 100);
+        // Lo que estaba libre y ya no: se enciende una vez
+        const libresAntes = new Set(Array.from(grid.querySelectorAll(".rf-num.estado-disponible"), (b) => b.dataset.num));
         for (const n of nums) {
             const info = datos[n] || { estado: "Disponible", nombre: "" };
             const estado = info.estado || "Disponible";
@@ -3885,6 +3913,7 @@
             btn.dataset.num = n;
             const porConfirmar = esPorConfirmar(info);
             if (porConfirmar) btn.classList.add("is-avisado");
+            if (estado !== "Disponible" && libresAntes.has(n)) btn.classList.add("is-nuevo");
             if (seleccion.has(n)) btn.classList.add("is-selected");
             if (!coincideFiltro(n, info)) btn.classList.add("is-dim");
             const ajeno = estado === "Vendido";
@@ -5901,7 +5930,7 @@
         const p = plataforma();
         const nombre = escapeHtml(tituloRifa());
         if (p.standalone) {
-            return `<p class="rf-install-ok">✓ Ya está usando el acceso directo de «${nombre}». Ábralo desde su pantalla de inicio cada vez que lo requiera.</p>`;
+            return `<p class="rf-install-ok">${icono("pagado")} Ya está usando el acceso directo de «${nombre}». Ábralo desde su pantalla de inicio cada vez que lo requiera.</p>`;
         }
         const prompt = window.__cpmInstallPrompt;
         if (prompt && !p.iOS) {
@@ -6168,9 +6197,9 @@
             const archivo = project?.fecha_archivo || "";
             nota.hidden = !archivo;
             if (archivoPendiente(project)) {
-                nota.textContent = "📅 Su enlace funciona hasta una semana después del sorteo. Después la rifa se archiva.";
+                nota.innerHTML = `${icono("calendario")} Su enlace funciona hasta una semana después del sorteo. Después la rifa se archiva.`;
             } else if (archivo) {
-                nota.textContent = `📅 Su rifa está activa hasta el ${formatFechaLargaEs(archivo).toLowerCase()}. El sorteo debe ser ese día o antes.`;
+                nota.innerHTML = `${icono("calendario")} Su rifa está activa hasta el ${escapeHtml(formatFechaLargaEs(archivo).toLowerCase())}. El sorteo debe ser ese día o antes.`;
             }
         }
     }

@@ -260,7 +260,7 @@ Con el emulador local, nunca contra el Apps Script real:
 
 ## Archivos
 
-- `rifa.html`, `assets/rifa.js`, `assets/rifa-api.js`, `style.css` (hub y enlace)
+- `rifa.html`, `assets/rifa.js`, `assets/rifa-api.js`, `style.css` (hub y enlace), `assets/rifa-tablero.css` (diseño «Tablero»: solo apariencia, va después de `style.css`)
 - `assets/gas-rifa-Código.js.txt` (Apps Script)
 - `assets/app.js` (rutas `#r/`), `index.html` (`CPM_RIFA_GAS_URL` y versiones de caché)
 - `rifas-digitales.html` e `imagenes/rifas/` (guía pública, con datos de demostración)

@@ -1,0 +1,574 @@
+/* =====================================================================
+   Rifas · «Tablero»: rediseño solo visual.
+   Cian únicamente en botón principal, pestaña activa, foco y selección.
+   Corte celular / computadora: 768 / 769 px.
+   ===================================================================== */
+
+/* ---------- 1. Colores y letras ---------- */
+#rifa-app,
+.rifa-banner-result {
+  --cy: #0ff;
+  --ca: #212121;
+  --g1: #21303a;
+  --g2: #18242b;
+  --g3: #2f424d;
+  --field: #1a1a1a;
+  --ctl: rgba(255, 255, 255, .38);
+  --ln: rgba(255, 255, 255, .12);
+  --tx: #e0e0e0;
+  --so: #a8a8a8;
+  --so2: #b8b8b8;
+  --ok: #8cc7a8;
+  --av: #e3be62;
+  --fa: #ee9a90;
+  --tr: #6f8d93;
+  --libre: rgba(255, 255, 255, .11);
+  --mono: "Roboto Mono", ui-monospace, monospace;
+  color-scheme: dark;
+}
+body.cpm-rifa-standalone { --rail: 116px; --px: 36px; background-color: #212121; }
+
+/* ---------- 2. Marco de la rifa (#r/…) ---------- */
+body.cpm-rifa-standalone #main-content { width: 100%; max-width: 100%; padding: 0; margin: 0; }
+body.cpm-rifa-standalone #rifa-app { width: 100%; max-width: none; padding: 0; margin: 0; border: 0; background: none; animation: none; transform: none; }
+body.cpm-rifa-standalone #rifa-app .rifa-reveal-layer { transform: none; }
+body.cpm-rifa-standalone #rifa-app .rf-app {
+  --rf-apartado: var(--av);
+  --rf-pagado: var(--ok);
+  max-width: none;
+  margin: 0;
+  padding: 0 0 40px var(--rail);
+  color: var(--tx);
+  text-align: left;
+}
+
+/* ---------- 3. Menú: lateral en computadora ---------- */
+#rifa-app .rf-tabs {
+  position: fixed;
+  top: 0;
+  bottom: 64px;
+  left: 0;
+  right: auto;
+  z-index: 1500;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: var(--rail);
+  margin: 0;
+  padding: 16px 8px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  border: 0;
+  border-radius: 0;
+  background: var(--g2);
+  backdrop-filter: none;
+}
+#rifa-app .rf-tabs::before {
+  content: "";
+  flex: 0 0 58px;
+  width: 58px;
+  margin: 10px auto 14px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linejoin='round' stroke-linecap='round'%3E%3Crect x='10' y='10' width='44' height='44' rx='8'/%3E%3Cpath stroke-width='5' d='M22 22h.1M32 22h.1M42 22h.1M22 32h.1M32 32h.1M42 32h.1M22 42h.1M32 42h.1M42 42h.1'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+#rifa-app .rf-tab {
+  position: relative;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 7px;
+  min-height: 72px;
+  padding: 11px 2px;
+  border-radius: 12px;
+  background: none;
+  color: var(--so2);
+  font: 600 .8125rem/1.2 Inter, sans-serif;
+}
+#rifa-app .rf-tab[hidden] { display: none; }
+#rifa-app .rf-tab svg { width: 25px; height: 25px; stroke-width: 1.6; }
+@media (hover: hover) { #rifa-app .rf-tab:hover { color: #fff; } }
+#rifa-app .rf-tab.is-active { background: var(--g3); color: #fff; }
+#rifa-app .rf-tab.is-active svg { color: var(--cy); }
+#rifa-app .rf-tab__badge { background: var(--av); color: var(--ca); }
+#rifa-app .rf-tab__badge[hidden] { display: none; }
+
+/* Enlace de marca: abajo del menú */
+#rifa-app .rf-top__brand {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  z-index: 1501;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--rail);
+  height: 64px;
+  padding: 0 8px;
+  background: var(--g2);
+  color: var(--so2);
+  font-size: .72rem;
+  line-height: 1.4;
+  text-align: center;
+  white-space: normal;
+}
+
+/* ---------- 4. Cabecera ---------- */
+#rifa-app .rf-top { display: flex; align-items: center; gap: 14px; margin: 0; padding: 18px var(--px) 2px; background: var(--g1); }
+#rifa-app .rf-top__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-family: Orbitron, sans-serif;
+  font-size: 1.9rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: .02em;
+  text-transform: none;
+  text-align: left;
+  color: #fff;
+}
+#rifa-app .rf-top__help { flex: 0 0 44px; width: 44px; height: 44px; border: 1px solid var(--ctl); background: none; color: var(--so2); }
+#rifa-app .rf-top__help:hover { background: var(--g3); color: #fff; }
+#rifa-app .rf-sync { margin: 0; padding: 0 var(--px); background: var(--g1); color: var(--so2); font-family: var(--mono); font-size: .8rem; text-align: left; }
+
+/* ---------- 5. Marcador y mapa ---------- */
+#rifa-app .rf-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-content: center;
+  align-items: center;
+  gap: 10px 34px;
+  margin: 0;
+  padding: 12px var(--px) 24px;
+  border: 0;
+  border-radius: 0;
+  background: var(--g1);
+}
+#rifa-app .rf-mapa { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; grid-column: 1; grid-row: 1 / 3; width: 150px; }
+#rifa-app .rf-mapa i { aspect-ratio: 1; border-radius: 3px; background-color: var(--libre); transition: background-color .5s, box-shadow .5s; }
+#rifa-app .rf-mapa i.is-pagado { background-color: var(--ok); }
+#rifa-app .rf-mapa i.is-apartado { background-color: transparent; box-shadow: inset 0 0 0 2px var(--av); }
+#rifa-app .rf-mapa i.is-avisado { background-color: transparent; border: 2px dashed var(--av); }
+#rifa-app .rf-mapa i.is-vendido { background-color: #c4c9cc; }
+/* 1 000 números: cada celda son diez y se llena de abajo hacia arriba */
+#rifa-app .rf-mapa i.is-parte {
+  background-image: linear-gradient(to top, var(--ok) var(--p), var(--av) var(--p) var(--r), #c4c9cc var(--r) var(--v), transparent var(--v));
+}
+#rifa-app .rf-progress { grid-column: 2; grid-row: 1; align-self: end; }
+#rifa-app .rf-progress__bar { display: none; }
+#rifa-app .rf-progress__text { margin: 0; font-size: .95rem; line-height: 1.35; color: var(--so2); }
+#rifa-app .rf-progress__text strong { margin-right: 6px; font: 800 3.6rem/1 Orbitron, sans-serif; letter-spacing: .07em; color: #fff; }
+#rifa-app .rf-legend { grid-column: 2; grid-row: 2; align-self: start; gap: 6px 16px; color: var(--tx); }
+#rifa-app .rf-legend strong { color: #fff; }
+#rifa-app .rf-money { flex-wrap: wrap; gap: 8px 24px; }
+#rifa-app .rf-money div { font-size: .8125rem; letter-spacing: 0; text-transform: none; color: var(--so2); }
+#rifa-app .rf-money div[hidden], #rifa-app .rf-money[hidden] { display: none; }
+#rifa-app .rf-money strong { font: 700 1.35rem/1.35 Inter, sans-serif; white-space: nowrap; color: #fff; }
+#rifa-app .rf-summary .rf-money { grid-column: 3; grid-row: 1 / 3; justify-content: flex-end; }
+
+/* ---------- 6. Paneles y títulos ---------- */
+#rifa-app .rf-panel { max-width: 1324px; margin: 0; padding: 22px var(--px) 0; }
+#rifa-app .rifa-adpanel.is-active { animation: rft-panel .32s cubic-bezier(.16, 1, .3, 1); }
+#rifa-app .rf-panel__head h2 { font-family: Orbitron, sans-serif; font-size: 1.35rem; font-weight: 800; letter-spacing: .02em; text-transform: none; color: #fff; }
+#rifa-app .rf-panel__head p { max-width: 65ch; color: var(--so2); font-size: .9rem; }
+#rifa-app .rf-app h3 { font-family: Inter, sans-serif; text-transform: none; }
+#rifa-app .rifa-muted { color: var(--so2); }
+
+/* ---------- 7. Botones ---------- */
+#rifa-app .rifa-btn,
+.rifa-banner-result .rifa-btn {
+  min-height: 48px;
+  padding: 8px 18px;
+  border: 1px solid var(--ctl);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--tx);
+  box-shadow: none;
+  font: 700 .875rem/1.25 var(--mono);
+}
+#rifa-app .rifa-btn[hidden] { display: none; }
+#rifa-app .rifa-btn:hover,
+.rifa-banner-result .rifa-btn:hover { border-color: var(--tx); color: #fff; }
+#rifa-app .rifa-btn--primary,
+.rifa-banner-result .rifa-btn--primary { border-color: var(--cy); background: var(--cy); color: var(--ca); }
+#rifa-app .rifa-btn--primary:hover,
+.rifa-banner-result .rifa-btn--primary:hover { border-color: #9ff; background: #9ff; color: var(--ca); box-shadow: none; }
+#rifa-app .rifa-btn:disabled { opacity: .5; cursor: default; }
+#rifa-app .rifa-btn--danger { border-color: var(--fa); color: var(--fa); }
+#rifa-app .rifa-btn--danger:hover { border-color: var(--fa); color: var(--fa); }
+#rifa-app .rifa-btn--danger.rifa-btn--primary { border-color: var(--fa); background: var(--fa); color: var(--ca); }
+/* Secundario relleno: un solo botón cian por zona */
+#rifa-app .rf-buyer .rifa-btn--primary,
+#rifa-app .rf-conf .rifa-btn--primary,
+#rifa-app .rf-share .rifa-btn--primary,
+#rifa-app .rf-wizard .rf-install-steps .rifa-btn--primary,
+#rifa-app #rf-install-open,
+#rifa-app .rf-quickshare .rifa-btn:not(.rifa-btn--primary) { border-color: transparent; background: var(--g3); color: #fff; }
+/* Con un vendedor recién agregado, lo principal es enviarle su enlace */
+#rifa-app [data-adpanel="equipo"]:has(#rf-vend-aviso:not([hidden])) #rf-vend-agregar { border-color: transparent; background: var(--g3); color: #fff; }
+#rifa-app .rf-linkbtn { min-width: 44px; min-height: 44px; margin: 0; color: var(--tx); font-weight: 600; text-decoration-color: var(--tr); text-underline-offset: 3px; }
+#rifa-app button.rf-linkbtn:not([hidden]) { display: inline-flex; align-items: center; }
+#rifa-app summary.rf-linkbtn { padding: 11px 0; }
+#rifa-app .rf-nota summary.rf-linkbtn { padding: 0; }
+
+#rifa-app .rf-siguiente { gap: 10px; max-width: 646px; min-height: 52px; margin: 0 0 18px; padding: 10px 16px; border: 1px solid var(--cy); border-radius: 10px; background: var(--cy); color: var(--ca); font: 700 .95rem/1.3 var(--mono); }
+#rifa-app .rf-siguiente[hidden] { display: none; }
+
+/* ---------- 8. Campos, filtros y selección ---------- */
+#rifa-app .rifa-input { min-height: 48px; padding: 8px 14px; border: 1px solid var(--ctl); border-radius: 10px; background-color: var(--field); color: var(--tx); font: 400 1rem/1.5 Inter, sans-serif; }
+#rifa-app .rifa-input:focus { outline: 2px solid var(--cy); outline-offset: 1px; }
+#rifa-app .rifa-input--px { padding: 8px 6px; }
+#rifa-app .rifa-field__label, #rifa-app .rf-label { color: var(--tx); font-weight: 600; font-size: .875rem; }
+#rifa-app .rifa-field__help, #rifa-app .rifa-field__hint { color: var(--so2); }
+#rifa-app .rifa-field__hint.is-error,
+#rifa-app .rifa-error, #rifa-app .rf-vend-error, #rifa-app .rf-wizard__error, #rifa-app .rf-guardado p.is-error { color: var(--fa); }
+#rifa-app .rf-chip { border: 1px solid var(--ln); border-radius: 10px; background: none; color: var(--so2); font: 600 .85rem Inter, sans-serif; }
+#rifa-app .rf-chip.is-active { border-color: var(--g3); background: var(--g3); color: #fff; }
+#rifa-app :is(button, a, summary, input, select, textarea):focus-visible { outline: 2px solid var(--cy); outline-offset: 2px; }
+#rifa-app .rf-upload:focus-within { outline: 2px solid var(--cy); outline-offset: 2px; }
+#rifa-app :is(.rf-radio-card, .rf-color, .rf-seg button, .rf-estado__opt, .rf-theme, .rf-muestra) { border-color: var(--ln); background: rgba(255, 255, 255, .03); }
+#rifa-app :is(.rf-radio-card:has(input:checked), .rf-seg button.is-active, .rf-estado__opt.is-active, .rf-theme.is-active, .rf-muestra.is-active) { border-color: var(--cy); background: var(--g3); color: #fff; }
+#rifa-app .rf-seg button { min-height: 44px; }
+#rifa-app :is(.rf-check, .rf-switch, .rifa-check) { min-height: 44px; }
+#rifa-app :is(input[type="checkbox"], input[type="radio"]) { accent-color: var(--cy); }
+#rifa-app .rf-color input[type="color"] { width: 44px; height: 44px; border-color: var(--ctl); }
+#rifa-app input[type="range"] { height: 44px; margin: 0; accent-color: var(--cy); }
+
+/* ---------- 9. Números ---------- */
+#rifa-app .rf-tools .rf-search { flex: 1 1 260px; }
+#rifa-app .rf-grid { gap: 8px; max-width: none; margin: 0; }
+#rifa-app .rf-grid-vacio { text-align: left; }
+#rifa-app .rf-num {
+  aspect-ratio: auto;
+  min-height: 54px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--so2);
+  box-shadow: inset 0 0 0 1px var(--ln);
+}
+#rifa-app .rf-num:hover { filter: brightness(1.25); }
+/* Aire entre cifras: en Orbitron el 1 y el 7 juntos se confunden */
+#rifa-app .rf-num__n { margin-right: -.07em; font: 700 1.1rem/1.2 Orbitron, sans-serif; letter-spacing: .07em; }
+#rifa-app .rf-num__who { font: 600 .6875rem/1.3 Inter, sans-serif; opacity: 1; }
+#rifa-app .rf-num.estado-disponible .rf-num__i { display: none; }
+#rifa-app .rf-num.estado-pagado { background: #2e4a3e; color: #fff; box-shadow: inset 0 -4px 0 var(--ok); }
+#rifa-app .rf-num.estado-pagado .rf-num__i { color: var(--ok); }
+#rifa-app .rf-num.estado-reservado { background: var(--field); color: #fff; box-shadow: inset 0 0 0 2px var(--av); }
+#rifa-app .rf-num.estado-reservado .rf-num__i { color: var(--av); }
+#rifa-app .rf-num.estado-reservado.is-avisado { border: 2px dashed var(--av); box-shadow: none; }
+#rifa-app .rf-num.estado-vendido { background: var(--g3); color: var(--tx); box-shadow: none; }
+#rifa-app .rf-num.is-selected { outline: 3px solid var(--cy); outline-offset: 2px; }
+#rifa-app .rf-num.is-selected::after { background: var(--cy); color: var(--ca); }
+#rifa-app .rf-num.is-nuevo { animation: rft-encender .9s ease-out 1; }
+
+#rifa-app .rf-mil { max-width: none; margin: 0 0 10px; }
+/* Tres cifras: número un poco menor para que no choque con el icono */
+#rifa-app .rf-mil:not([hidden]) ~ .rf-grid .rf-num { padding-top: 8px; }
+#rifa-app .rf-mil:not([hidden]) ~ .rf-grid .rf-num__n { font-size: .95rem; }
+#rifa-app .rf-mil:not([hidden]) ~ .rf-grid .rf-num__i { width: 11px; height: 11px; }
+
+#rifa-app .rf-selbar { max-width: none; margin: 16px 0 0; border-color: var(--cy); background: var(--g1); box-shadow: 0 8px 20px rgba(0, 0, 0, .45); }
+#rifa-app .rf-selbar[hidden] { display: none; }
+#rifa-app .rf-selbar__clear { border-color: var(--ctl); border-radius: 10px; }
+
+/* ---------- 10. Tarjetas, compradores y lista ---------- */
+#rifa-app .rf-card,
+#rifa-app .rf-quickshare { border: 1px solid var(--ln); border-radius: 12px; background: var(--g1); box-shadow: none; }
+#rifa-app .rf-card__sub { max-width: 65ch; color: var(--so2); }
+#rifa-app .rf-card__note { color: var(--av); }
+#rifa-app .rf-step-num { border: 1px solid var(--tr); background: none; color: var(--tx); box-shadow: none; }
+#rifa-app .rf-settings .rf-card > h3 { margin-bottom: 10px; }
+#rifa-app .rf-empty { border-color: var(--ctl); color: var(--so2); }
+#rifa-app .rf-buyers { grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); }
+#rifa-app .rf-buyer { border: 1px solid var(--ln); border-radius: 12px; background: var(--g1); }
+#rifa-app .rf-buyer__head { flex-wrap: wrap; gap: 4px 10px; }
+#rifa-app .rf-buyer__due, #rifa-app .rf-buyer__ok { padding: 0; background: none; font-weight: 600; white-space: normal; text-align: right; }
+#rifa-app .rf-buyer__due { color: var(--av); }
+#rifa-app .rf-buyer__ok { color: var(--ok); }
+#rifa-app .rf-buyer .rifa-btn { min-height: 44px; }
+#rifa-app .rf-buyer__actions { gap: 8px; }
+#rifa-app .rf-chipnum.estado-reservado { background: var(--av); color: var(--ca); }
+#rifa-app .rf-chipnum.estado-pagado { background: #2e4a3e; color: #fff; }
+#rifa-app .rf-conf .rifa-btn { min-height: 44px; }
+#rifa-app .rf-vend-confirmar > .rf-card { border-color: var(--av); }
+#rifa-app :is(#rf-vend-form, #rf-vend-aviso, .rf-vend-confirmar > .rf-card, .rf-vend-resumen > .rf-card) { max-width: 646px; }
+
+#rifa-app .rf-advanced { border: 1px solid var(--ln); border-radius: 12px; background: var(--g1); }
+#rifa-app .rf-advanced > summary { min-height: 48px; }
+#rifa-app .rf-share .rf-advanced { background: var(--g2); }
+#rifa-app .rf-advanced--destacado { border-color: var(--ctl); background: var(--g1); box-shadow: none; animation: none; }
+#rifa-app .rf-advanced--destacado > summary::after { border-color: var(--so2); border-width: 0 2px 2px 0; }
+#rifa-app .rf-advanced--destacado[open] > summary { border-bottom-color: var(--ln); }
+#rifa-app .rf-advanced__ico { background: var(--g3); }
+#rifa-app .rf-advanced__ico svg { stroke: #fff; stroke-width: 1.6; }
+#rifa-app .rf-advanced__txt strong { color: #fff; }
+
+#rifa-app .rifa-lista-table th { border-bottom: 1px solid var(--ln); background: none; color: var(--so2); font-size: .75rem; }
+#rifa-app .rifa-lista-table thead tr { background: none; }
+#rifa-app .rifa-lista-table td { padding: 6px; border-bottom: 1px solid var(--ln); }
+#rifa-app .rifa-lista-table :is(input[type="text"], select) { min-width: 8.5rem; min-height: 44px; border: 1px solid var(--ctl); border-radius: 8px; background: var(--field); }
+
+/* ---------- 11. Compartir, ajustes y sorteo ---------- */
+#rifa-app .rf-share__preview { background: var(--field); }
+#rifa-app .rf-share__preview.is-editando { background: var(--field); }
+#rifa-app .rf-parte { border-color: var(--ctl); }
+#rifa-app .rf-partes .rifa-btn.is-active { border-color: var(--cy); background: var(--g3); color: #fff; }
+#rifa-app .rf-custom__sec { border-color: var(--ln); }
+#rifa-app .rf-upload { min-height: 46px; }
+#rifa-app .rf-icon__opts .rifa-btn { min-height: 46px; }
+
+#rifa-app .rf-locked { border-color: var(--ln); background: var(--field); }
+#rifa-app .rf-locked__title { display: flex; align-items: center; gap: 6px; color: var(--so2); }
+
+#rifa-app #rifa-rng-display {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto 20px;
+  padding: 18px 26px;
+  border: 1px solid var(--ln);
+  border-radius: 14px;
+  background: var(--field);
+  color: #fff;
+  font: 800 clamp(3.2rem, 15vw, 6rem)/1.1 Orbitron, sans-serif;
+  letter-spacing: .06em;
+  text-shadow: none;
+}
+#rifa-app .rifa-rng { padding-top: 0.5rem; }
+#rifa-app .rifa-rng-winners li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 14px; border-color: var(--ln); background: var(--g1); }
+#rifa-app .rifa-rng-winners li strong { grid-row: span 3; margin: 0; color: #fff; font-family: Orbitron, sans-serif; font-size: 1.5rem; }
+#rifa-app .rifa-rng-winners li span { color: var(--so2); }
+
+/* ---------- 12. Hojas y ventanas ---------- */
+#rifa-app .rf-modal { background: rgba(12, 17, 20, .78); }
+#rifa-app .rf-modal__box { border: 1px solid var(--ln); border-radius: 14px; background: var(--g1); box-shadow: none; animation: rft-panel .32s cubic-bezier(.16, 1, .3, 1); }
+#rifa-app .rf-modal__head h3,
+#rifa-app .rifa-dialog h3 { margin: 0; font-family: Orbitron, sans-serif; font-size: 1.25rem; font-weight: 800; text-transform: none; color: #fff; }
+#rifa-app .rf-modal__close { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 10px; background: none; color: var(--so2); font-size: 1.5rem; }
+#rifa-app .rf-wz-note { background: rgba(255, 255, 255, .06); color: var(--tx); }
+#rifa-app .rifa-field + .rf-wz-note { margin-top: 10px; }
+#rifa-app .rf-radio-card input { flex: 0 0 18px; }
+#rifa-app .rf-sheet-current { background: var(--g2); }
+#rifa-app .rf-ico { stroke-width: 1.6; }
+#rifa-app .rf-est--libre { color: var(--so); }
+#rifa-app .rf-ico-inline { color: var(--tx); }
+#rifa-app .rf-hito__num { color: #fff; font-family: Orbitron, sans-serif; animation: rft-panel .6s cubic-bezier(.16, 1, .3, 1); }
+#rifa-app .rifa-dialog { border-color: var(--ln); background: var(--g1); color: var(--tx); }
+
+.rifa-banner-result { background: rgba(12, 17, 20, .88); }
+.rifa-banner-result .rifa-banner-result__box { border: 1px solid var(--ln); background: var(--g1); color: var(--tx); }
+.rifa-banner-result .rifa-banner-result__hint { color: var(--so2); }
+.rifa-banner-result .rifa-btn:focus-visible { outline: 2px solid var(--cy); outline-offset: 2px; }
+
+#rifa-app .rf-vender .rifa-btn { padding: 8px 12px; font-size: .9rem; }
+
+/* Avisos: icono, texto y color */
+body.cpm-rifa-standalone .auth-message { --aviso: #a9c3cb; align-items: center; border-color: var(--aviso); background: #2f424d; color: #fff; }
+body.cpm-rifa-standalone .auth-message.success { --aviso: #8cc7a8; }
+body.cpm-rifa-standalone .auth-message.error { --aviso: #ee9a90; }
+body.cpm-rifa-standalone .auth-message::before {
+  --dibujo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5.500M12 7.500v.1'/%3E%3C/svg%3E");
+  content: "";
+  flex: 0 0 22px;
+  height: 22px;
+  background: var(--aviso);
+  -webkit-mask: var(--dibujo) center / contain no-repeat;
+  mask: var(--dibujo) center / contain no-repeat;
+}
+body.cpm-rifa-standalone .auth-message.success::before { --dibujo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m8 12.500 2.500 2.500L16 9.500'/%3E%3C/svg%3E"); }
+body.cpm-rifa-standalone .auth-message.error::before { --dibujo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.500 22 20.500H2zM12 10v5M12 17.800v.1'/%3E%3C/svg%3E"); }
+body.cpm-rifa-standalone .auth-message__close { width: 44px; height: 44px; margin: -8px -4px -8px 0; background: none; }
+body.cpm-rifa-standalone .auth-message__close:focus-visible { outline: 2px solid #0ff; }
+
+/* ---------- 13. Asistente ---------- */
+#rifa-app .rf-wizard { background: rgba(12, 17, 20, .96); }
+#rifa-app .rf-wizard__box { border-color: var(--ln); background: var(--g1); box-shadow: none; }
+#rifa-app .rf-wizard__progress span { background: var(--cy); }
+#rifa-app .rf-wizard__step { color: var(--so2); }
+#rifa-app .rf-wz-pane h2 { font-family: Orbitron, sans-serif; font-size: 1.35rem; font-weight: 800; text-transform: none; color: #fff; }
+#rifa-app .rf-warn { border: 1px solid var(--av); background: rgba(227, 190, 98, .1); }
+#rifa-app .rf-warn > strong { display: flex; align-items: center; gap: 8px; color: var(--av); }
+#rifa-app .rf-warn p strong { color: var(--av); }
+
+/* ---------- 14. Carga y error de enlace ---------- */
+#rifa-app .rifa-splash { background: var(--ca); }
+#rifa-app.rifa-init-error .rifa-splash-error-text { font-weight: 600; font-size: 1.05rem; line-height: 1.6; }
+#rifa-app.rifa-init-error .rifa-splash-error-text::before {
+  content: "";
+  display: block;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 20px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b8b8b8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m18.8 12.7 1.7-1.7a5 5 0 0 0-7-7l-1.7 1.7M5.2 11.3 3.5 13a5 5 0 0 0 7 7l1.7-1.7M8 2v3M2 8h3M16 19v3M19 16h3'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* ---------- 15. Administración (#rifa) ---------- */
+#rifa-app .rifa-hub-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "titulo nuevo" "llave llave" "nota nota" "vistas vistas";
+  align-items: center;
+  gap: 12px 16px;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+}
+#rifa-app .rifa-hub-toolbar__center { display: contents; }
+#rifa-app .rifa-hub-title { grid-area: titulo; margin: 0; color: #fff; font-weight: 800; text-align: left; text-transform: none; }
+#rifa-app .rifa-hub-toolbar__right { grid-area: nuevo; justify-content: flex-end; }
+#rifa-app .rifa-hub-master-row { grid-area: llave; justify-content: flex-start; text-align: left; }
+#rifa-app .rifa-hub-master-input { flex: 1 1 200px; max-width: 320px; }
+#rifa-app .rifa-hub-master-hint { grid-area: nota; max-width: 65ch; margin: 0; color: var(--so2); text-align: left; }
+#rifa-app .rifa-hub-toolbar__left { grid-area: vistas; justify-content: flex-start; gap: 4px; border-bottom: 1px solid var(--ln); }
+#rifa-app #rifa-master-pin-save { border-color: var(--ctl); background: transparent; color: var(--tx); }
+/* Lista / Guía y Activas / Archivadas como pestañas */
+#rifa-app .rifa-hub-toolbar__left .rifa-btn,
+#rifa-app .rifa-hub-subtabs .rifa-btn { border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--so2); }
+#rifa-app .rifa-hub-toolbar__left .rifa-btn.is-active,
+#rifa-app .rifa-hub-subtabs .rifa-btn.is-active { border-bottom-color: var(--cy); color: #fff; }
+#rifa-app .rifa-hub-subtabs { gap: 4px; }
+#rifa-app .rifa-count { background: var(--g3); color: #fff; }
+#rifa-app .rifa-hub-warning { border-color: var(--av); }
+
+#rifa-app .rifa-projects-table th { border-bottom: 1px solid var(--ctl); color: var(--so2); font-size: .75rem; }
+#rifa-app .rifa-projects-table td { border-bottom: 1px solid var(--ln); }
+#rifa-app .rifa-projects-table .rifa-link-actions { gap: 8px; }
+#rifa-app #rifa-projects-table :is(td:nth-child(5), td:nth-child(4) span) { white-space: nowrap; }
+#rifa-app #rifa-projects-table td:nth-child(n + 7) .rifa-link-actions { flex-wrap: nowrap; }
+#rifa-app .rifa-projects-table .rifa-btn { min-height: 44px; }
+#rifa-app .rifa-icon-btn { flex: 0 0 44px; width: 44px; height: 44px; border: 1px solid var(--ln); border-radius: 10px; background: transparent; color: var(--tx); }
+#rifa-app .rifa-icon-btn:hover { border-color: var(--tx); color: #fff; }
+#rifa-app .rifa-icon-btn--warn { color: var(--av); }
+#rifa-app .rifa-icon-btn--danger { color: var(--fa); }
+#rifa-app .rifa-ico { width: 20px; height: 20px; }
+
+#rifa-app .rifa-new-form { max-width: 560px; border-color: var(--ln); background: var(--g1); }
+#rifa-app .rifa-card-title { color: #fff; font-family: Orbitron, sans-serif; text-transform: none; }
+#rifa-app .rifa-new-result { border-color: var(--ln); background: var(--field); }
+#rifa-app .rifa-guide { border-color: var(--ln); background: var(--g1); }
+#rifa-app .rifa-guide h3 { color: #fff; font-size: 1.05rem; text-transform: none; }
+#rifa-app .rifa-guide li { max-width: 65ch; margin-bottom: 6px; }
+#rifa-app .rifa-guide a { display: inline-block; min-width: 44px; padding: 12px 0; color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+#rifa-app .rifa-guide code, #rifa-app .rifa-hub-warning code, #rifa-app .rifa-new-form code { overflow-wrap: anywhere; color: var(--tx); }
+
+/* ---------- 16. Computadora ---------- */
+@media (min-width: 769px) {
+  /* Ajustes en dos columnas, sin huecos entre las tarjetas de la derecha */
+  #rifa-app .rf-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, max-content) 1fr; }
+}
+/* Fuera de «Números» el mapa se recoge: el contenido queda más arriba */
+@media (min-width: 769px) {
+  #rifa-app .rf-app:has([data-adpanel="numeros"][hidden]) .rf-mapa { display: none; }
+  #rifa-app .rf-app:has([data-adpanel="numeros"][hidden]) :is(.rf-progress, .rf-legend) { grid-column: 1 / 3; }
+  #rifa-app .rf-app:has([data-adpanel="numeros"][hidden]) .rf-progress__text strong { font-size: 2.6rem; }
+  #rifa-app .rf-app:has([data-adpanel="numeros"][hidden]) .rf-summary { gap: 6px 34px; padding-bottom: 18px; }
+}
+@media (min-width: 1024px) {
+  #rifa-app .rf-buyers { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
+}
+@media (min-width: 769px) and (max-width: 1023px) {
+  #rifa-app .rf-summary { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto; }
+  #rifa-app .rf-mapa { grid-row: 1 / 4; }
+  #rifa-app .rf-summary .rf-money { grid-column: 2; grid-row: 2; justify-content: flex-start; }
+  #rifa-app .rf-legend { grid-row: 3; }
+  #rifa-app .rf-settings { grid-template-columns: 1fr; grid-template-rows: none; }
+  #rifa-app .rf-settings > .rf-card:first-child { grid-row: auto; }
+  #rifa-app .rf-grid { gap: 6px; }
+}
+
+/* ---------- 17. Celular ---------- */
+@media (max-width: 768px) {
+  body.cpm-rifa-standalone { --rail: 0px; --px: 16px; }
+  body.cpm-rifa-standalone #rifa-app .rf-app { padding-bottom: 96px; }
+
+  #rifa-app .rf-tabs {
+    top: auto;
+    bottom: 0;
+    right: 0;
+    width: auto;
+    flex-direction: row;
+    gap: 2px;
+    padding: 6px 4px calc(8px + env(safe-area-inset-bottom));
+    overflow: visible;
+    border-top: 1px solid var(--ln);
+  }
+  #rifa-app .rf-tabs::before { display: none; }
+  #rifa-app .rf-tab { flex: 1 1 auto; gap: 4px; min-width: 44px; min-height: 56px; padding: 4px 0; border-radius: 8px; font-size: .72rem; }
+  #rifa-app .rf-tab svg { width: 23px; height: 23px; }
+  #rifa-app .rf-tab.is-active { background: none; color: var(--cy); }
+
+  #rifa-app .rf-top__brand { position: static; width: auto; height: auto; padding: 0; background: none; text-align: left; white-space: nowrap; }
+  #rifa-app .rf-top { gap: 10px; padding: 6px 16px 0; }
+  #rifa-app .rf-top__title { font-size: 1.3rem; }
+
+  #rifa-app .rf-summary { grid-template-columns: 96px minmax(0, 1fr); gap: 6px 16px; padding: 4px 16px 8px; }
+  #rifa-app .rf-mapa { gap: 2px; width: 96px; grid-row: 1 / 3; }
+  #rifa-app .rf-mapa i { border-radius: 2px; }
+  #rifa-app .rf-progress__text strong { font-size: 2.4rem; }
+  #rifa-app .rf-summary .rf-money { grid-column: 2; grid-row: 2; justify-content: space-between; gap: 4px 12px; }
+  #rifa-app .rf-money strong { font-size: 1.15rem; }
+  #rifa-app .rf-legend { grid-column: 1 / 3; grid-row: 3; gap: 4px 12px; font-size: .8rem; }
+  /* Fuera de «Números», marcador corto: vendidos y dinero */
+  #rifa-app .rf-app:has([data-adpanel="numeros"][hidden]) .rf-summary { display: flex; flex-wrap: wrap; justify-content: space-between; }
+  #rifa-app .rf-app:has([data-adpanel="numeros"][hidden]) :is(.rf-mapa, .rf-legend) { display: none; }
+  #rifa-app .rf-app:has([data-adpanel="numeros"][hidden]) .rf-money { flex: 1 1 100%; }
+
+  #rifa-app .rf-panel { padding: 6px 16px 0; }
+  #rifa-app .rf-panel__head h2 { margin: 0 0 4px; font-size: 1.1rem; }
+  #rifa-app .rf-panel__head p { margin-bottom: 8px; font-size: .82rem; line-height: 1.4; }
+  #rifa-app .rf-siguiente { max-width: none; min-height: 44px; margin-bottom: 8px; padding: 8px 14px; font-size: .875rem; }
+  #rifa-app .rf-tools { gap: 6px; margin-bottom: 8px; }
+  #rifa-app .rf-tools .rf-search { flex-basis: 100%; min-height: 44px; }
+  #rifa-app .rf-filters .rf-chip { padding: 4px 12px; }
+  #rifa-app .rf-num { min-height: 56px; }
+  #rifa-app .rf-num__who { font-size: .7rem; }
+
+  #rifa-app .rf-selbar { left: 10px; right: 10px; bottom: calc(80px + env(safe-area-inset-bottom)); margin: 0; }
+  #rifa-app .rf-modal__box { border-radius: 18px 18px 0 0; animation-name: rft-hoja; }
+  #rifa-app .rf-wizard__box { border: 0; }
+
+  #rifa-app .rf-settings { grid-template-rows: none; }
+
+  /* Administración: cada rifa es una tarjeta */
+  #rifa-app .rifa-hub-master-heading { flex: 1 1 100%; }
+  #rifa-app .rifa-projects-table thead { position: absolute; left: -9999px; }
+  #rifa-app .rifa-projects-table, #rifa-app .rifa-projects-table :is(tbody, tr, td) { display: block; }
+  #rifa-app .rifa-projects-table tr { margin-bottom: 12px; padding: 6px 12px; border: 1px solid var(--ln); border-radius: 12px; background: var(--g1); }
+  #rifa-app .rifa-projects-table td { position: relative; min-height: 40px; padding: 8px 0 8px 6.5rem; overflow-wrap: anywhere; }
+  #rifa-app .rifa-projects-table td:last-child { border-bottom: 0; }
+  #rifa-app .rifa-projects-table td::before { position: absolute; left: 0; top: 10px; width: 6rem; color: var(--so2); font-size: .75rem; font-weight: 700; }
+  #rifa-app .rifa-projects-table td[colspan] { padding-left: 0; }
+  #rifa-app .rifa-projects-table td:not([colspan]):nth-child(1)::before { content: "Hoja"; }
+  #rifa-app .rifa-projects-table td:nth-child(2)::before { content: "Tipo"; }
+  #rifa-app .rifa-projects-table td:nth-child(3)::before { content: "Premios"; }
+  #rifa-app .rifa-projects-table td:nth-child(4)::before { content: "Sorteo"; }
+  #rifa-app #rifa-projects-table td:nth-child(5)::before { content: "Precio"; }
+  #rifa-app #rifa-projects-table td:nth-child(6)::before { content: "Se archiva"; }
+  #rifa-app #rifa-projects-table td:nth-child(7)::before { content: "Link admin"; }
+  #rifa-app #rifa-projects-table td:nth-child(8)::before { content: "Acciones"; }
+  #rifa-app #rifa-archived-table td:nth-child(5)::before { content: "Archivada"; }
+  #rifa-app #rifa-archived-table td:nth-child(6)::before { content: "Acciones"; }
+}
+@media (max-width: 420px) {
+  #rifa-app .rf-tabs--equipo .rf-tab { font-size: .64rem; }
+}
+@media (max-width: 400px) {
+  #rifa-app .rf-top__brand { display: none; }
+}
+
+/* ---------- 18. Movimiento ---------- */
+@keyframes rft-panel { from { opacity: 0; transform: translateY(8px); } }
+@keyframes rft-hoja { from { opacity: 0; transform: translateY(40px); } }
+@keyframes rft-encender { from { filter: brightness(2.2); } }
+@media (prefers-reduced-motion: reduce) {
+  #rifa-app :is(.rifa-adpanel.is-active, .rf-modal__box, .rf-hito__num, .rf-num.is-nuevo) { animation: none; }
+  #rifa-app .rf-mapa i { transition: none; }
+}

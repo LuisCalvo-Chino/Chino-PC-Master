@@ -225,6 +225,10 @@
             <symbol id="rf-i-compartir" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></symbol>
             <symbol id="rf-i-sorteo" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="15.5" cy="15.5" r="1"/></symbol>
             <symbol id="rf-i-comprobante" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></symbol>
+            <symbol id="rf-i-candado" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+            <symbol id="rf-i-aviso" viewBox="0 0 24 24"><path d="M12 3.5 22 20.5H2zM12 10v5M12 17.8v.1"/></symbol>
+            <symbol id="rf-i-fiesta" viewBox="0 0 24 24"><path d="m3 21 5-13 8 8zM13 7c0-2 1-3 3-3M16 11c2-1 4-1 5 1M19 6v.1M10 3v.1"/></symbol>
+            <symbol id="rf-i-calendario" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
         </svg>
         <header class="rf-top">
             <a href="#" class="rf-top__brand tech-font" id="rifa-public-home-link">Chino PC Master</a>
@@ -235,6 +239,7 @@
         <p class="rifa-muted rf-sync" id="rf-sync" hidden></p>
 
         <section class="rf-summary" aria-label="Resumen de la rifa">
+            <div id="rf-mapa" class="rf-mapa" aria-hidden="true"></div>
             <div class="rf-progress">
                 <p class="rf-progress__text"><strong id="rf-sold">0</strong> de <span id="rf-total">100</span> números vendidos</p>
                 <div class="rf-progress__bar" aria-hidden="true"><span class="rf-progress__paid" id="rf-progress-paid"></span><span class="rf-progress__res" id="rf-progress-res"></span><span class="rf-progress__otros" id="rf-progress-otros"></span></div>
@@ -693,7 +698,7 @@
                             <p id="cfg-tabla-nota" class="rifa-field__hint" role="status"></p>
                         </div>
                         <div class="rf-locked" aria-live="polite">
-                            <p class="rf-locked__title">🔒 Sorteo</p>
+                            <p class="rf-locked__title"><svg class="rf-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#rf-i-candado"/></svg> Sorteo</p>
                             <p class="rf-locked__value" id="cfg-sorteo-txt">—</p>
                             <p class="rf-locked__note" id="cfg-regla-txt" hidden></p>
                             <p class="rf-locked__note">La fecha del sorteo y con qué juega quedaron fijas al configurar la rifa. Si requiere cambiarlas, pídaselo a Chino PC Master.</p>
@@ -870,7 +875,7 @@
                         <li><strong>Ver</strong> cuánto lleva recaudado y quién falta por pagar.</li>
                         <li><strong>Crear</strong> la imagen y el mensaje para enviar a sus contactos.</li>
                     </ul>
-                    <p class="rf-wz-note">🔒 Este enlace es solo para usted. A los compradores envíeles la imagen y el mensaje, no el enlace.</p>
+                    <p class="rf-wz-note"><svg class="rf-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#rf-i-candado"/></svg> Este enlace es solo para usted. A los compradores envíeles la imagen y el mensaje, no el enlace.</p>
                 </div>
 
                 <div class="rf-wz-pane" data-wz="1" hidden>
@@ -897,11 +902,11 @@
                     <label class="rifa-field"><span class="rifa-field__label">Precio de cada número</span><input type="text" id="wz-precio" class="rifa-input rifa-input-precio" inputmode="numeric" placeholder="₡1000" /></label>
                     <p class="rf-wz-note">¿Da un precio especial por varios números? Lo pone después en Ajustes.</p>
                     <div class="rf-warn" id="wz-sorteo-warn" role="note">
-                        <strong>⚠️ Revise bien antes de seguir</strong>
+                        <strong><svg class="rf-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#rf-i-aviso"/></svg> Revise bien antes de seguir</strong>
                         <p>La fecha del sorteo y con qué juega <strong>no se pueden cambiar después</strong> desde su rifa. Si luego requiere cambiarlas, tendrá que pedírselo a Chino PC Master.</p>
                     </div>
                     <div class="rf-locked" id="wz-sorteo-locked" hidden>
-                        <p class="rf-locked__title">🔒 Sorteo</p>
+                        <p class="rf-locked__title"><svg class="rf-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#rf-i-candado"/></svg> Sorteo</p>
                         <p class="rf-locked__value" id="wz-sorteo-txt">—</p>
                         <p class="rf-locked__note" id="wz-regla-txt" hidden></p>
                         <p class="rf-locked__note">Quedó fijo al configurar la rifa. Si requiere cambiarlo, pídaselo a Chino PC Master.</p>
@@ -950,7 +955,7 @@
                 </div>
 
                 <div class="rf-wz-pane" data-wz="6" hidden>
-                    <h2>¡Su rifa está lista! 🎉</h2>
+                    <h2>¡Su rifa está lista! <svg class="rf-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#rf-i-fiesta"/></svg></h2>
                     <p>Último paso, muy recomendado: deje la rifa en la pantalla de inicio de su teléfono para abrirla con un toque.</p>
                     <div id="wz-install" class="rf-install-steps"></div>
                 </div>
