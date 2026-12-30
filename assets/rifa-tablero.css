@@ -402,6 +402,31 @@ body.cpm-rifa-standalone .auth-message.error::before { --dibujo: url("data:image
 body.cpm-rifa-standalone .auth-message__close { width: 44px; height: 44px; margin: -8px -4px -8px 0; background: none; }
 body.cpm-rifa-standalone .auth-message__close:focus-visible { outline: 2px solid #0ff; }
 
+/* En celular el aviso va arriba: no tapa los botones de la hoja ni la barra */
+@media (max-width: 768px) {
+  body.cpm-rifa-standalone .auth-message,
+  body.cpm-rifa-standalone.rf-has-selbar .auth-message { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
+}
+body.cpm-rifa-standalone .auth-message .rf-aviso-deshacer { flex: none; min-width: 44px; min-height: 44px; margin: -8px 0; padding: 0 12px; border: 1px solid rgba(255, 255, 255, .38); border-radius: 10px; background: none; color: #fff; font: 700 .9rem Inter, sans-serif; cursor: pointer; }
+body.cpm-rifa-standalone .auth-message .rf-aviso-deshacer:focus-visible { outline: 2px solid #0ff; outline-offset: 2px; }
+
+/* Hoja: quitar de un cambio y cómo pagó */
+#rifa-app .rf-sheet-current .rf-wz-note { margin: 0 0 8px; }
+#rifa-app .rf-sheet-current div > span { flex: 1; min-width: 0; }
+#rifa-app .rf-quitar { flex: none; align-self: center; justify-content: center; }
+#rifa-app .rf-pregunta { margin: 0; color: var(--tx); font-weight: 600; font-size: .95rem; }
+#rifa-app .rf-vender small { display: block; font: 400 .8rem/1.35 Inter, sans-serif; color: var(--tx); text-transform: none; letter-spacing: 0; }
+
+/* Vendedor: bienvenida y resumen */
+#rifa-app .rf-bienvenida { max-width: 646px; margin: 0 0 12px; text-align: left; }
+#rifa-app .rf-bienvenida[hidden] { display: none; }
+#rifa-app .rf-bienvenida h3 { margin: 0 0 6px; }
+#rifa-app .rf-bienvenida :is(ol, p) { margin: 0 0 8px; color: var(--tx); font-size: .9rem; line-height: 1.45; }
+#rifa-app .rf-bienvenida ol { padding-left: 20px; }
+#rifa-app .rf-bienvenida .rifa-btn { min-height: 44px; margin: 0; }
+#rifa-app #rf-sold-grupo { display: block; font-size: .8125rem; color: var(--so2); }
+#rifa-app #rf-sold-grupo[hidden] { display: none; }
+
 /* ---------- 13. Asistente ---------- */
 #rifa-app .rf-wizard { background: rgba(12, 17, 20, .96); }
 #rifa-app .rf-wizard__box { border-color: var(--ln); background: var(--g1); box-shadow: none; }
@@ -518,7 +543,8 @@ body.cpm-rifa-standalone .auth-message__close:focus-visible { outline: 2px solid
     border-top: 1px solid var(--ln);
   }
   #rifa-app .rf-tabs::before { display: none; }
-  #rifa-app .rf-tab { flex: 1 1 auto; gap: 4px; min-width: 44px; min-height: 56px; padding: 4px 0; border-radius: 8px; font-size: .72rem; }
+  /* Ancho según el texto; con letra grande el tope evita que se encimen */
+  #rifa-app .rf-tab { flex: 1 1 auto; gap: 4px; min-width: 44px; min-height: 56px; padding: 4px 0; border-radius: 8px; font-size: min(.72rem, 3.6vw, 13px); }
   #rifa-app .rf-tab svg { width: 23px; height: 23px; }
   #rifa-app .rf-tab.is-active { background: none; color: var(--cy); }
 
@@ -575,17 +601,129 @@ body.cpm-rifa-standalone .auth-message__close:focus-visible { outline: 2px solid
   #rifa-app #rifa-archived-table td:nth-child(6)::before { content: "Acciones"; }
 }
 @media (max-width: 420px) {
-  #rifa-app .rf-tabs--equipo .rf-tab { font-size: .64rem; }
+  #rifa-app .rf-tabs--equipo .rf-tab { min-width: 0; font-size: min(.72rem, 3.6vw, 11.6px); }
 }
 @media (max-width: 400px) {
   #rifa-app .rf-top__brand { display: none; }
 }
 
-/* ---------- 18. Movimiento ---------- */
+/* ---------- 18. Ajustes de facilidad de uso ---------- */
+#rifa-app .rifa-input::placeholder { color: var(--so); opacity: 1; }
+#rifa-app .rf-radio-card small { color: var(--so2); }
+#rifa-app .rifa-input[aria-invalid="true"] { border-color: var(--fa); }
+#rifa-app .rf-modal__box:focus, .rifa-banner-result__title:focus, #rifa-app .rf-wz-pane h2:focus, #rifa-app .rifa-new-result:focus { outline: none; }
+
+/* Compartir: secciones plegadas */
+#rifa-app :is(#rf-diseno-det, #rf-msg-det) > summary { display: list-item; align-content: center; min-height: 48px; cursor: pointer; }
+#rifa-app :is(#rf-diseno-det, #rf-msg-det)[hidden] { display: none; }
+#rifa-app #rf-diseno-det > .rf-advanced__body { padding: 10px; }
+#rifa-app #rf-parte { margin-top: 10px; }
+
+/* Editor de la imagen: la vista previa siempre a la vista.
+   `main` y `#main-content` recortan a lo ancho y eso anulaba la posición fija. */
+body.cpm-rifa-standalone:has([data-adpanel="compartir"]:not([hidden]) #rf-diseno-det[open]) :is(main, #main-content) { overflow: visible; overflow-x: clip; }
+#rifa-app .rf-ver-grande { display: none; }
+#rifa-app .rf-share.is-editor { grid-template-columns: minmax(0, 1fr); }
+#rifa-app .rf-share__preview.is-editando { scroll-margin-top: 6px; }
+@media (min-width: 769px) {
+  #rifa-app .is-editor > .rf-share__image {
+    display: grid;
+    grid-template-columns: minmax(0, min(456px, 42%)) minmax(0, 1fr);
+    grid-template-rows: repeat(3, auto) 1fr;
+    gap: 0 20px;
+    scroll-margin-top: 12px;
+  }
+  #rifa-app .is-editor > .rf-share__image > * { grid-column: 2; min-width: 0; }
+  #rifa-app .is-editor > .rf-share__image > :is(h3, .rf-card__sub) { grid-column: 1 / -1; }
+  #rifa-app .is-editor > .rf-share__image > .rf-share__preview { grid-column: 1; grid-row: 3 / 5; align-self: start; top: 12px; }
+  #rifa-app .is-editor > .rf-share__image > #rf-diseno-det { align-self: start; margin-top: 0; }
+}
+@media (max-width: 768px) {
+  #rifa-app .rf-share__preview.is-editando { top: 0; justify-content: flex-start; scroll-margin-top: 0; }
+  #rifa-app .is-editando .rf-ver-grande {
+    display: block;
+    position: absolute;
+    right: 8px;
+    bottom: 10px;
+    width: 96px;
+    min-height: 48px;
+    padding: 6px;
+    font-size: .8rem;
+    line-height: 1.2;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 340px) {
+  #rifa-app .is-editando .rf-ver-grande { right: 4px; width: 60px; padding: 4px 2px; font-size: .75rem; }
+}
+
+@media (min-width: 769px) and (max-width: 1100px) {
+  #rifa-app .is-editor .rf-size { grid-template-columns: minmax(0, 1fr) 2.6rem; }
+  #rifa-app .is-editor .rf-size__label { grid-column: 1 / -1; }
+}
+
+/* Ventana de la imagen */
+.rifa-banner-result__title { margin: 0; color: #fff; text-transform: none; font: 800 1.15rem/1.3 Orbitron, sans-serif; text-align: center; }
+
+/* Sorteo: botones del ganador */
+#rifa-app .rifa-rng-winners .rf-anuncio { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#rifa-app .rf-anuncio .rifa-btn { flex: 1 1 12rem; }
+
+/* Equipo: «Agregar vendedor» plegado */
+#rifa-app .rf-vend-nuevo > summary { display: inline-flex; align-items: center; justify-content: center; list-style: none; margin-bottom: 12px; cursor: pointer; }
+#rifa-app .rf-vend-nuevo > summary::-webkit-details-marker { display: none; }
+#rifa-app .rf-vend-nuevo > summary::before { content: "+"; margin-right: 8px; }
+#rifa-app .rf-vend-nuevo[open] > summary::before { content: "−"; }
+
+/* Asistente */
+#rifa-app .rf-wz-fijo { margin: 0 0 10px; }
+
+/* Administración: rifa creada */
+#rifa-app .rifa-new-form.is-creada > :not(#rifa-new-result) { display: none; }
+#rifa-app .rifa-new-result { word-break: normal; overflow-wrap: break-word; }
+#rifa-app .rifa-new-result code { overflow-wrap: anywhere; }
+#rifa-app .rf-creada { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; word-break: normal; }
+#rifa-app .rf-creada .rifa-btn { display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
+#rifa-app .rf-copiar { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+
+/* Falla al cargar */
+#rifa-app.rifa-init-error .rifa-splash { flex-direction: column; gap: 18px; }
+
+/* Letra grande: que todo baje de línea */
+#rifa-app :is(.rf-partes .rifa-btn, .rf-theme__name, .rf-seg button) { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+#rifa-app .rf-partes { grid-template-columns: repeat(auto-fill, minmax(max(5.2rem, calc((100% - 12px) / 3)), 1fr)); }
+#rifa-app #rf-themes { grid-template-columns: repeat(auto-fill, minmax(max(3.8rem, calc((100% - 24px) / 4)), 1fr)); }
+#rifa-app :is(#wz-premios-n, .rf-seg--auto) { display: flex; flex-wrap: wrap; }
+#rifa-app :is(#wz-premios-n, .rf-seg--auto) button { flex: 1 1 auto; overflow-wrap: normal; }
+
+/* Cuadrícula: 10 columnas (5 en el teléfono) mientras quepan las cifras */
+#rifa-app .rf-grid { grid-template-columns: repeat(auto-fill, minmax(max(3.15rem, calc((100% - 72px) / 10)), 1fr)); }
+#rifa-app .rf-num { min-width: 0; }
+@media (min-width: 769px) and (max-width: 1023px) {
+  #rifa-app .rf-grid { grid-template-columns: repeat(auto-fill, minmax(max(3.15rem, calc((100% - 54px) / 10)), 1fr)); }
+}
+@media (max-width: 768px) {
+  #rifa-app .rf-grid { grid-template-columns: repeat(auto-fill, minmax(max(3.15rem, calc((100% - 32px) / 5)), 1fr)); }
+}
+
+/* Barra flotante en dos filas si no cabe (rem sigue el tamaño de letra) */
+#rifa-app .rf-selbar { container-type: inline-size; flex-wrap: wrap; }
+@container (max-width: 19rem) {
+  #rifa-app .rf-selbar__info { order: -1; flex-basis: 100%; }
+  #rifa-app #rf-selbar-go { margin-left: auto; }
+}
+body.rf-has-selbar #rifa-app .rf-grid { margin-bottom: max(96px, 9rem); }
+/* «Números» entra sin desplazarse: así la barra, que vive dentro, sigue flotando */
+#rifa-app .rifa-adpanel[data-adpanel="numeros"].is-active { animation-name: rft-fundido; }
+@keyframes rft-fundido { from { opacity: 0; } }
+
+/* ---------- 19. Movimiento ---------- */
 @keyframes rft-panel { from { opacity: 0; transform: translateY(8px); } }
 @keyframes rft-hoja { from { opacity: 0; transform: translateY(40px); } }
 @keyframes rft-encender { from { filter: brightness(2.2); } }
 @media (prefers-reduced-motion: reduce) {
   #rifa-app :is(.rifa-adpanel.is-active, .rf-modal__box, .rf-hito__num, .rf-num.is-nuevo) { animation: none; }
-  #rifa-app .rf-mapa i { transition: none; }
+  #rifa-app .rf-mapa i, #rifa-app .rifa-splash { transition: none; }
+  #rifa-app .rf-selbar, #rifa-app .rifa-adpanel[data-adpanel="numeros"].is-active { animation: none; }
 }

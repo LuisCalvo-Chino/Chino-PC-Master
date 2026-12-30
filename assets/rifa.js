@@ -78,6 +78,10 @@
     /* Guardado de números */
     let guardando = false;
     let pendiente = null; // última petición sin confirmar: { firma, op }
+    let ultimoCambio = null; // para «Deshacer»: { hash, nums, antes, revs }
+    let hashAbierto = ""; // enlace de la rifa abierta (botón Atrás)
+    let nivelVisto = 0; // capas anotadas en el historial
+    let bienvenidaVista = false;
     const opsSinConfirmar = new Set();
     let hoja = null; // hoja del número: { modo, nums, vistas, mixta, choque, deBarra }
     let borrador = null; // datos del comprador mientras elige otro número
@@ -259,16 +263,16 @@
     function validateFechaModalidad(modalidad, fechaIso) {
         const mod = String(modalidad || "").trim();
         const f = String(fechaIso || "").trim().slice(0, 10);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) return "Fecha inválida (usa el selector de fecha).";
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) return "Fecha inválida.";
         const [y, m, d] = f.split("-").map(Number);
         const dt = new Date(y, m - 1, d);
         if (Number.isNaN(dt.getTime())) return "Fecha inválida.";
         const day = dt.getDay();
         if (mod === "Chances" && day !== 2 && day !== 5) {
-            return "Chances solo permite martes o viernes (sorteo 7:30 p.m.).";
+            return "Chances juega solo martes y viernes.";
         }
         if (mod === "Loteria Nacional" && day !== 0) {
-            return "Lotería Nacional solo permite domingos (sorteo 7:30 p.m.).";
+            return "La Lotería Nacional juega solo domingos.";
         }
         return "";
     }
@@ -276,7 +280,7 @@
     function fechaHint(modalidad) {
         if (modalidad === "Chances") return "Debe ser martes o viernes · 7:30 p.m.";
         if (modalidad === "Loteria Nacional") return "Debe ser domingo · 7:30 p.m.";
-        return "Cualquier fecha (sorteo con RNG en la app).";
+        return "Cualquier fecha: la app saca el ganador.";
     }
 
     function formatColonPrice(value) {
@@ -444,6 +448,30 @@
         });
     }
 
+    /** Solo lo que viene del servidor o de la conexión se muestra tal cual; lo demás queda en consola. */
+    function mensajeError(e) {
+        if (e?.code || e?.tipo) return e.message;
+        console.error(e);
+        return "No se pudo completar. Intente de nuevo.";
+    }
+
+    /** Espera a que dejen de teclear; Enter busca de una vez. */
+    function alEscribir(input, fn, conEspera = () => true) {
+        if (!input) return;
+        let t = 0;
+        input.addEventListener("input", () => {
+            clearTimeout(t);
+            const gen = generacion;
+            if (!conEspera()) return fn();
+            t = setTimeout(() => gen === generacion && fn(), 150);
+        });
+        input.addEventListener("keydown", (ev) => {
+            if (ev.key !== "Enter") return;
+            clearTimeout(t);
+            fn();
+        });
+    }
+
     function finalizeSplash(ok) {
         const app = $("rifa-app");
         const splash = $("rifa-splash");
@@ -473,7 +501,14 @@
             const match = p.getAttribute("data-hub-pane") === view;
             p.hidden = !match;
         });
+        if (view === "nuevo") quitarCreada();
         if (view === "lista") void loadProjectsTable();
+    }
+
+    /** «+ Nuevo» siempre empieza con el formulario. */
+    function quitarCreada() {
+        $("rifa-new-form")?.classList.remove("is-creada");
+        if ($("rifa-new-result")) $("rifa-new-result").hidden = true;
     }
 
     function showHubList(view) {
@@ -658,13 +693,13 @@
                         <td>
                             <div class="rifa-link-actions">
                                 <a class="rifa-icon-btn rifa-icon-btn--primary" href="${escapeAttr(link)}" target="_blank" rel="noopener noreferrer" data-external="1" title="Abrir la rifa en otra pestaña" aria-label="Abrir rifa">${ICON_OPEN}</a>
-                                <button type="button" class="rifa-icon-btn" data-copy-link="${escapeAttr(link)}" title="Copiar link" aria-label="Copiar link">${ICON_COPY}</button>
+                                <button type="button" class="rifa-btn rifa-btn--sm rf-copiar" data-copy-link="${escapeAttr(link)}">${ICON_COPY} Copiar link</button>
                             </div>
                         </td>
                         <td>
                             <div class="rifa-link-actions">
                                 <button type="button" class="rifa-icon-btn rifa-icon-btn--warn" data-archive-id="${escapeAttr(p.project_id)}" title="Archivar ahora" aria-label="Archivar">${ICON_ARCHIVE}</button>
-                                <button type="button" class="rifa-icon-btn rifa-icon-btn--danger" data-del-id="${escapeAttr(p.project_id)}" title="Eliminar permanentemente" aria-label="Eliminar">${ICON_TRASH}</button>
+                                ${hubArchiveSupported ? "" : `<button type="button" class="rifa-icon-btn rifa-icon-btn--danger" data-del-id="${escapeAttr(p.project_id)}" title="Eliminar permanentemente" aria-label="Eliminar">${ICON_TRASH}</button>`}
                             </div>
                         </td>`;
                     tbody.appendChild(tr);
@@ -973,19 +1008,22 @@
                 const box = $("rifa-new-result");
                 if (box) {
                     box.hidden = false;
-                    box.innerHTML = `Proyecto creado. ${escapeHtml(tipoTxt + archivoTxt)}<br/>Link para quien organiza:<br/><code class="rifa-admin-link-text">${escapeHtml(link)}</code>
-                        <div class="rifa-link-actions rifa-mt">
-                            <a class="rifa-icon-btn rifa-icon-btn--primary" href="${escapeAttr(link)}" target="_blank" rel="noopener noreferrer" data-external="1" title="Abrir la rifa" aria-label="Abrir la rifa">${ICON_OPEN}</a>
-                            <button type="button" class="rifa-icon-btn" data-copy-link="${escapeAttr(link)}" title="Copiar link" aria-label="Copiar link">${ICON_COPY}</button>
-                            <a class="rifa-btn rifa-btn--sm rifa-btn--primary" href="${escapeAttr(waUrl("", envio))}" target="_blank" rel="noopener noreferrer" data-external="1">Enviar por WhatsApp</a>
+                    box.innerHTML = `<strong>Rifa creada.</strong> ${escapeHtml(tipoTxt + archivoTxt)}<br/>Link para quien organiza:<br/><code class="rifa-admin-link-text">${escapeHtml(link)}</code>
+                        <div class="rf-creada">
+                            <a class="rifa-btn rifa-btn--primary" href="${escapeAttr(waUrl("", envio))}" target="_blank" rel="noopener noreferrer" data-external="1">Enviar por WhatsApp</a>
+                            <button type="button" class="rifa-btn" data-copy-link="${escapeAttr(link)}">${ICON_COPY} Copiar link</button>
+                            <a class="rifa-btn" href="${escapeAttr(link)}" target="_blank" rel="noopener noreferrer" data-external="1">Abrir la rifa</a>
+                            <button type="button" class="rifa-btn" data-crear-otra>Crear otra</button>
+                            <button type="button" class="rifa-btn" data-ir-lista>Ir a la lista</button>
                         </div>`;
+                    $("rifa-new-form").classList.add("is-creada");
+                    quitarAviso(); // un aviso anterior taparía la tarjeta
+                    box.focus();
                 }
                 if (payload.tipo === "grupal" && tipo !== "grupal") {
                     showMessage("La rifa se creó como individual: el Apps Script publicado todavía no admite rifas grupales.", "error");
                 } else if (payload.cantidad_numeros === 1000 && !mil) {
                     showMessage("La rifa se creó con 100 números: el Apps Script publicado todavía no admite 1 000.", "error");
-                } else {
-                    showMessage("Rifa creada correctamente.", "success");
                 }
                 $("rifa-new-form").reset();
                 pintarPreciosNueva();
@@ -1095,12 +1133,18 @@
                 return;
             }
 
+            const nombreDe = (id) => {
+                const p = findP(id);
+                const otro = p.nombre_display && p.nombre_display !== p.sheet_name ? ` (${p.nombre_display})` : "";
+                return `«${p.sheet_name || id}»${otro}`;
+            };
+
             const archiveBtn = ev.target.closest("[data-archive-id]");
             if (archiveBtn) {
                 const id = archiveBtn.getAttribute("data-archive-id");
                 if (
                     !confirm(
-                        "¿Archivar esta rifa ahora?\nSu link deja de funcionar. Los números se conservan y la podrás reactivar o eliminar desde «Archivadas»."
+                        `¿Archivar ${nombreDe(id)} ahora?\nSu link deja de funcionar. Los números se conservan y la podrás reactivar o eliminar desde «Archivadas».`
                     )
                 ) {
                     return;
@@ -1124,7 +1168,7 @@
                 const id = delBtn.getAttribute("data-del-id");
                 if (
                     !confirm(
-                        "¿Eliminar esta rifa de forma permanente?\nSe borrará la fila en Proyectos y la hoja de números. Esta acción no se puede deshacer."
+                        `¿Eliminar ${nombreDe(id)} de forma permanente?\nSe borrará la fila en Proyectos y la hoja de números. Esta acción no se puede deshacer.`
                     )
                 ) {
                     return;
@@ -1147,6 +1191,12 @@
         $("rifa-archived-tbody")?.addEventListener("click", onTableClick);
 
         $("rifa-new-result")?.addEventListener("click", async (ev) => {
+            if (ev.target.closest("[data-crear-otra]")) {
+                quitarCreada();
+                $("rifa-new-sheet").focus();
+                return;
+            }
+            if (ev.target.closest("[data-ir-lista]")) return showHubPane("lista");
             const copyBtn = ev.target.closest("[data-copy-link]");
             if (!copyBtn) return;
             ev.preventDefault();
@@ -1192,15 +1242,15 @@
                 tr.innerHTML = `
                 <td>${n}</td>
                 <td>
-                    <select class="rifa-input rifa-lista-estado" data-num="${n}">
+                    <select class="rifa-input rifa-lista-estado" data-num="${n}" aria-label="Estado del ${n}">
                         <option value="Disponible">Disponible</option>
                         <option value="Reservado">Reservado</option>
                         <option value="Pagado">Pagado</option>
                     </select>
                 </td>
-                <td><input type="text" class="rifa-input rifa-lista-nombre" data-num="${n}" /></td>
-                <td><input type="text" class="rifa-input rifa-lista-tel" data-num="${n}" /></td>
-                <td><input type="text" class="rifa-input rifa-lista-contacto" data-num="${n}" /></td>
+                <td><input type="text" class="rifa-input rifa-lista-nombre" data-num="${n}" aria-label="Nombre del ${n}" /></td>
+                <td><input type="text" class="rifa-input rifa-lista-tel" data-num="${n}" aria-label="Teléfono del ${n}" /></td>
+                <td><input type="text" class="rifa-input rifa-lista-contacto" data-num="${n}" aria-label="Nota del ${n}" /></td>
             `;
                 tbody.appendChild(tr);
             }
@@ -1261,7 +1311,7 @@
             showMessage("Lista guardada.", "success");
         } catch (e) {
             if (e.code !== "CONFLICTO") {
-                showMessage(e.message || String(e), "error");
+                showMessage(mensajeError(e), "error");
                 return;
             }
             const choques = (e.data?.conflictos || []).map(numTxt);
@@ -1619,8 +1669,13 @@
     const VENDIDOS_EJEMPLO = new Set(["04", "17", "23", "38", "46", "52", "69", "75", "81", "90"]);
 
     function vistaConEjemplo() {
-        const editando = parteElegida === "numeros" || $("rf-banner-advanced").open;
+        const editando = $("rf-diseno-det").open && (parteElegida === "numeros" || $("rf-banner-advanced").open);
         return editando && !esVendedor() && !esMil() && libresImagen() === totalNumeros();
+    }
+
+    /** El editor de la imagen está abierto: la vista previa acompaña a los controles. */
+    function editandoImagen() {
+        return $("rf-diseno-det").open && !esVendedor();
     }
 
     function refreshBannerPreview() {
@@ -1632,12 +1687,13 @@
             stage,
             () => {
                 const caja = $("rf-share-preview");
-                const movil = window.innerWidth <= 900;
-                // Mientras edita, la imagen se encoge y queda fija para que quepan los controles
-                const editando = (!!parteElegida || $("rf-banner-advanced").open) && !esVendedor();
+                const movil = window.innerWidth <= 768;
+                // Mientras edita, la imagen queda fija: al lado de los controles en la computadora, arriba en el celular
+                const editando = editandoImagen();
                 caja.classList.toggle("is-editando", editando);
-                const altoMax = editando ? Math.min(movil ? 300 : 460, window.innerHeight * (movil ? 0.4 : 0.52)) : movil ? 400 : 640;
-                const escala = Math.max(0.1, Math.min(0.32, (caja.clientWidth - 22) / 1080, altoMax / 1920));
+                caja.closest(".rf-share").classList.toggle("is-editor", editando);
+                const altoMax = !editando ? (window.innerWidth <= 900 ? 400 : 640) : movil ? Math.min(300, window.innerHeight * 0.4) : window.innerHeight - 60;
+                const escala = Math.max(0.1, Math.min(editando ? 0.4 : 0.32, (caja.clientWidth - 22) / 1080, altoMax / 1920));
                 return { b: diseno, ancho: Math.round(1080 * escala), p: vistaConEjemplo() ? Object.assign({ ejemplo: true }, project) : project };
             },
             (r) => {
@@ -1880,9 +1936,14 @@
         pintarParte();
         refreshBannerPreview();
         if (!id) return;
+        $("rf-diseno-det").open = true;
         const quieto = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        $("rf-share-preview").scrollIntoView({ block: "start", behavior: quieto ? "auto" : "smooth" });
-        if (!desdeImagen) $("rf-parte").focus({ preventScroll: true });
+        const movil = window.innerWidth <= 768;
+        // En el celular el editor queda justo debajo de la imagen fija; en la computadora, a su lado
+        const panel = $("rf-parte");
+        panel.style.scrollMarginTop = movil ? `${Math.min(300, window.innerHeight * 0.4) + 36}px` : "16px";
+        panel.scrollIntoView({ block: movil ? "start" : "nearest", behavior: quieto ? "auto" : "smooth" });
+        if (!desdeImagen) panel.focus({ preventScroll: true });
     }
 
     /** Un cambio hecho con los controles de la parte elegida. */
@@ -1993,6 +2054,7 @@
         el.textContent = texto;
         el.classList.toggle("is-error", !!conError);
         $("rf-diseno-reintentar").hidden = !conError;
+        if (conError) $("rf-diseno-det").open = true;
     }
 
     function disenoPendiente() {
@@ -2042,7 +2104,7 @@
         }).catch(() => {});
     }
 
-    async function uploadImageToImgBB(file) {
+    async function subirAImgBB(file) {
         const key =
             (typeof window !== "undefined" && window.CPM_IMGBB_API_KEY) ||
             "b0c1f3375bcac127ec096aa006f93b52";
@@ -2057,6 +2119,16 @@
             throw new Error(json?.error?.message || "No se pudo subir la imagen a ImgBB.");
         }
         return json.data.url;
+    }
+
+    /** Con un mensaje que sirve para seguir; el detalle queda en consola. */
+    async function uploadImageToImgBB(file) {
+        try {
+            return await subirAImgBB(file);
+        } catch (e) {
+            console.error(e);
+            throw Object.assign(new Error("No se pudo subir la imagen. Revise su internet o pruebe con otra foto."), { tipo: "imagen" });
+        }
     }
 
     /** En móvil el <a download> con data: URL no guarda nada: se usa overlay + Web Share. */
@@ -2107,9 +2179,11 @@
     function closeBannerResult() {
         const prev = $("rifa-banner-result");
         if (!prev) return;
+        const abridor = prev.abridor;
         const url = prev.getAttribute("data-object-url");
         if (url) URL.revokeObjectURL(url);
         prev.remove();
+        enfocar(abridor);
     }
 
     /** El portapapeles solo acepta PNG: se convierte la imagen ya mostrada. */
@@ -2141,8 +2215,9 @@
      * abre el menú de compartir justo después de un toque, nunca al terminar una espera.
      * Con `text` se ofrece además compartir o copiar el mensaje.
      */
-    function openBannerResult(blob, filename, text) {
+    function openBannerResult(blob, filename, text, abridor = document.activeElement) {
         closeBannerResult();
+        quitarAviso();
         const url = URL.createObjectURL(blob);
         const p = plataforma();
         const conMensaje = !!(text && text.trim());
@@ -2169,10 +2244,11 @@
         const pegar = /Mac/i.test(navigator.userAgent || "") ? "⌘ + V" : "Ctrl + V";
 
         let hint;
+        const enviarYa = !porPasos && conMensaje && canShareFile;
         if (porPasos) {
             hint = `Para que salgan en un solo mensaje, con el texto debajo de la imagen:<br /><strong>1.</strong> Copie la imagen y péguela en el chat de WhatsApp (${pegar}). No la envíe todavía.<br /><strong>2.</strong> Vuelva aquí, copie el mensaje, péguelo en el espacio de texto que aparece con la imagen y envíe.`;
         } else if (conMensaje && canShareFile) {
-            hint = "Toque <strong>Compartir imagen y mensaje</strong> y elija WhatsApp u otra app. El mensaje queda copiado: si la app solo toma la imagen, péguelo en el chat.";
+            hint = `Toque <strong>«${movil ? "Enviar ahora" : "Compartir imagen y mensaje"}»</strong> y elija WhatsApp u otra app. El mensaje también queda copiado: si solo llega la imagen, péguelo en el chat.`;
         } else if (conMensaje) {
             hint = "Guarde la imagen y copie el mensaje. Luego adjunte la imagen en el chat y pegue el mensaje.";
         } else if (guardarPorMenu) {
@@ -2180,7 +2256,7 @@
         } else {
             hint = "Imagen lista para guardar o compartir.";
         }
-        if (movil) hint += " También puede mantener presionada la imagen para guardarla.";
+        if (movil && !enviarYa) hint += " También puede mantener presionada la imagen para guardarla.";
 
         const botones = [];
         if (porPasos) {
@@ -2189,7 +2265,7 @@
         } else if (canShareFile) {
             botones.push(
                 conMensaje
-                    ? '<button type="button" class="rifa-btn rifa-btn--primary" data-act="share-both">Compartir imagen y mensaje</button>'
+                    ? '<button type="button" class="rifa-btn rifa-btn--primary" data-act="share-both"' + (movil ? ' aria-label="Enviar ahora: compartir imagen y mensaje">Enviar ahora' : ">Compartir imagen y mensaje") + "</button>"
                     : '<button type="button" class="rifa-btn rifa-btn--primary" data-act="share">Compartir imagen</button>'
             );
         }
@@ -2207,7 +2283,8 @@
         ov.className = "rifa-banner-result";
         ov.setAttribute("data-object-url", url);
         ov.innerHTML = `
-            <div class="rifa-banner-result__box" role="dialog" aria-modal="true" aria-label="Imagen de la rifa">
+            <div class="rifa-banner-result__box" role="dialog" aria-modal="true" aria-labelledby="rifa-banner-titulo">
+                <h2 class="rifa-banner-result__title" id="rifa-banner-titulo" tabindex="-1">Su imagen está lista</h2>
                 <p class="rifa-banner-result__hint">${hint}</p>
                 <div class="rifa-banner-result__imgwrap">
                     <img class="rifa-banner-result__img" alt="Imagen de la rifa" src="${escapeAttr(url)}" />
@@ -2288,7 +2365,11 @@
             }
         });
 
+        ov.abridor = abridor;
         document.body.appendChild(ov);
+        const primero = window.matchMedia("(min-width: 769px)").matches && ov.querySelector("[data-act]");
+        (primero || ov.querySelector("#rifa-banner-titulo")).focus({ preventScroll: true });
+        anotarCapas();
     }
 
     function nombreArchivoImagen() {
@@ -2964,7 +3045,7 @@
 
     /** Dibuja el afiche a 1080×1920 y lo devuelve como JPG. */
     async function generarBannerBlob() {
-        if (bannerBusy) throw new Error("La imagen ya se está generando.");
+        if (bannerBusy) throw Object.assign(new Error("La imagen se está creando. Espere un momento."), { tipo: "imagen" });
         bannerBusy = true;
         const buttons = Array.from(document.querySelectorAll('[data-share-act="both"], [data-share-act="download"]'));
         buttons.forEach((btn) => (btn.disabled = true));
@@ -2981,19 +3062,30 @@
         }
     }
 
+    /** La imagen completa, tal como se comparte, en la misma ventana de siempre. */
+    async function verImagenGrande() {
+        const abridor = document.activeElement;
+        try {
+            openBannerResult(await generarBannerBlob(), nombreArchivoImagen(), "", abridor);
+        } catch (e) {
+            showMessage(mensajeError(e), "error");
+        }
+    }
+
     async function descargarBannerJpg() {
         if (bannerBusy) return;
+        const abridor = document.activeElement;
         try {
             const blob = await generarBannerBlob();
             const filename = nombreArchivoImagen();
             if (isMobileLike()) {
-                openBannerResult(blob, filename);
+                openBannerResult(blob, filename, "", abridor);
             } else {
                 downloadBlob(blob, filename);
                 showMessage("Imagen descargada.", "success");
             }
         } catch (e) {
-            showMessage(e.message || String(e), "error");
+            showMessage(mensajeError(e), "error");
         }
     }
 
@@ -3155,8 +3247,9 @@
         const ul = $("rifa-rng-winners");
         const sorteos = sorteosRifa();
         const varios = (Number(project.cantidad_premios) || 1) > 1;
-        ul.replaceChildren(
-            ...sorteos.map((s) => {
+        const conNumero = sorteos.filter((s) => s.numero);
+        const reciente = conNumero.reduce((u, s) => (!u || String(s.fecha) >= String(u.fecha) ? s : u), null);
+        const items = sorteos.map((s) => {
                 const li = crear("li");
                 if (s.numero) li.append(crear("strong", "", numTxt(s.numero)));
                 if (s.nombre) li.append(document.createTextNode(s.nombre));
@@ -3169,9 +3262,33 @@
                 }
                 const n = Number(s.cantidad) || 0;
                 li.append(crear("span", "", [fechaSorteoHecho(s.fecha), cuantosNumeros(n, "Participó", "Participaron")].filter(Boolean).join(" · ")));
+                if (s.numero && !esVendedor()) li.append(accionesGanador(s, varios, s === reciente));
                 return li;
-            })
+        });
+        // Solo si cambia: así no se pierde el foco en cada actualización
+        if (ul.innerHTML !== items.map((li) => li.outerHTML).join("")) ul.replaceChildren(...items);
+    }
+
+    /** Anunciar, escribirle al ganador y copiar. El anuncio lleva solo el primer nombre. */
+    function accionesGanador(s, varios, principal) {
+        const n = numTxt(s.numero);
+        const info = datos[n] || {};
+        const nombre = String(s.nombre || info.nombre || "").trim().split(/\s+/)[0];
+        const premio = s.premio_texto ? ` Premio: ${s.premio_texto}.` : "";
+        const cual = varios ? `¡Ganador del ${ORDINAL_PREMIO[s.premio]} premio` : "¡Ya hay ganador";
+        const anuncio = `🎉 ${cual} en la rifa «${tituloRifa()}»! Salió el ${n}${nombre ? ": " + nombre : ""}.${premio} ¡Gracias por apoyar!`;
+        const caja = crear("div", "rf-anuncio");
+        caja.append(
+            boton("Anunciar al ganador", "rifa-btn" + (principal ? " rifa-btn--primary" : ""), () => window.open(waUrl("", anuncio), "_blank", "noopener"))
         );
+        const tel = telefonoWa(info.telefono);
+        caja.dataset.clave = `${tel} ${anuncio}`; // si cambia el teléfono, se repinta
+        if (tel) {
+            const texto = `¡Hola${nombre ? " " + nombre : ""}! 🎉 Su número ${n} ganó en la rifa «${tituloRifa()}».${premio} ¡Felicidades!`;
+            caja.append(boton(nombre ? `Escribirle a ${nombre}` : "Escribirle al ganador", "rifa-btn", () => window.open(waUrl(tel, texto), "_blank", "noopener")));
+        }
+        caja.append(boton("Copiar anuncio", "rf-linkbtn", () => void copiarTexto(anuncio, "Anuncio copiado. Péguelo en el chat o grupo.")));
+        return caja;
     }
 
     /** Repinta el panel. Durante el giro no, para no adelantar el resultado. */
@@ -3349,6 +3466,8 @@
         let posibles = pagados.filter((n) => !ganados.has(n));
         if (!posibles.length) posibles = todosLosNumeros();
         rngBusy = true;
+        // Sin botones de anuncio durante el giro; vuelven al repintar
+        $("rifa-rng-winners").querySelectorAll(".rf-anuncio").forEach((el) => el.remove());
         guardando = true;
         epoca++;
         rngOp = op;
@@ -3403,7 +3522,7 @@
             if (btn.offsetParent) btn.scrollIntoView({ block: "center" });
             consultarPronto();
         } else {
-            showMessage(error?.message || "No se pudo hacer el sorteo.", "error");
+            showMessage(error ? mensajeError(error) : "No se pudo hacer el sorteo.", "error");
         }
     }
 
@@ -3769,8 +3888,12 @@
         const s = countStats();
         updateStatsUI();
         const sold = s.reservado + s.pagado + s.ajeno;
+        // El vendedor ve primero lo suyo; el total del grupo va en línea chica
+        const mios = s.reservado + s.pagado;
         const soldEl = $("rf-sold");
-        if (soldEl) soldEl.textContent = miles(sold);
+        if (soldEl) soldEl.textContent = miles(esVendedor() ? mios : sold);
+        $("rf-sold-mio").textContent = mios === 1 ? "número vendido por usted" : "números vendidos por usted";
+        $("rf-sold-grupo").textContent = `El grupo lleva ${miles(sold)} de ${miles(totalNumeros())}`;
         const total = totalNumeros();
         $("rf-total").textContent = miles(total);
         const p = $("rf-progress-paid");
@@ -3795,9 +3918,50 @@
         $("rf-leyenda-conf").hidden = !avisados;
         $("rf-leyenda-conf").querySelector("strong").textContent = miles(avisados);
         renderSiguiente();
+        pintarBienvenida();
         pintarMapa();
         pintarSorteo();
         programarHito();
+    }
+
+    /* ---------- Bienvenida del vendedor ---------- */
+    function guardarBienvenida() {
+        bienvenidaVista = true;
+        try {
+            localStorage.setItem("cpm_rifa_bienvenida_" + adminHash, "1");
+        } catch (e) {
+            /* sin almacenamiento: se recuerda mientras la página siga abierta */
+        }
+    }
+
+    function bienvenidaLeida() {
+        try {
+            return !!localStorage.getItem("cpm_rifa_bienvenida_" + adminHash);
+        } catch (e) {
+            return false;
+        }
+    }
+
+    /** Hasta «Entendido» o la primera venta. */
+    function pintarBienvenida() {
+        const card = $("rf-bienvenida");
+        if (!card) return;
+        let ver = esVendedor() && !sorteosRifa().length && !bienvenidaVista && !bienvenidaLeida();
+        if (ver) {
+            const s = countStats();
+            if (s.reservado + s.pagado) {
+                guardarBienvenida();
+                ver = false;
+            }
+        }
+        card.hidden = !ver;
+        const cobro = $("rf-bienvenida-cobro");
+        cobro.hidden = !ver || !dineroActivo();
+        cobro.textContent = cobro.hidden
+            ? ""
+            : project.cobro === "vendedor"
+              ? "Usted cobra y luego le entrega el dinero a quien organiza."
+              : "El SINPE le llega a quien organiza. Si le pagan en efectivo, usted lo guarda y lo entrega.";
     }
 
     /* ---------- Siguiente paso: una sola cosa, la primera que aplique ---------- */
@@ -4012,14 +4176,13 @@
             const blob = await canvasToBlob(canvas, "image/jpeg", 0.92);
             if (gen !== generacion) return;
             const sorteo = textoSorteo();
-            showMessage("Imagen lista.", "success");
             openBannerResult(
                 blob,
                 nombreArchivoImagen().replace(/\.jpg$/, "_completa.jpg"),
                 `¡La rifa «${tituloRifa()}» se vendió completa! Gracias por apoyar. 🎉${sorteo ? " " + sorteo + "." : ""}`
             );
         } catch (e) {
-            showMessage(e.message || String(e), "error");
+            showMessage(mensajeError(e), "error");
         } finally {
             if (canvas) canvas.width = canvas.height = 0;
             bannerBusy = false;
@@ -4226,22 +4389,65 @@
         syncHojaDinero();
     }
 
+    function enfocar(el) {
+        if (el?.isConnected && el !== document.body && el.getClientRects().length) el.focus({ preventScroll: true });
+    }
+
     function openModal(id) {
         const m = $(id);
         if (!m) return;
+        if (m.hidden) m.abridor = document.activeElement;
         m.hidden = false;
         document.body.classList.add("rf-modal-open");
         const first = m.querySelector("input:not([type=hidden]):not([hidden]), button");
         if (first && window.matchMedia("(min-width: 769px)").matches) first.focus();
+        // En el teléfono el foco va a la hoja, sin abrir el teclado
+        if (!m.contains(document.activeElement)) {
+            const caja = m.querySelector(".rf-modal__box");
+            caja.tabIndex = -1;
+            caja.focus({ preventScroll: true });
+        }
     }
 
     function closeModal(id) {
         const m = $(id);
         if (!m) return;
+        const estaba = !m.hidden;
         m.hidden = true;
         if (!document.querySelector(".rf-modal:not([hidden]), .rf-wizard:not([hidden])")) {
             document.body.classList.remove("rf-modal-open");
         }
+        if (!estaba) return;
+        // La hoja vuelve a su número; lo demás, a lo que la abrió
+        const num = id === "rf-sheet" && m.dataset.num && $("rifa-numbers-grid").querySelector(`[data-num="${m.dataset.num}"]`);
+        enfocar(num && num.getClientRects().length ? num : m.abridor);
+    }
+
+    /** Lo que está encima: el asistente, una hoja o la ventana de la imagen. */
+    function capaArriba() {
+        if ($("rf-wizard")?.hidden === false) return $("rf-wizard");
+        return Array.from(document.querySelectorAll("#rifa-admin .rf-modal:not([hidden])")).pop() || $("rifa-banner-result");
+    }
+
+    /** Tab no sale de la capa abierta; el aviso flotante sigue al alcance. */
+    function atraparTab(ev) {
+        const capa = $("rifa-admin")?.hidden === false && capaArriba();
+        if (!capa) return;
+        const sel = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex="0"]';
+        const lista = [...capa.querySelectorAll(sel), ...document.querySelectorAll("#auth-message.show button")].filter(
+            (el) =>
+                !el.disabled &&
+                el.tabIndex >= 0 &&
+                (el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : el.getClientRects().length) &&
+                !(el.type === "radio" && !el.checked && capa.querySelector(`input[name="${el.name}"]:checked`))
+        );
+        if (!lista.length) return;
+        const i = lista.indexOf(document.activeElement);
+        // Entre controles seguidos manda el navegador (la fecha tiene varias partes)
+        if (i >= 0 && i !== (ev.shiftKey ? 0 : lista.length - 1) && capa.contains(document.activeElement) && capa.contains(lista[ev.shiftKey ? i - 1 : i + 1])) return;
+        ev.preventDefault();
+        const sig = ev.shiftKey ? (i <= 0 ? lista.length - 1 : i - 1) : (i + 1) % lista.length;
+        lista[sig].focus();
     }
 
     function difiere(a, b) {
@@ -4249,6 +4455,176 @@
         return ["estado", "nombre", "telefono", "contacto", "dinero"].some(
             (k) => (k !== "dinero" || k in a) && String(a[k] || "").trim() !== String(b[k] || "").trim()
         );
+    }
+
+    /* ---------- Avisos ---------- */
+    function quitarAviso() {
+        document.querySelector("#auth-message.show .auth-message__close")?.click();
+    }
+
+    /** Aviso de éxito con «Deshacer» antes de la ×; actúa una sola vez. */
+    function avisoConDeshacer(texto, alDeshacer) {
+        showMessage(texto, "success", 9000);
+        const cerrar = document.querySelector("#auth-message .auth-message__close");
+        if (!cerrar) return;
+        let hecho = false;
+        cerrar.before(
+            boton("Deshacer", "rf-aviso-deshacer", () => {
+                if (hecho) return;
+                hecho = true;
+                quitarAviso();
+                alDeshacer();
+            })
+        );
+    }
+
+    /* ---------- Deshacer ventas y cobros ---------- */
+    /** Solo ventas, cobros y confirmaciones que nadie ha tocado después; nunca liberar ni bajar de «Pagado». */
+    function sePuedeDeshacer() {
+        const u = ultimoCambio;
+        if (!u || u.hash !== adminHash || sorteosRifa().length) return false;
+        const vale = u.nums.every((n) => {
+            const antes = u.antes[n];
+            const d = datos[n];
+            if (!d?.rev || d.rev !== u.revs[n] || bloqueada(d)) return false;
+            if (d.estado !== "Reservado" && d.estado !== "Pagado") return false;
+            if (antes.estado === "Disponible") return true;
+            return antes.estado === "Reservado" && (d.estado === "Pagado" || (antes.dinero || "") !== (d.dinero || ""));
+        });
+        if (!vale || !esVendedor() || !dineroActivo()) return vale;
+        // El servidor no deja que un vendedor deshaga dinero que ya entregó
+        const cobrado = u.nums.filter((n) => datos[n].estado === "Pagado" && datos[n].dinero === "vendedor");
+        return !cobrado.length || sumaPrecios(cobrado) <= (project.vendedor?.cuenta?.por_entregar || 0);
+    }
+
+    function cerrarListo() {
+        if (hoja?.modo !== "listo") return;
+        hoja = null;
+        closeModal("rf-sheet");
+    }
+
+    function textoDeshecho(nums, venta) {
+        const lista = (ns) => elNumeros(ns).toLowerCase();
+        if (venta) return `Deshecho: ${lista(nums)} ${nums.length > 1 ? "están libres" : "está libre"} otra vez.`;
+        const grupos = [
+            [nums.filter((n) => datos[n].estado === "Disponible"), ["quedó libre", "quedaron libres"]],
+            [nums.filter((n) => esPorConfirmar(datos[n])), ["volvió a por confirmar", "volvieron a por confirmar"]],
+            [nums.filter((n) => datos[n].estado === "Reservado" && !esPorConfirmar(datos[n])), ["volvió a apartado", "volvieron a apartado"]]
+        ];
+        const partes = grupos.filter(([ns]) => ns.length).map(([ns, v]) => `${lista(ns)} ${v[ns.length > 1 ? 1 : 0]}`);
+        return `Deshecho: ${partes.join("; ")}.`;
+    }
+
+    /** Devuelve los números a como estaban; si era una venta, quedan marcados para corregirla. */
+    async function deshacerCambio(btn) {
+        const u = ultimoCambio;
+        if (!u) return;
+        if (guardando) {
+            showMessage("Espere un momento, estamos guardando.", "info");
+            return;
+        }
+        const yaNo = () => {
+            ultimoCambio = null;
+            cerrarListo();
+            refrescarVistas();
+            showMessage("No se puede deshacer: esos números cambiaron. Ya ve cómo están ahora.", "error");
+        };
+        if (!sePuedeDeshacer()) return yaNo();
+        const conDinero = dineroActivo();
+        const venta = u.nums.every((n) => u.antes[n].estado === "Disponible");
+        const { nombre, telefono, contacto } = datos[u.nums[0]];
+        const cambios = u.nums.map((num) => {
+            const a = u.antes[num];
+            const persona =
+                a.estado === "Disponible"
+                    ? { nombre: "", telefono: "", contacto: "" }
+                    : { nombre: a.nombre, telefono: a.telefono, contacto: a.contacto };
+            const c = Object.assign({ num, estado: a.estado }, persona, { rev: datos[num].rev });
+            if (conDinero && a.estado === "Reservado") c.dinero = a.dinero === "avisado" ? "avisado" : "";
+            return c;
+        });
+        if (!btn) showMessage("Deshaciendo…", "info", 0);
+        try {
+            if (!(await enviarCambios(cambios, { boton: btn, etiqueta: btn?.innerHTML }))) return;
+        } catch (e) {
+            if (e.code === "CONFLICTO") return yaNo();
+            showMessage(mensajeError(e), "error");
+            return;
+        }
+        ultimoCambio = null;
+        cerrarListo();
+        if (venta) {
+            showAdTab("numeros");
+            seleccion = new Set(u.nums);
+            borrador = { nombre, telefono, contacto };
+            if (esMil()) grupoActivo = Math.floor(Number(u.nums[0]) / 100);
+        }
+        refrescarVistas();
+        showMessage(textoDeshecho(u.nums, venta), "success");
+    }
+
+    /* ---------- Botón Atrás del teléfono ---------- */
+    function pestanaActiva() {
+        return document.querySelector(".rf-tab.is-active")?.getAttribute("data-adtab") || "numeros";
+    }
+
+    /** Cuántas cosas abiertas cierra «Atrás» antes de salir de la rifa. */
+    function capas() {
+        if ($("rifa-admin")?.hidden !== false) return 0;
+        let n = $("rifa-banner-result") ? 1 : 0;
+        if (!$("rf-wizard").hidden) n += wzStep === WZ_LAST ? 1 : wzStep;
+        n += document.querySelectorAll("#rifa-admin .rf-modal:not([hidden])").length;
+        // La hoja abierta desde la barra deja la selección debajo
+        if (seleccion.size && (!hoja || hoja.deBarra)) n++;
+        if (pestanaActiva() !== "numeros") n++;
+        return n;
+    }
+
+    function esLaRifaAbierta() {
+        return $("rifa-admin")?.hidden === false && window.location.hash === hashAbierto;
+    }
+
+    /** Una entrada de historial por capa; solo se llama después de un toque o de Enter. */
+    function anotarCapas() {
+        // Sin ese oyente, una entrada de más haría que app.js recargue la rifa
+        if (!("cpmRifaAtras" in window) || !esLaRifaAbierta()) return;
+        const total = capas();
+        let nivel = window.history.state?.rfNivel || 0;
+        while (nivel < total) window.history.pushState({ ...window.history.state, rfNivel: ++nivel }, "", window.location.href);
+        nivelVisto = nivel;
+    }
+
+    function cerrarCapa() {
+        if ($("rifa-banner-result")) return closeBannerResult();
+        const modal = Array.from(document.querySelectorAll("#rifa-admin .rf-modal:not([hidden])")).pop();
+        if (modal) return cerrarModalUsuario(modal.id);
+        if (!$("rf-wizard").hidden && (wzStep > 0 || pestanaActiva() !== "numeros")) {
+            if ($("rf-wz-next").disabled) return; // guardando
+            if (wzStep === WZ_LAST || !wzStep) cerrarAsistente();
+            else wzShow(wzStep - 1);
+            return;
+        }
+        if (seleccion.size && !hoja) return limpiarSeleccion();
+        showAdTab("numeros");
+    }
+
+    /** Corre antes que el «popstate» de app.js, que volvería a cargar la página. */
+    function alRetroceder(ev) {
+        if (!esLaRifaAbierta()) return;
+        ev.stopImmediatePropagation();
+        const nivel = ev.state?.rfNivel || 0;
+        const antes = nivelVisto;
+        nivelVisto = nivel;
+        if (nivel > antes) return; // «Adelante»
+        // Nada que cerrar: era una entrada vieja, se sigue hacia atrás
+        if (capas() <= nivel) {
+            window.history.back();
+            return;
+        }
+        for (let n = capas(); n > nivel; n = capas()) {
+            cerrarCapa();
+            if (capas() >= n) break;
+        }
     }
 
     /** «El 25», «El 25 y el 26», «El 25, el 26 y el 27». */
@@ -4309,31 +4685,53 @@
                 : hoja.modo === "venta"
                   ? `Vender ${uno ? "el " + nums[0] : "los números " + listaNumerosTexto(nums)}`
                   : `${uno ? "Número" : "Números"} ${listaNumerosTexto(nums)}`;
-        const tomados = hoja.modo === "listo" ? [] : nums.filter((n) => hoja.vistas[n].estado !== "Disponible");
+        const varios = hoja.modo === "editar" && nums.length > 1;
+        const filas =
+            hoja.modo === "listo" ? [] : varios ? nums : nums.filter((n) => hoja.vistas[n].estado !== "Disponible");
+        const nota = varios ? `<p class="rf-wz-note">El cambio se hace a los ${nums.length} números. Quite los que no van.</p>` : "";
         const cur = $("rf-sheet-current");
-        cur.hidden = !tomados.length;
-        cur.innerHTML = tomados
-            .map((n) => {
-                const d = hoja.vistas[n];
-                const e = d.estado === "Pagado" ? "pagado" : "apartado";
-                const porConf = esPorConfirmar(d);
-                const texto = porConf ? "Por confirmar" : e;
-                const venta = esGrupal() ? ` <small>· ${escapeHtml(textoVenta(d))}</small>` : "";
-                const extra = hoja.modo === "ficha" ? [d.telefono || "Sin teléfono", d.contacto].filter(Boolean).join(" · ") : "";
-                return `<div>${icono(porConf ? "confirmar" : e, "rf-est--" + (porConf ? "apartado" : e))}<span><strong>${n}</strong> — ${escapeHtml(d.nombre)} <small>(${texto})</small>${venta}${extra ? `<br /><small>${escapeHtml(extra)}</small>` : ""}</span></div>`;
-            })
-            .join("");
+        cur.hidden = !filas.length;
+        cur.innerHTML =
+            nota +
+            filas
+                .map((n) => {
+                    const d = hoja.vistas[n];
+                    const quitar = varios
+                        ? `<button type="button" class="rf-linkbtn rf-quitar" data-fuera="${n}" aria-label="Dejar el ${n} fuera del cambio">Quitar</button>`
+                        : "";
+                    if (d.estado === "Disponible") return `<div>${icono("libre", "rf-est--libre")}<span><strong>${n}</strong> — libre</span>${quitar}</div>`;
+                    const e = d.estado === "Pagado" ? "pagado" : "apartado";
+                    const porConf = esPorConfirmar(d);
+                    const texto = porConf ? "Por confirmar" : e;
+                    const venta = esGrupal() ? ` <small>· ${escapeHtml(textoVenta(d))}</small>` : "";
+                    const extra = hoja.modo === "ficha" ? [d.telefono || "Sin teléfono", d.contacto].filter(Boolean).join(" · ") : "";
+                    return `<div>${icono(porConf ? "confirmar" : e, "rf-est--" + (porConf ? "apartado" : e))}<span><strong>${n}</strong> — ${escapeHtml(d.nombre)} <small>(${texto})</small>${venta}${extra ? `<br /><small>${escapeHtml(extra)}</small>` : ""}</span>${quitar}</div>`;
+                })
+                .join("");
         pintarDinero();
         pintarAcciones();
     }
 
+    /** El vendedor de una rifa donde cobra quien organiza: hay que decir cómo pagó. */
+    function preguntaPago() {
+        return dineroActivo() && esVendedor() && project.cobro !== "vendedor";
+    }
+
     /** Botones de la venta: cada uno guarda de una vez, según quién cobra. */
     function opcionesVenta() {
-        const op = (estado, dinero, texto, icon) => ({ estado, dinero, html: `${icono(icon)}<span>${texto}</span>` });
-        const apartado = op("Reservado", "", "Apartado", "apartado");
+        const op = (estado, dinero, texto, icon, chica) => ({
+            estado,
+            dinero,
+            html: `${icono(icon)}<span>${texto}${chica && preguntaPago() ? `<small>${chica}</small>` : ""}</span>`
+        });
+        const apartado = op("Reservado", "", "Apartado", "apartado", "Todavía no paga");
         if (!dineroActivo() || !esVendedor()) return [apartado, op("Pagado", "", "Pagado", "pagado")];
         if (project.cobro === "vendedor") return [apartado, op("Pagado", "vendedor", "Pagado", "pagado")];
-        return [apartado, op("Pagado", "organizador", "Ya hizo el SINPE", "confirmar"), op("Pagado", "vendedor", "Me pagó en efectivo", "cobrar")];
+        return [
+            apartado,
+            op("Pagado", "organizador", "Ya hizo el SINPE", "confirmar", "Le llegó a quien organiza; falta que confirme"),
+            op("Pagado", "vendedor", "Me pagó en efectivo", "cobrar", "Usted lo guarda y lo entrega después")
+        ];
     }
 
     /** «Total: ₡1 800» y la siguiente oferta de la tabla; "" sin tabla. */
@@ -4352,28 +4750,32 @@
         const otro = '<button type="button" class="rf-linkbtn" data-hoja="otro">+ Otro número</button>';
         if (hoja.modo === "editar") return hoja.nums.every((n) => bloqueada(datos[n])) ? "" : otro;
         if (hoja.modo === "venta") {
-            const ventas = opcionesVenta().map((o, i) => boton(`data-vender="${i}"`, o.html, o.estado === "Pagado"));
+            const ventas = opcionesVenta().map((o, i) => boton(`data-vender="${i}"`, o.html, o.estado === "Pagado" && !preguntaPago()));
             const azar =
                 hoja.azar && hoja.nums.length === 1 && libresParaAzar().length
                     ? '<button type="button" class="rf-linkbtn rf-otro-azar" data-hoja="azar">Otro al azar</button>'
                     : "";
-            return `${otro}${azar}${htmlTotalVenta()}<div class="rf-vender">${ventas.join("")}</div>`;
+            const pregunta = preguntaPago() ? '<p class="rf-pregunta">¿Cómo pagó?</p>' : "";
+            return `${otro}${azar}${htmlTotalVenta()}<div class="rf-vender">${pregunta}${ventas.join("")}</div>`;
         }
         if (hoja.modo === "ficha") {
             const g = grupoDeNums(hoja.nums);
             const acciones = g ? botonesCobro(g, "hoja") + botonComprobante(g, "hoja") : "";
             const espera = g && esVendedor() && g.avisados.length ? '<p class="rf-wz-note">Quien organiza debe confirmar que llegó.</p>' : "";
-            const editar = hoja.nums.every((n) => bloqueada(datos[n])) ? "" : boton('data-hoja="editar"', "Cambiar datos");
+            const editar = hoja.nums.every((n) => bloqueada(datos[n])) ? "" : boton('data-hoja="editar"', "Cambiar datos") + boton('data-hoja="liberar"', `${icono("libre")}<span>Liberar número</span>`);
             return `${espera}<div class="rf-vender">${acciones}${editar}</div>`;
         }
         if (hoja.modo === "listo") {
             const g = grupoDeNums(hoja.nums);
+            const falta = !!g?.pend.length;
+            const que = falta ? "detalle" : "comprobante";
             const enviar = !g
                 ? ""
                 : telefonoWa(g.telefono)
-                  ? boton('data-buyer-wa="hoja"', `${icono("comprobante")}<span>Enviar comprobante por WhatsApp</span>`, true)
-                  : boton('data-buyer-copiar="hoja"', `${icono("comprobante")}<span>Copiar comprobante</span>`, true);
-            return `<p class="rf-listo" role="status">${escapeHtml(hoja.texto)}</p><div class="rf-vender">${enviar}${boton('data-hoja="vender"', "Vender otro")}${boton('data-hoja="cerrar"', "Cerrar")}</div>`;
+                  ? boton('data-buyer-wa="hoja"', `${icono("comprobante")}<span>Enviar ${que} por WhatsApp</span>`, true)
+                  : boton('data-buyer-copiar="hoja"', `${icono("comprobante")}<span>Copiar ${que}</span>`, true);
+            const deshacer = sePuedeDeshacer() ? '<button type="button" class="rf-linkbtn" data-hoja="deshacer">Deshacer</button>' : "";
+            return `<p class="rf-listo" role="status">${escapeHtml(hoja.texto)}</p><div class="rf-vender">${enviar}${boton('data-hoja="vender"', "Vender otro")}${boton('data-hoja="cerrar"', "Cerrar")}</div>${deshacer}`;
         }
         return "";
     }
@@ -4402,6 +4804,7 @@
         hoja = { modo: "listo", nums, vistas: {}, mixta: false, deBarra: false };
         nums.forEach((n) => (hoja.vistas[n] = Object.assign({}, datos[n])));
         hoja.texto = `${elNumeros(nums)} ${uno ? "quedó" : "quedaron"} ${como ? como[uno ? 0 : 1] : uno ? "guardado" : "guardados"}${g ? " a nombre de " + g.nombre : ""}.`;
+        if (esVendedor() && estados.includes("confirmar")) hoja.texto += " Quien organiza debe confirmar que le llegó.";
         if (tablaPrecios().length) hoja.texto += ` Total: ${colones(sumaPrecios(nums))}.`;
         $("rf-sheet-mixta").hidden = true;
         pintarCabeceraHoja();
@@ -4430,6 +4833,10 @@
             hoja.modo = "editar";
             $("rf-sheet-nota").open = true;
             pintarCabeceraHoja();
+        } else if (que === "liberar") {
+            await guardarSeleccion({ estado: "Disponible", btn, html: btn.innerHTML });
+        } else if (que === "deshacer") {
+            await deshacerCambio(btn);
         } else if (que === "vender") {
             cancelarHoja();
             showAdTab("numeros");
@@ -4536,6 +4943,7 @@
             showMessage("Espere un momento, estamos guardando.", "info");
             return;
         }
+        if (!document.querySelector("#auth-message.show.error")) quitarAviso();
         const tomados = nums.filter((n) => datos[n].estado !== "Disponible");
         const modo = editar ? "editar" : !tomados.length ? "venta" : nums.length === 1 ? "ficha" : "editar";
         hoja = { modo, nums, vistas: {}, mixta: false, choque: false, elegido: "", tocoApartado: false };
@@ -4567,6 +4975,7 @@
                 .map((nombre) => `<option value="${escapeAttr(nombre)}"></option>`)
                 .join("");
         }
+        $("rf-sheet").dataset.num = nums[0];
         openModal("rf-sheet");
         document.querySelector("#rf-sheet .rf-modal__box").scrollTop = 0;
         // Dentro del mismo toque, para que el teléfono abra el teclado
@@ -4694,6 +5103,25 @@
         renderGrid();
     }
 
+    /** «Quitar»: el número sale del cambio sin guardar nada. */
+    function dejarFuera(n) {
+        if (guardando || !hoja || hoja.nums.length < 2) return;
+        quitarDeHoja([n]);
+        // Si ya solo queda una persona, vuelven sus campos
+        const tomados = hoja.nums.filter((x) => hoja.vistas[x].estado !== "Disponible");
+        const personas = compradores().filter((g) => g.nums.some((x) => tomados.includes(x.n)));
+        if (hoja.mixta && personas.length === 1) {
+            hoja.mixta = false;
+            $("rifa-sel-nombre").value = personas[0].nombre;
+            $("rifa-sel-tel").value = personas[0].telefono;
+            $("rifa-sel-contacto").value = personas[0].contacto;
+            $("rf-sheet-mixta").hidden = true;
+            syncHojaDinero();
+        }
+        revisarHoja();
+        ($("rf-sheet-current").querySelector("[data-fuera]") || $("rifa-sel-guardar")).focus({ preventScroll: true });
+    }
+
     /** Cambia un número ya vendido por uno libre sin perder lo escrito. */
     function reemplazarNumero(vendido, libre) {
         seleccion.add(libre);
@@ -4707,6 +5135,7 @@
         filtroNumeros = filtro;
         document.querySelectorAll("[data-filter]").forEach((c) => {
             c.classList.toggle("is-active", c.getAttribute("data-filter") === filtro);
+            c.setAttribute("aria-pressed", String(c.getAttribute("data-filter") === filtro));
         });
         renderGrid();
     }
@@ -4758,6 +5187,14 @@
             $("rifa-sel-nombre").focus();
             return;
         }
+        // Un teléfono ya guardado y sin tocar no bloquea
+        const cifrasTel = telefono.replace(/\D/g, "").length;
+        const telValido = cifrasTel === 8 || (cifrasTel >= 10 && cifrasTel <= 15);
+        if (!mixta && estado !== "Disponible" && telefono && !telValido && !compradores().some((g) => g.telefono === telefono)) {
+            showMessage("Revise el teléfono: son 8 dígitos.", "error");
+            $("rifa-sel-tel").focus();
+            return;
+        }
         const cambios = nums
             .map((num) => {
                 const v = vistas[num];
@@ -4803,7 +5240,7 @@
                 refrescarVistas();
                 if (hoja?.choque) return;
             }
-            showMessage(e.message || String(e), "error");
+            showMessage(mensajeError(e), "error");
             return;
         } finally {
             if (hoja === abierta) botones.forEach((b) => (b.disabled = !!hoja.choque));
@@ -4873,6 +5310,8 @@
         const gen = generacion;
         const hash = adminHash;
         let contenido = etiqueta;
+        const antes = {};
+        cambios.forEach((c) => (antes[c.num] = Object.assign({}, datos[c.num])));
         if (btn) {
             btn.disabled = true;
             btn.textContent = "Guardando…";
@@ -4889,6 +5328,10 @@
                     tomarVendedores(res.data || res);
                     tomarCuentas(res.data || res);
                     marcarAlDia();
+                    const nums = cambios.map((c) => c.num);
+                    const revs = {};
+                    nums.forEach((n) => (revs[n] = datos[n].rev));
+                    ultimoCambio = { hash, nums, antes, revs };
                     return true;
                 } catch (e) {
                     if (gen !== generacion) return false;
@@ -4903,6 +5346,7 @@
                     const propio = !reenviado && choques.length && choques.every((n) => opsSinConfirmar.has(datos[n].op));
                     if (!propio) throw e;
                     reenviado = true;
+                    choques.forEach((n) => (antes[n] = Object.assign({}, datos[n])));
                     lista = lista.map((c) => (choques.includes(c.num) ? Object.assign({}, c, { rev: datos[c.num].rev }) : c));
                 }
             }
@@ -5182,7 +5626,7 @@
             refrescarVistas();
             showMessage("Forma de cobro guardada.", "success");
         } catch (e) {
-            if (gen === generacion) showMessage(e.message || String(e), "error");
+            if (gen === generacion) showMessage(mensajeError(e), "error");
         } finally {
             btn.disabled = false;
         }
@@ -5431,7 +5875,7 @@
         try {
             await registrarEntrega(v.id, monto, btn);
         } catch (e) {
-            showMessage(e.message || String(e), "error");
+            showMessage(mensajeError(e), "error");
         }
     }
 
@@ -5445,7 +5889,7 @@
                 showMessage("Entrega anulada.", "success");
             }
         } catch (err) {
-            showMessage(err.message || String(err), "error");
+            showMessage(mensajeError(err), "error");
         }
     }
 
@@ -5470,7 +5914,7 @@
                 form.hidden = true;
             }
         } catch (e) {
-            error.textContent = e.message || String(e);
+            error.textContent = mensajeError(e);
         }
     }
 
@@ -5483,7 +5927,7 @@
         const conf = activo ? sumaPrecios(Object.keys(datos).filter((n) => esPorConfirmar(datos[n]))) : 0;
         const lista = (activo && project.vendedor?.entregas) || [];
         card.hidden = !(debe || entregado || conf);
-        $("rf-mi-debe-txt").textContent = debe < 0 ? "Entregué de más" : "Por entregar";
+        $("rf-mi-debe-txt").textContent = debe < 0 ? "Entregué de más" : "Tengo que entregar";
         $("rf-mi-debe").textContent = colones(Math.abs(debe));
         $("rf-mi-conf").textContent = colones(conf);
         $("rf-mi-entregado").textContent = colones(entregado);
@@ -5582,6 +6026,14 @@
             if (conDinero) pintarDineroVendedor(el, v);
         });
         $("rf-vend-vacio").hidden = vendedores.length > 0;
+        // Abierto mientras se arma el equipo; con 3 o más activos se pliega. No se mueve si están escribiendo
+        const nuevoBox = $("rf-vend-nuevo");
+        const hay = String(vendedores.filter((v) => v.activo !== false).length >= 3);
+        if (nuevoBox.dataset.hay !== hay) {
+            const escribiendo = Array.from($("rf-vend-form").querySelectorAll("input")).some((i) => i.value || i === document.activeElement);
+            if (!escribiendo) nuevoBox.open = hay === "false";
+            nuevoBox.dataset.hay = hay;
+        }
 
         const aviso = $("rf-vend-aviso");
         const nuevo = vendedorPorId(aviso.dataset.vendId);
@@ -5668,8 +6120,11 @@
             aviso.dataset.vendId = d.vendedor_id || "";
             $("rf-vend-aviso-txt").textContent = `${nombre.split(/\s+/)[0]} ya puede vender.`;
             aviso.hidden = !vendedorPorId(d.vendedor_id);
+            if (!aviso.hidden) {
+                aviso.scrollIntoView({ block: "center" });
+            }
         } catch (e) {
-            error.textContent = e.message || String(e);
+            error.textContent = mensajeError(e);
         } finally {
             if (gen === generacion) {
                 btn.textContent = "Agregar vendedor";
@@ -5684,7 +6139,7 @@
             if (d) showMessage(okMsg, "success");
             return !!d;
         } catch (e) {
-            showMessage(e.message || String(e), "error");
+            showMessage(mensajeError(e), "error");
             return false;
         }
     }
@@ -5766,7 +6221,10 @@
     function setFiltroCompradores(filtro) {
         filtroCompradores = filtro;
         cobrados.clear();
-        document.querySelectorAll("[data-bfilter]").forEach((c) => c.classList.toggle("is-active", c.getAttribute("data-bfilter") === filtro));
+        document.querySelectorAll("[data-bfilter]").forEach((c) => {
+            c.classList.toggle("is-active", c.getAttribute("data-bfilter") === filtro);
+            c.setAttribute("aria-pressed", String(c.getAttribute("data-bfilter") === filtro));
+        });
     }
 
     function verVentas(clave) {
@@ -5841,7 +6299,7 @@
                     <div class="rf-buyer__actions">
                         ${botonesCobro(g, key)}
                         ${botonComprobante(g, key)}
-                        <button type="button" class="rifa-btn rifa-btn--sm" data-buyer-edit="${key}">Editar</button>
+                        <button type="button" class="rifa-btn rifa-btn--sm" data-buyer-edit="${key}">Cambiar datos</button>
                     </div>
                 </article>`;
             })
@@ -5869,13 +6327,14 @@
         const iconos = { pay: "cobrar", llego: "pagado", nollego: "apartado", tiene: "cobrar", aviso: "confirmar", mio: "cobrar" };
         const b = (accion, texto, primario) =>
             `<button type="button" class="rifa-btn rifa-btn--sm${primario ? " rifa-btn--primary" : ""}" data-buyer-${accion}="${key}">${icono(iconos[accion])}${texto}</button>`;
-        const marcar = b("pay", "Marcar pagado", true);
+        const cuantos = (nums) => (nums.length > 1 ? ` (${nums.length})` : "");
+        const marcar = b("pay", "Marcar pagado" + cuantos(g.apartados), true);
         if (!dineroActivo()) return marcar;
         if (esVendedor()) {
             if (!g.pend.length) return "";
             if (project.cobro !== "vendedor") return b("aviso", "Ya hizo el SINPE", true) + b("mio", "Me pagó en efectivo");
             const antes = g.pend.some((n) => anteriorAlCambio(datos[n]));
-            return b("mio", "Marcar pagado", true) + (antes ? b("aviso", "Le pagó a quien organiza") : "");
+            return b("mio", "Marcar pagado" + cuantos(g.pend), true) + (antes ? b("aviso", "Le pagó a quien organiza") : "");
         }
         if (!g.pend.length) return b("llego", "Sí, me llegó", true) + b("nollego", "No me llegó");
         const deVendedor = g.pend.some((n) => ventaDeVendedor(datos[n]));
@@ -5886,7 +6345,7 @@
         return (primero ? tiene + llego : llego + tiene) + (g.avisados.length ? b("nollego", "No me llegó") : "");
     }
 
-    /** Recordatorio de lo que falta pagar o comprobante; sin teléfono solo se puede copiar el comprobante. */
+    /** Recordatorio de lo que falta pagar o comprobante; sin teléfono se copia. */
     function botonComprobante(g, key) {
         const falta = g.pend.length > 0;
         const b = (accion, icon, texto) =>
@@ -5894,11 +6353,12 @@
         if (telefonoWa(g.telefono)) {
             return falta ? b("wa", "compartir", "Recordar pago por WhatsApp") : b("wa", "comprobante", "Enviar comprobante por WhatsApp");
         }
-        return falta ? "" : b("copiar", "comprobante", "Copiar comprobante");
+        return falta ? b("copiar", "compartir", "Copiar recordatorio") : b("copiar", "comprobante", "Copiar comprobante");
     }
 
     function enviarComprobante(g, accion) {
-        if (accion === "copiar") void copiarTexto(mensajeComprador(g), "Comprobante copiado. Péguelo en el chat.");
+        const que = !g.pend.length ? "Comprobante" : hoja?.modo === "listo" ? "Detalle" : "Recordatorio";
+        if (accion === "copiar") void copiarTexto(mensajeComprador(g), `${que} copiado. Péguelo en el chat.`);
         else window.open(waUrl(telefonoWa(g.telefono), mensajeComprador(g)), "_blank", "noopener");
     }
 
@@ -5918,7 +6378,9 @@
                 return;
             }
             refrescarVistas();
-            showMessage(`${nombre}: ${listaNumerosTexto(nums)} ${hecho[nums.length > 1 ? 1 : 0]}.`, "success");
+            const texto = `${nombre}: ${listaNumerosTexto(nums)} ${hecho[nums.length > 1 ? 1 : 0]}.`;
+            if (sePuedeDeshacer()) avisoConDeshacer(texto, () => void deshacerCambio());
+            else showMessage(texto, "success");
         } catch (e) {
             if (e.code === "CONFLICTO") {
                 refrescarVistas();
@@ -5930,7 +6392,7 @@
                     "error"
                 );
             } else {
-                showMessage(e.message || String(e), "error");
+                showMessage(mensajeError(e), "error");
             }
         }
     }
@@ -6073,14 +6535,14 @@
     async function compartirImagenYMensaje() {
         if (bannerBusy) return;
         const text = $("rf-msg-text")?.value || "";
+        const abridor = document.activeElement; // el botón se deshabilita y pierde el foco
         try {
             // Crear la imagen toma unos segundos y el iPhone ya no deja compartir al terminar:
             // se muestra lista y el siguiente toque es el que comparte.
             const blob = await generarBannerBlob();
-            showMessage("Imagen lista.", "success");
-            openBannerResult(blob, nombreArchivoImagen(), text);
+            openBannerResult(blob, nombreArchivoImagen(), text, abridor);
         } catch (e) {
-            showMessage(e.message || String(e), "error");
+            showMessage(mensajeError(e), "error");
         }
     }
 
@@ -6339,6 +6801,19 @@
         });
     }
 
+    function wzSyncMismo() {
+        $("wz-whatsapp-wrap").hidden = $("wz-mismo-wa").checked;
+    }
+
+    /** «Se sortea el miércoles 20 de enero de 2027, en esta app.»; vacío si falta juego o fecha válida. */
+    function wzTextoSorteo() {
+        const mod = wzModalidad();
+        const f = $("wz-fecha").value;
+        if (!mod || !f || wzErrorFecha(f)) return "";
+        const con = { Chances: "con Chances", "Loteria Nacional": "con la Lotería Nacional" }[mod] || "en esta app";
+        return `Se sortea el ${formatFechaLargaEs(f).toLowerCase()}, ${con}.`;
+    }
+
     function wzModalidad() {
         return document.querySelector('input[name="wz-modalidad"]:checked')?.value || "";
     }
@@ -6367,6 +6842,7 @@
         const err = f && wzModalidad() ? wzErrorFecha(f) : "";
         hint.textContent = err || (wzModalidad() ? fechaHint(wzModalidad()) : "Primero elija con qué juega el sorteo.");
         hint.classList.toggle("is-error", !!err);
+        $("wz-sorteo-cuando").textContent = wzTextoSorteo() || "Revise bien el sorteo.";
         const nota = $("wz-archivo-note");
         if (nota) {
             const archivo = project?.fecha_archivo || "";
@@ -6389,7 +6865,7 @@
             premio_3: wzPremios >= 3 ? $("wz-premio3").value.trim() : "",
             precio: formatColonPrice($("wz-precio").value.trim()),
             sinpe: $("wz-sinpe").value.trim(),
-            whatsapp: $("wz-whatsapp").value.trim()
+            whatsapp: $($("wz-mismo-wa").checked ? "wz-sinpe" : "wz-whatsapp").value.trim()
         };
         if (dineroActivo()) cfg.cobro = document.querySelector('input[name="wz-cobro"]:checked')?.value || project.cobro;
         // El sorteo solo se manda en la configuración de primer uso; después queda fijo.
@@ -6446,6 +6922,11 @@
         document.querySelectorAll('input[name="wz-sin-ganador"]').forEach((r) => (r.checked = r.value === (project?.sin_ganador || "app")));
         $("wz-sinpe").value = project?.sinpe || "";
         $("wz-whatsapp").value = project?.whatsapp || "";
+        const soloDigitos = (v) => String(v || "").replace(/\D/g, "");
+        // En una rifa ya configurada sin WhatsApp no se llena solo
+        const wa = soloDigitos(project?.whatsapp);
+        $("wz-mismo-wa").checked = wa ? wa === soloDigitos(project?.sinpe) : wzObligatorio;
+        wzSyncMismo();
         $("wz-cobro-wrap").hidden = !dineroActivo();
         document.querySelectorAll('input[name="wz-cobro"]').forEach((r) => (r.checked = r.value === (project?.cobro || "organizador")));
         // Una rifa nueva estrena diseño moderno; una ya configurada solo cambia si toca otro
@@ -6466,30 +6947,63 @@
         // Mientras falten datos de la rifa el asistente no se puede saltar
         $("rf-wz-skip").hidden = wzStep !== 0 || wzObligatorio;
         $("rf-wz-next").textContent = wzStep === 0 ? "Empezar" : wzStep === WZ_LAST - 1 ? "Guardar y terminar" : wzStep === WZ_LAST ? "Ir a mis números" : "Siguiente";
-        $("rf-wz-error").textContent = "";
-        if (wzStep === 5) wzPreview();
+        wzLimpiarError();
+        if (wzStep === 5) {
+            const cuando = wzObligatorio ? wzTextoSorteo() : "";
+            $("wz-fijo").hidden = !cuando;
+            $("wz-fijo").textContent = cuando ? `${cuando} Después de guardar no se puede cambiar.` : "";
+            wzPreview();
+        }
         if (wzStep === WZ_LAST) pintarInstalar("wz-install");
-        const pane = document.querySelector(`.rf-wz-pane[data-wz="${wzStep}"]`);
-        const input = pane?.querySelector("input:not([type=radio])");
-        if (input && window.matchMedia("(min-width: 769px)").matches) input.focus();
-        $("rf-wizard")?.querySelector(".rf-wizard__box")?.scrollTo?.(0, 0);
+        const titulo = $(`rf-wz-title-${wzStep}`);
+        const box = $("rf-wizard").querySelector(".rf-wizard__box");
+        box.setAttribute("aria-labelledby", titulo.id);
+        // En computadora se empieza a escribir de una vez; en el teléfono el teclado taparía el paso
+        const campo = document.querySelector(`.rf-wz-pane[data-wz="${wzStep}"] input:not([type=radio]):not([type=checkbox])`);
+        (campo && window.matchMedia("(min-width: 769px)").matches ? campo : titulo).focus({ preventScroll: true });
+        box.scrollTo?.(0, 0);
     }
 
+    /** Devuelve [mensaje, campo con el error] o null. */
     function wzValidar(step) {
         const v = (id) => $(id)?.value.trim() || "";
-        if (step === 1 && v("wz-nombre").length < 2) return "Escriba el nombre de la rifa.";
+        const cifras = (id) => v(id).replace(/[^\d]/g, "");
+        if (step === 1 && v("wz-nombre").length < 2) return ["Escriba el nombre de la rifa.", "wz-nombre"];
         if (step === 2) {
-            if (!v("wz-premio1")) return "Escriba el primer premio.";
-            if (wzPremios >= 2 && !v("wz-premio2")) return "Escriba el segundo premio o elija menos premios.";
-            if (wzPremios >= 3 && !v("wz-premio3")) return "Escriba el tercer premio o elija menos premios.";
+            if (!v("wz-premio1")) return ["Escriba el primer premio.", "wz-premio1"];
+            if (wzPremios >= 2 && !v("wz-premio2")) return ["Escriba el segundo premio o elija menos premios.", "wz-premio2"];
+            if (wzPremios >= 3 && !v("wz-premio3")) return ["Escriba el tercer premio o elija menos premios.", "wz-premio3"];
         }
         if (step === 3) {
-            if (!v("wz-precio").replace(/[^\d]/g, "")) return "Escriba el precio de cada número.";
+            if (!cifras("wz-precio")) return ["Escriba el precio de cada número.", "wz-precio"];
             const err = wzObligatorio ? wzErrorFecha(v("wz-fecha")) : "";
-            if (err) return err;
+            if (err) return [err, wzModalidad() ? "wz-fecha" : ""];
         }
-        if (step === 4 && v("wz-sinpe").replace(/[^\d]/g, "").length < 8) return "Escriba el número de SINPE Móvil (8 dígitos).";
-        return "";
+        if (step === 4) {
+            if (cifras("wz-sinpe").length < 8) return ["Escriba el número de SINPE Móvil (8 dígitos).", "wz-sinpe"];
+            const wa = cifras("wz-whatsapp").length;
+            if (!$("wz-mismo-wa").checked && wa < 8 && (wzObligatorio || wa)) return ["Escriba el número de WhatsApp (8 dígitos).", "wz-whatsapp"];
+        }
+        return null;
+    }
+
+    function wzLimpiarError() {
+        $("rf-wz-error").textContent = "";
+        $("rf-wizard").querySelectorAll("[aria-invalid]").forEach((el) => {
+            el.removeAttribute("aria-invalid");
+            el.removeAttribute("aria-describedby");
+        });
+    }
+
+    function wzMostrarError([texto, id]) {
+        wzLimpiarError();
+        $("rf-wz-error").textContent = texto;
+        // Sin modalidad elegida, el campo es la primera opción
+        const campo = id ? $(id) : document.querySelector('input[name="wz-modalidad"]');
+        campo.setAttribute("aria-invalid", "true");
+        campo.setAttribute("aria-describedby", "rf-wz-error");
+        campo.focus({ preventScroll: true });
+        campo.scrollIntoView({ block: "center" });
     }
 
     async function wzGuardar() {
@@ -6517,7 +7031,7 @@
         }
         const err = wzValidar(wzStep);
         if (err) {
-            $("rf-wz-error").textContent = err;
+            wzMostrarError(err);
             return;
         }
         if (wzStep === WZ_LAST - 1) {
@@ -6531,7 +7045,7 @@
             try {
                 await wzGuardar();
             } catch (e) {
-                $("rf-wz-error").textContent = e.message || String(e);
+                $("rf-wz-error").textContent = mensajeError(e);
                 $("rf-wz-next").textContent = "Guardar y terminar";
                 return;
             }
@@ -6540,6 +7054,7 @@
     }
 
     function abrirAsistente() {
+        $("rf-wizard").abridor = document.activeElement;
         wzObligatorio = configIncompleta(project);
         wzFill();
         $("rf-wizard").hidden = false;
@@ -6551,6 +7066,7 @@
         $("rf-wizard").hidden = true;
         if (!document.querySelector(".rf-modal:not([hidden])")) document.body.classList.remove("rf-modal-open");
         showAdTab("numeros");
+        enfocar($("rf-wizard").abridor);
     }
 
     async function saltarAsistente() {
@@ -6569,7 +7085,9 @@
         globalesListos = true;
 
         document.addEventListener("keydown", (ev) => {
+            if (ev.key === "Tab") return atraparTab(ev);
             if (ev.key !== "Escape") return;
+            if ($("rifa-banner-result")) return closeBannerResult();
             const open = document.querySelector(".rf-modal:not([hidden])");
             if (open) cerrarModalUsuario(open.id);
         });
@@ -6586,6 +7104,12 @@
                 consultarPronto();
                 void guardarDiseno();
             }
+        });
+        // El oyente lo pone index.html antes que app.js
+        if ("cpmRifaAtras" in window) window.cpmRifaAtras = alRetroceder;
+        document.addEventListener("click", () => setTimeout(anotarCapas, 0), true);
+        document.addEventListener("keydown", (ev) => {
+            if (ev.key === "Enter") setTimeout(anotarCapas, 0);
         });
         window.addEventListener("pagehide", guardarAlSalir);
         window.addEventListener("pageshow", consultarPronto);
@@ -6625,12 +7149,16 @@
             const b = ev.target.closest("[data-num]");
             if (b) tocarNumero(b.dataset.num);
         });
-        $("rf-search")?.addEventListener("input", () => {
-            // Con las 3 cifras se llega a ese número: al borrar, queda en su grupo
-            const q = $("rf-search").value.trim();
-            if (esMil() && /^\d{3}$/.test(q)) grupoActivo = Number(q.charAt(0));
-            renderGrid();
-        });
+        alEscribir(
+            $("rf-search"),
+            () => {
+                // Con las 3 cifras se llega a ese número: al borrar, queda en su grupo
+                const q = $("rf-search").value.trim();
+                if (esMil() && /^\d{3}$/.test(q)) grupoActivo = Number(q.charAt(0));
+                renderGrid();
+            },
+            esMil
+        );
         $("rf-grupos")?.addEventListener("click", (ev) => {
             const chip = ev.target.closest("[data-grupo]");
             if (!chip) return;
@@ -6645,6 +7173,14 @@
         $("rf-selbar-go")?.addEventListener("click", () => abrirHoja({ deBarra: true }));
         $("rf-siguiente")?.addEventListener("click", () => pasoSiguiente?.ir());
         $("rf-sheet-acciones")?.addEventListener("click", (ev) => void onHojaAccion(ev));
+        $("rf-sheet-current")?.addEventListener("click", (ev) => {
+            const b = ev.target.closest("[data-fuera]");
+            if (b && ev.detail <= 1) dejarFuera(b.dataset.fuera);
+        });
+        $("rf-bienvenida-ok")?.addEventListener("click", () => {
+            guardarBienvenida();
+            pintarBienvenida();
+        });
         $("rf-hito-seguir")?.addEventListener("click", () => {
             closeModal("rf-hito");
             showAdTab("numeros");
@@ -6673,6 +7209,17 @@
             void guardarCobro();
         });
         $("rifa-sel-guardar")?.addEventListener("click", () => void guardarSeleccion());
+        const tel = $("rifa-sel-tel");
+        let recien = false;
+        tel?.addEventListener("focus", () => {
+            recien = true;
+            tel.select();
+        });
+        // El clic que lo enfocó no deshace la selección
+        tel?.addEventListener("mouseup", (ev) => {
+            if (recien) ev.preventDefault();
+            recien = false;
+        });
         $("rifa-sel-nombre")?.addEventListener("change", () => {
             const k = claveNombre($("rifa-sel-nombre").value);
             const iguales = compradores().filter((g) => claveNombre(g.nombre) === k);
@@ -6689,7 +7236,7 @@
         });
 
         // Compradores
-        $("rf-buyer-search")?.addEventListener("input", renderCompradores);
+        alEscribir($("rf-buyer-search"), renderCompradores);
         $("rf-buyer-vendio")?.addEventListener("change", () => {
             filtroVendio = $("rf-buyer-vendio").value;
             cobrados.clear();
@@ -6734,7 +7281,6 @@
         $("rifa-lista-tbody")?.addEventListener("focusout", () => setTimeout(renderLista, 0));
 
         // Compartir
-        // Los mismos cuatro botones van al inicio y al final de «Compartir»
         document.querySelectorAll("[data-share-act]").forEach((btn) => {
             btn.addEventListener("click", () => {
                 const act = btn.getAttribute("data-share-act");
@@ -6755,7 +7301,7 @@
                 await guardarBanner(diseno, { mensaje: o });
                 showMessage("Guardado: la próxima vez el mensaje empieza así.", "success");
             } catch (e) {
-                showMessage(e.message || String(e), "error");
+                showMessage(mensajeError(e), "error");
             }
         });
 
@@ -6807,7 +7353,7 @@
                 syncCustomUi();
                 desdeFormulario();
             } catch (e) {
-                showMessage(e.message || String(e), "error");
+                showMessage(mensajeError(e), "error");
             } finally {
                 if (status) status.textContent = textoInicial;
                 input.value = "";
@@ -6831,7 +7377,7 @@
                     desdeFormulario();
                     showMessage("Ícono listo.", "success");
                 } catch (e) {
-                    showMessage(e.message || String(e), "error");
+                    showMessage(mensajeError(e), "error");
                 } finally {
                     input.value = "";
                 }
@@ -6844,8 +7390,25 @@
                 desdeFormulario();
             });
         });
-        $("rf-banner-advanced")?.addEventListener("toggle", () => refreshBannerPreview());
-
+        ["rf-banner-advanced", "rf-diseno-det"].forEach((id) => $(id)?.addEventListener("toggle", () => refreshBannerPreview()));
+        // Al abrir el editor, la imagen y los controles quedan juntos a la vista
+        let abriendoEditor = false;
+        $("rf-diseno-det")?.querySelector("summary").addEventListener("click", () => (abriendoEditor = !$("rf-diseno-det").open));
+        $("rf-diseno-det")?.addEventListener("toggle", () => {
+            if (abriendoEditor && editandoImagen()) {
+                const quieto = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                const destino = window.innerWidth <= 768 ? $("rf-share-preview") : $("rf-share-preview").closest(".rf-card");
+                destino.scrollIntoView({ block: "start", behavior: quieto ? "auto" : "smooth" });
+            }
+            abriendoEditor = false;
+        });
+        $("rf-ver-grande")?.addEventListener("click", () => void verImagenGrande());
+        let anchoVista = window.innerWidth;
+        window.addEventListener("resize", () => {
+            if (window.innerWidth === anchoVista) return;
+            anchoVista = window.innerWidth;
+            refreshBannerPreview();
+        });
 
         // Editor: tocar la imagen o la lista, controles de la parte y diseños terminados
         $("rf-share-estilos")?.addEventListener("click", (ev) => {
@@ -6878,7 +7441,7 @@
                 if (gen === generacion) cambiarParte("logo", url);
             } catch (e) {
                 rotulo.textContent = "Subir imagen";
-                showMessage(e.message || String(e), "error");
+                showMessage(mensajeError(e), "error");
             }
         });
         $("rf-parte-cerrar")?.addEventListener("click", () => elegirParte(""));
@@ -6925,7 +7488,7 @@
                 );
                 showMessage(aviso || "Datos de la rifa guardados.", "success");
             } catch (e) {
-                showMessage(e.message || String(e), "error");
+                showMessage(mensajeError(e), "error");
             }
         });
         $("rf-install-open")?.addEventListener("click", () => {
@@ -6938,6 +7501,11 @@
         $("rf-wizard-open")?.addEventListener("click", abrirAsistente);
 
         // Asistente
+        // El error se borra en cuanto escribe o elige algo
+        ["input", "change"].forEach((tipo) => $("rf-wizard")?.addEventListener(tipo, wzLimpiarError));
+        $("wz-premios-n")?.addEventListener("click", wzLimpiarError);
+        $("wz-themes")?.addEventListener("click", wzLimpiarError);
+        $("wz-mismo-wa")?.addEventListener("change", wzSyncMismo);
         $("rf-wz-next")?.addEventListener("click", () => void wzSiguiente());
         $("rf-wz-back")?.addEventListener("click", () => wzShow(wzStep - 1));
         $("rf-wz-skip")?.addEventListener("click", () => void saltarAsistente());
@@ -7006,7 +7574,7 @@
         $("rf-zonas")?.replaceChildren();
         $("rf-parte-body")?.replaceChildren();
         if ($("rf-parte")) $("rf-parte").hidden = true;
-        $("rf-banner-advanced")?.removeAttribute("open");
+        ["rf-banner-advanced", "rf-diseno-det", "rf-msg-det"].forEach((id) => $(id)?.removeAttribute("open"));
         clearTimeout(hitoTimer);
         hitoVisto = null;
         pasoSiguiente = null;
@@ -7015,6 +7583,8 @@
         $("rf-sheet-acciones")?.replaceChildren();
         guardando = false;
         pendiente = null;
+        ultimoCambio = null;
+        bienvenidaVista = false;
         opsSinConfirmar.clear();
         hoja = null;
         borrador = null;
@@ -7031,7 +7601,10 @@
         ["rf-lot-vista", "rf-lot-fecha"].forEach((id) => $(id) && ($(id).textContent = ""));
         delete $("rf-loteria")?.dataset.premio;
         if ($("rifa-rng-display")) $("rifa-rng-display").hidden = false;
-        document.querySelectorAll("[data-filter]").forEach((c) => c.classList.toggle("is-active", c.getAttribute("data-filter") === "todos"));
+        document.querySelectorAll("[data-filter]").forEach((c) => {
+            c.classList.toggle("is-active", c.getAttribute("data-filter") === "todos");
+            c.setAttribute("aria-pressed", String(c.getAttribute("data-filter") === "todos"));
+        });
         setFiltroCompradores("todos");
         vendedores = null;
         filtroVendio = "todos";
@@ -7040,6 +7613,8 @@
         entregaOp = null;
         ["rf-search", "rf-buyer-search"].forEach((id) => $(id) && ($(id).value = ""));
         $("rf-vend-form")?.reset();
+        $("rf-vend-nuevo")?.removeAttribute("open");
+        delete $("rf-vend-nuevo")?.dataset.hay;
         ["rf-vend-nombre", "rf-vend-whatsapp", "rf-vend-sinpe"].forEach((id) => $(id) && ($(id).readOnly = false));
         $("rf-cobro-form")?.reset();
         delete $("rf-cobro-form")?.dataset.actual;
@@ -7079,6 +7654,8 @@
         $("rifa-admin").hidden = false;
         document.body.classList.add("cpm-rifa-standalone");
         adminHash = decodeURIComponent(String(hash || "").trim());
+        hashAbierto = window.location.hash;
+        nivelVisto = window.history.state?.rfNivel || 0;
         try {
             const res = await api.post({ action: "resolve_by_hash", hash: adminHash });
             if (gen !== generacion) return;
@@ -7105,15 +7682,36 @@
         } catch (e) {
             if (gen !== generacion) return;
             finalizeSplash(false);
+            const deRed = e.tipo === "red" || e.tipo === "tiempo";
             const splash = $("rifa-splash");
             if (splash) {
-                splash.replaceChildren();
-                const p = document.createElement("p");
-                p.className = "rifa-splash-error-text";
-                p.textContent = e.message || String(e);
-                splash.appendChild(p);
+                splash.replaceChildren(crear("p", "rifa-splash-error-text", mensajeError(e)));
+                if (deRed) {
+                    const otra = boton("Intentar de nuevo", "rifa-btn rifa-btn--primary", () => void reintentarCarga(hash));
+                    otra.dataset.reintentar = "1";
+                    splash.appendChild(otra);
+                }
             }
-            throw e;
+            // Con fallo de red no se relanza: app.js borraría el botón
+            if (!deRed) throw e;
+            if (!esperaRed) window.addEventListener("online", () => $("rifa-splash")?.querySelector("[data-reintentar]")?.click());
+            esperaRed = true;
+        }
+    }
+
+    let esperaRed = false;
+
+    async function reintentarCarga(hash) {
+        const splash = $("rifa-splash");
+        const app = $("rifa-app");
+        app.classList.remove("rifa-ready", "rifa-init-error", "rifa-splash-done");
+        app.classList.add("rifa-booting");
+        splash.innerHTML = '<div class="cpm-app-loader__spinner" role="img" aria-label="Cargando"></div>';
+        splash.setAttribute("aria-busy", "true");
+        try {
+            await initAdmin(hash);
+        } catch (e) {
+            console.error(e);
         }
     }
 

@@ -1,6 +1,6 @@
 {
     "_comentario": "Bitácora pública de Chino PC Master. Un parche por día: si ya existe el parche del día, se le agregan los cambios y se actualiza su hora a la más reciente; si no, se agrega un objeto al INICIO del arreglo «parches» (el más reciente arriba). Campos: fecha (ISO con zona -06:00), producto (id de la lista «productos», o un arreglo de ids si ese día se tocaron varias áreas), titulo, resumen y cambios[] con tipo nuevo | mejorado | corregido | nota; en un parche de varias áreas, cada cambio lleva también su «producto». Escribe en lenguaje de usuario: qué cambia para quien usa la herramienta.",
-    "actualizado": "2026-12-29T23:56:00-06:00",
+    "actualizado": "2026-12-30T15:15:00-06:00",
     "productos": [
         {
             "id": "angeles",
@@ -48,11 +48,39 @@
     "parches": [
         {
             "id": "2026-12-30-rifa-marcar-y-compartir",
-            "fecha": "2026-12-30T01:55:00-06:00",
+            "fecha": "2026-12-30T15:15:00-06:00",
             "producto": "rifa",
-            "titulo": "Marcar varios números y compartir desde la computadora es más fácil",
-            "resumen": "Toque los números que quiera vender y siga desde el menú que aparece abajo. Los emojis llegan bien a WhatsApp y la guía de Rifas está al día.",
+            "titulo": "Vea su imagen mientras la edita y corrija una venta con «Deshacer»",
+            "resumen": "La vista previa acompaña cada cambio de su imagen, en la computadora y en el teléfono. Además, puede deshacer una venta, marcar varios números a la vez y anunciar al ganador por WhatsApp.",
             "cambios": [
+                {
+                    "tipo": "corregido",
+                    "texto": "Al cambiar el diseño de su imagen, la vista previa queda siempre a la vista: al lado de los controles en la computadora y arriba en el teléfono. Cada cambio se ve al momento, sin descargar ni compartir."
+                },
+                {
+                    "tipo": "nuevo",
+                    "texto": "En el teléfono, «Ver en grande» muestra la imagen completa mientras la edita."
+                },
+                {
+                    "tipo": "nuevo",
+                    "texto": "«Deshacer» después de anotar una venta o un cobro: si se equivocó, un toque lo devuelve como estaba."
+                },
+                {
+                    "tipo": "nuevo",
+                    "texto": "Después del sorteo puede anunciar al ganador por WhatsApp desde la misma pantalla."
+                },
+                {
+                    "tipo": "nuevo",
+                    "texto": "Quien vende en una rifa grupal ve tres pasos cortos al entrar, y al anotar una venta la app le pregunta cómo pagó la persona."
+                },
+                {
+                    "tipo": "mejorado",
+                    "texto": "El botón Atrás del teléfono cierra la ventana que tiene abierta, sin sacarle de la rifa."
+                },
+                {
+                    "tipo": "mejorado",
+                    "texto": "Si se corta el internet, la app se lo dice y le da el botón «Intentar de nuevo»."
+                },
                 {
                     "tipo": "mejorado",
                     "texto": "Marcar números es más directo: toque uno o varios y un menú aparece abajo para seguir con la venta. Si no hay números marcados, el menú no se muestra."
