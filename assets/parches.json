@@ -1,6 +1,6 @@
 {
     "_comentario": "Bitácora pública de Chino PC Master. Un parche por día: si ya existe el parche del día, se le agregan los cambios y se actualiza su hora a la más reciente; si no, se agrega un objeto al INICIO del arreglo «parches» (el más reciente arriba). Campos: fecha (ISO con zona -06:00), producto (id de la lista «productos», o un arreglo de ids si ese día se tocaron varias áreas), titulo, resumen y cambios[] con tipo nuevo | mejorado | corregido | nota; en un parche de varias áreas, cada cambio lleva también su «producto». Escribe en lenguaje de usuario: qué cambia para quien usa la herramienta.",
-    "actualizado": "2026-12-29T23:01:00-06:00",
+    "actualizado": "2026-12-29T23:56:00-06:00",
     "productos": [
         {
             "id": "angeles",
@@ -48,11 +48,15 @@
     "parches": [
         {
             "id": "2026-12-29-rifa-ventas-protegidas",
-            "fecha": "2026-12-29T23:01:00-06:00",
+            "fecha": "2026-12-29T23:56:00-06:00",
             "producto": "rifa",
             "titulo": "Su rifa estrena diseño, vender es más rápido y sus ventas quedan protegidas",
             "resumen": "Vea toda su rifa en un tablero, anote una venta en tres toques, elija entre 8 diseños para su imagen y venda con otras personas al mismo tiempo: cada número queda para quien lo anotó primero.",
             "cambios": [
+                {
+                    "tipo": "mejorado",
+                    "texto": "La imagen de su rifa usa letras más grandes: el título, el premio y el precio aprovechan el ancho, y el WhatsApp y el SINPE se leen de un vistazo. También se aplica a las rifas que ya tenía."
+                },
                 {
                     "tipo": "nuevo",
                     "texto": "Rifas estrena diseño. Un tablero muestra el avance de toda la rifa: cada cuadro se enciende cuando usted anota una venta, con los vendidos y el dinero al lado."
@@ -63,7 +67,7 @@
                 },
                 {
                     "tipo": "mejorado",
-                    "texto": "Los apartados, los pagados y los pagos por confirmar se distinguen por icono, texto y color. Sus ventas, su enlace y la imagen de su rifa siguen iguales."
+                    "texto": "Los apartados, los pagados y los pagos por confirmar se distinguen por icono, texto y color. Sus ventas y su enlace siguen iguales."
                 },
                 {
                     "tipo": "corregido",
@@ -95,7 +99,7 @@
                 },
                 {
                     "tipo": "nuevo",
-                    "texto": "La imagen se guarda sola, con «Deshacer» y «Volver al diseño original». Las imágenes que ya tenía se ven igual hasta que usted las cambie."
+                    "texto": "La imagen se guarda sola, con «Deshacer» y «Volver al diseño original». Las imágenes que ya tenía conservan su diseño y sus colores hasta que usted los cambie."
                 },
                 {
                     "tipo": "nuevo",

@@ -2324,6 +2324,47 @@
         return out;
     }
 
+    /** Tamaño máximo de cada texto; se guarda por canvas porque se consulta con muchos `k`. */
+    const topesTexto = new WeakMap();
+    const CRECE_MAX = 1.8;
+
+    /** Con k<=1 escala normal; con k>1 crece sin sumar líneas ni cortar palabras, y nunca baja de `base`. */
+    function crecer(ctx, texto, base, k, peso, font, ancho) {
+        if (k <= 1) return base * k;
+        if (!topesTexto.has(ctx)) topesTexto.set(ctx, new Map());
+        const topes = topesTexto.get(ctx);
+        const clave = [texto, base, peso, font, ancho].join("|");
+        if (!topes.has(clave)) {
+            // Agrandar la letra equivale a partir el texto, en su tamaño base, con menos ancho
+            ctx.font = `${peso} ${base}px ${font}`;
+            const filas = partirLineas(ctx, texto, ancho).length;
+            const larga = String(texto).split(/\s+/).reduce((m, x) => Math.max(m, ctx.measureText(x).width), 1);
+            let f = Math.min(CRECE_MAX, ancho / larga);
+            while (f > 1 && partirLineas(ctx, texto, ancho / f).length > filas) f -= 0.02;
+            topes.set(clave, Math.max(1, f - 0.005));
+        }
+        return base * Math.min(k, topes.get(clave));
+    }
+
+    /** El mayor `k` que cabe, en pasos de 0.04; parte el rango a la mitad para medir pocas veces. */
+    function mayorK(min, max, cabe) {
+        if (cabe(max)) return max;
+        let mal = Math.ceil((max - min) / 0.04);
+        let bien = 0;
+        while (mal - bien > 1) {
+            const medio = (bien + mal) >> 1;
+            if (cabe(min + medio * 0.04)) bien = medio;
+            else mal = medio;
+        }
+        return min + bien * 0.04;
+    }
+
+    /** Quien eligió un tamaño menor que «Mediano» lo conserva: ese texto no crece. */
+    function kDe(b, clave, k) {
+        const mediano = TAMANOS[b.estilo === "moderno" ? "moderno" : "clasico"][clave][1];
+        return k > 1 && typoOf(b, clave).size < mediano ? 1 : k;
+    }
+
     /** Equivalente a object-fit: contain dentro de la caja (x, y, w, h). */
     function dibujarContenida(ctx, img, x, y, w, h) {
         const r = Math.min(w / img.naturalWidth, h / img.naturalHeight);
@@ -2432,14 +2473,14 @@
     }
 
     /**
-     * Composición de los diseños terminados. `k` reduce todo hasta que quepa; los tamaños
-     * guardados son el punto de partida.
+     * Composición de los diseños terminados. `k` agranda o reduce todo hasta que quepa; los
+     * tamaños guardados son el punto de partida.
      */
     function bloquesModernos({ ctx, b, p, logo, icoWa, icoSinpe, icoTomado }, k) {
         const W = 1080;
         const INNER = 1000;
         const bloques = [];
-        const tam = (clave) => typoOf(b, clave).size * k;
+        const m = Math.min(1, k); // Los márgenes no crecen
         const letra = (peso, size, font) => (ctx.font = `${peso} ${size}px ${font}`);
         /** Líneas centradas; una palabra que no cabe reduce la letra antes de cortarse. */
         const lineas = (txt, size, peso, font, ancho) => {
@@ -2455,14 +2496,19 @@
             l.filas.forEach((t, i) => ctx.fillText(t, W / 2, y + (i + 0.5) * l.size * 1.2));
         };
         const alto = (l) => l.filas.length * l.size * 1.2;
-        const texto = (parte, txt, clave, peso, color, mt, factor, font = typoOf(b, clave).font) => {
-            const l = lineas(txt, tam(clave) * (factor || 1), peso, font, INNER);
-            bloques.push({ parte, h: mt * k + alto(l), draw: (y) => escribir(l, color, y + mt * k) });
+        const medida = (txt, clave, peso, font, ancho, factor = 1, max = Infinity) => {
+            const size = crecer(ctx, txt, typoOf(b, clave).size * factor, kDe(b, clave, k), peso, font, ancho);
+            return lineas(txt, Math.min(size, max), peso, font, ancho);
+        };
+        const texto = (parte, txt, clave, peso, color, mt, factor, font = typoOf(b, clave).font, max) => {
+            const l = medida(txt, clave, peso, font, INNER, factor, max);
+            bloques.push({ parte, h: mt * m + alto(l), draw: (y) => escribir(l, color, y + mt * m) });
+            return l.size;
         };
 
         // Título o logotipo
         if (b.head.mode === "logo" && logo) {
-            const h = Math.min(tam("titulo"), 420);
+            const h = Math.min(typoOf(b, "titulo").size * m, 420);
             bloques.push({
                 parte: "titulo",
                 h,
@@ -2482,15 +2528,15 @@
         const n = p?.cantidad_premios || 1;
         if (p?.premio_1) {
             const font = typoOf(b, "premio1").font;
-            const rotulo = lineas(n > 1 ? "1er premio" : "Premio", tam("premio1") * 0.55, 600, font, INNER - 60);
-            const premio = lineas(p.premio_1, tam("premio1"), 700, font, INNER - 60);
+            const rotulo = medida(n > 1 ? "1er premio" : "Premio", "premio1", 600, font, INNER - 60, 0.55);
+            const premio = medida(p.premio_1, "premio1", 700, font, INNER - 60);
             const dentro = alto(rotulo) + alto(premio);
-            const margen = 14 * k;
+            const margen = 14 * m;
             bloques.push({
                 parte: "premios",
-                h: 20 * k + dentro + margen * 2,
+                h: 20 * m + dentro + margen * 2,
                 draw(y) {
-                    const yy = y + 20 * k;
+                    const yy = y + 20 * m;
                     ctx.fillStyle = b.numberColors.disponibleBg;
                     rectRedondeado(ctx, (W - INNER) / 2, yy, INNER, dentro + margen * 2, 22);
                     ctx.fill();
@@ -2507,27 +2553,29 @@
         const GAP = 6;
         const celda = (lado - GAP * 9) / 10;
         const radio = b.celda === "circulo" ? celda / 2 : b.celda === "suave" ? celda * 0.28 : celda * 0.1;
-        const cuerpo = Math.round(celda * 0.43);
+        let cuerpo = Math.round(celda * 0.5);
+        letra(700, cuerpo, typoOf(b, "titulo").font);
+        cuerpo *= Math.min(1, (celda * 0.72) / ctx.measureText("88").width);
         const equis = (x, y, unaSola) => {
-            const m = celda * 0.24;
+            const borde = celda * 0.24;
             ctx.strokeStyle = b.numberColors.tomadoText;
             ctx.lineWidth = celda * (unaSola ? 0.07 : 0.085);
             ctx.lineCap = "round";
             ctx.beginPath();
-            ctx.moveTo(x + m, y + celda - m);
-            ctx.lineTo(x + celda - m, y + m);
+            ctx.moveTo(x + borde, y + celda - borde);
+            ctx.lineTo(x + celda - borde, y + borde);
             if (!unaSola) {
-                ctx.moveTo(x + m, y + m);
-                ctx.lineTo(x + celda - m, y + celda - m);
+                ctx.moveTo(x + borde, y + borde);
+                ctx.lineTo(x + celda - borde, y + celda - borde);
             }
             ctx.stroke();
         };
         const cuadricula = {
             parte: "numeros",
-            h: 24 * k + lado,
+            h: 24 * m + lado,
             draw(y) {
                 const x0 = (W - lado) / 2;
-                const y0 = y + 24 * k;
+                const y0 = y + 24 * m;
                 for (let i = 0; i < 100; i++) {
                     const num = numTxt(i);
                     const tomado = estaTomado(datos[num] || { estado: "Disponible" });
@@ -2554,7 +2602,7 @@
         };
         bloques.push(
             esMil(p)
-                ? bloqueMil({ ctx, b, font: typoOf(b, "titulo").font, mt: 24 * k, mb: 0, base: 520 * Math.max(0.75, k), max: 780 })
+                ? bloqueMil({ ctx, b, font: typoOf(b, "titulo").font, mt: 24 * m, mb: 0, base: 520 * Math.min(1, Math.max(0.75, k)), max: 780 })
                 : cuadricula
         );
 
@@ -2564,45 +2612,95 @@
         const tabla = textoTabla(p);
         if (tabla) texto("precio", tabla, "modalidadFecha", 700, b.textColors.costo, 8, 1, letraCifras(typoOf(b, "modalidadFecha").font));
         const fecha = formatFechaLargaEs(p?.fecha_sorteo || "");
+        let tamFecha; // Lo que sigue a la fecha no la supera en tamaño
         if (fecha) {
-            texto("precio", `Se sortea el ${fecha.charAt(0).toLowerCase()}${fecha.slice(1)}`, "modalidadFecha", 700, b.textColors.modalidadFecha, 8);
+            tamFecha = texto("precio", `Se sortea el ${fecha.charAt(0).toLowerCase()}${fecha.slice(1)}`, "modalidadFecha", 700, b.textColors.modalidadFecha, 8);
         }
         const juega = { Chances: "Con Chances", "Loteria Nacional": "Con la Lotería Nacional", RNG: "Sorteo en la app" }[p?.modalidad];
-        if (juega) texto("precio", juega, "modalidadFecha", 400, b.textColors.modalidadFecha, 0);
+        if (juega) texto("precio", juega, "modalidadFecha", 400, b.textColors.modalidadFecha, 0, 1, undefined, tamFecha);
         if (conLoteria(p)) texto("precio", REGLA_LOTERIA, "modalidadFecha", 700, b.textColors.modalidadFecha, 8);
 
-        // Contacto
-        const contacto = (rotulo, numero, clave, ico, color, mt) => {
-            if (!String(numero || "").trim()) return;
-            const txt = `${rotulo}: ${telefonoLegible(numero)}`;
+        // Contacto: WhatsApp y SINPE lado a lado, con el número bien grande
+        const kc = Math.min(1, Math.max(0.8, k));
+        const datosContacto = [
+            ["Aparte su número", p?.whatsapp, "whatsapp", icoWa, b.textColors.whatsapp],
+            ["SINPE Móvil", p?.sinpe, "sinpe", icoSinpe, b.textColors.sinpe]
+        ].filter(([, numero]) => String(numero || "").trim());
+        if (!datosContacto.length) return bloques;
+        const solo = datosContacto.length === 1;
+        const col = solo ? INNER : (INNER - 30) / 2;
+        /** Tamaño reducido para que el texto (más un ícono de `icono` letras y 14 px) quepa. */
+        const caber = (txt, size, peso, font, ancho, icono = 0) => {
+            letra(peso, size, font);
+            const total = ctx.measureText(txt).width + size * icono;
+            const libre = ancho - (icono ? 14 : 0);
+            return total > libre ? (size * libre) / total : size;
+        };
+        const items = datosContacto.map(([rotulo, numero, clave, ico, color]) => {
             const font = letraCifras(typoOf(b, clave).font);
-            let size = tam(clave);
-            letra(600, size, font);
-            const hueco = ico ? size * 1.1 + 14 : 0;
-            const ancho = ctx.measureText(txt).width;
-            if (ancho + hueco > INNER) size *= (INNER - 20) / (ancho + hueco);
+            const base = typoOf(b, clave).size * kc * (solo ? 1.25 : 1);
+            const num = telefonoLegible(numero);
+            const icono = ico ? 1.1 : 0;
+            return {
+                rotulo,
+                num,
+                ico,
+                color,
+                font,
+                sr: caber(rotulo, base * 0.85, 600, font, col, icono),
+                sn: caber(num, base * 1.9, 700, font, col),
+                fila: caber(`${rotulo}: ${num}`, base * 1.6, 600, font, INNER, icono)
+            };
+        });
+        /** Ícono (si lo hay) y texto, centrados en `cx`. */
+        const conIcono = (txt, ico, size, cx, cy) => {
+            const icono = ico ? size * 1.1 : 0;
+            const total = (ico ? icono + 14 : 0) + ctx.measureText(txt).width;
+            let x = cx - total / 2;
+            if (ico) {
+                dibujarContenida(ctx, ico, x, cy - icono / 2, icono, icono);
+                x += icono + 14;
+            }
+            ctx.textAlign = "left";
+            ctx.fillText(txt, x, cy);
+            ctx.textAlign = "center";
+        };
+        const mt = 26 * m;
+        // Un dato largo (no es un teléfono) se ve mejor en su propia fila a todo el ancho
+        const enFilas = !solo && items.some((x) => !/^\+?[\d\s()-]{7,16}$/.test(x.num) && x.sn < x.fila);
+        if (enFilas) {
+            const sep = 6 * m;
             bloques.push({
                 parte: "contacto",
-                h: mt * k + size * 1.3,
+                h: mt + items.reduce((t, x) => t + x.fila * 1.3, sep),
                 draw(y) {
-                    letra(600, size, font);
-                    ctx.fillStyle = color;
-                    const icono = ico ? size * 1.1 : 0;
-                    const total = (ico ? icono + 14 : 0) + ctx.measureText(txt).width;
-                    let x = (W - total) / 2;
-                    const cy = y + mt * k + size * 0.65;
-                    if (ico) {
-                        dibujarContenida(ctx, ico, x, cy - icono / 2, icono, icono);
-                        x += icono + 14;
-                    }
-                    ctx.textAlign = "left";
-                    ctx.fillText(txt, x, cy);
-                    ctx.textAlign = "center";
+                    let yy = y + mt;
+                    items.forEach((x) => {
+                        letra(600, x.fila, x.font);
+                        ctx.fillStyle = x.color;
+                        conIcono(`${x.rotulo}: ${x.num}`, x.ico, x.fila, W / 2, yy + x.fila * 0.65);
+                        yy += x.fila * 1.3 + sep;
+                    });
                 }
             });
-        };
-        contacto("Aparte su número", p?.whatsapp, "whatsapp", icoWa, b.textColors.whatsapp, 26);
-        contacto("SINPE Móvil", p?.sinpe, "sinpe", icoSinpe, b.textColors.sinpe, 6);
+            return bloques;
+        }
+        const sn = Math.min(...items.map((x) => x.sn));
+        const altoRotulo = Math.max(...items.map((x) => x.sr)) * 1.3;
+        bloques.push({
+            parte: "contacto",
+            h: mt + altoRotulo + sn * 1.2,
+            draw(y) {
+                items.forEach((x, i) => {
+                    const cx = solo ? W / 2 : (W - INNER) / 2 + col / 2 + i * (col + 30);
+                    ctx.fillStyle = x.color;
+                    letra(600, x.sr, x.font);
+                    conIcono(x.rotulo, x.ico, x.sr, cx, y + mt + altoRotulo / 2);
+                    letra(700, sn, x.font);
+                    ctx.fillText(x.num, cx, y + mt + altoRotulo + sn * 0.6);
+                });
+            }
+        });
         return bloques;
     }
 
@@ -2631,7 +2729,7 @@
         [1, 2, 3].forEach((i) => {
             const t = p?.[`premio_${i}`];
             if (n >= i && t) {
-                premios.push({ txt: `${premioLabel(i)}: ${t}`, c: b.textColors[`premio${i}`], typo: typoOf(b, `premio${i}`) });
+                premios.push({ txt: `${premioLabel(i)}: ${t}`, c: b.textColors[`premio${i}`], clave: `premio${i}`, typo: typoOf(b, `premio${i}`) });
             }
         });
 
@@ -2651,7 +2749,9 @@
                 `400 ${tWa.size}px ${tWa.font}`,
                 `400 ${tSinpe.size}px ${tSinpe.font}`,
                 ...premios.map((x) => `700 ${x.typo.size}px ${x.typo.font}`),
-                ...(moderno ? [`600 ${tWa.size}px ${tWa.font}`, `600 ${tSinpe.size}px ${tSinpe.font}`] : [])
+                ...(moderno
+                    ? [tWa, tSinpe].flatMap((t) => [`600 ${t.size}px ${t.font}`, `700 ${t.size}px ${t.font}`])
+                    : [])
             ])
         ]);
 
@@ -2665,116 +2765,139 @@
         const fuente = (peso, t) => `${peso} ${t.size}px ${t.font}`;
 
         // Cada bloque mide su alto primero; luego todo se centra en vertical como el flex del HTML.
-        const bloques = [];
-        const texto = (parte, txt, t, peso, color, lh, mt, mb) => {
-            ctx.font = fuente(peso, t);
-            const lineas = partirLineas(ctx, txt, INNER);
-            const alto = lineas.length * t.size * lh;
-            bloques.push({
-                parte,
-                h: mt + alto + mb,
-                draw(y) {
-                    ctx.font = fuente(peso, t);
-                    ctx.fillStyle = color;
-                    lineas.forEach((l, i) => ctx.fillText(l, W / 2, y + mt + (i + 0.5) * t.size * lh));
-                }
-            });
-        };
-        const fila = (txt, t, ico, color, mt) => {
-            const alto = Math.max(ico ? t.size : 0, t.size * 1.2);
-            bloques.push({
-                parte: "contacto",
-                h: mt + alto,
-                draw(y) {
-                    ctx.font = fuente(400, t);
-                    ctx.fillStyle = color;
-                    const tw = ctx.measureText(txt).width;
-                    const total = (ico ? t.size + 12 : 0) + tw;
-                    let x = (W - total) / 2;
-                    const cy = y + mt + alto / 2;
-                    if (ico) {
-                        dibujarContenida(ctx, ico, x, cy - t.size / 2, t.size, t.size);
-                        x += t.size + 12;
+        const bloquesClasicos = (k, kContacto) => {
+            const bloques = [];
+            const texto = (parte, txt, clave, t, peso, color, lh, mt, mb) => {
+                const size = crecer(ctx, txt, t.size, kDe(b, clave, k), peso, t.font, INNER);
+                t = { ...t, size };
+                ctx.font = fuente(peso, t);
+                const lineas = partirLineas(ctx, txt, INNER);
+                const alto = lineas.length * t.size * lh;
+                bloques.push({
+                    parte,
+                    h: mt + alto + mb,
+                    draw(y) {
+                        ctx.font = fuente(peso, t);
+                        ctx.fillStyle = color;
+                        lineas.forEach((l, i) => ctx.fillText(l, W / 2, y + mt + (i + 0.5) * t.size * lh));
                     }
-                    ctx.textAlign = "left";
-                    ctx.fillText(txt, x, cy);
-                    ctx.textAlign = "center";
-                }
-            });
-        };
-
-        // Encabezado: logotipo o título
-        if (usaLogo) {
-            const h = tTitulo.size;
-            bloques.push({
-                parte: "titulo",
-                h: h + 16,
-                draw(y) {
-                    if (!logo) return;
-                    // Ancho según la proporción del logotipo, hasta el ancho útil (1080 - 2×40 de margen)
-                    const w = Math.min(W - 80, (logo.naturalWidth / logo.naturalHeight) * h);
-                    dibujarContenida(ctx, logo, (W - w) / 2, y, w, h);
-                }
-            });
-        } else {
-            const title = b.head.title || p?.nombre_display || p?.sheet_name || "Rifa";
-            texto("titulo", title, tTitulo, 700, b.textColors.titulo || "#FFFFFF", 1.15, 0, 16);
-        }
-
-        // Premios (separados 4 px, con 12 px antes de la cuadrícula)
-        premios.forEach((x, i) =>
-            texto("premios", x.txt, x.typo, 700, x.c, 1.2, 4, i === premios.length - 1 ? 4 + 12 : 0)
-        );
-        if (!premios.length) bloques.push({ h: 12, draw() {} });
-
-        // Cuadrícula 10×10
-        const GAP = 6;
-        const celda = (INNER - GAP * 9) / 10;
-        const cuadricula = {
-            parte: "numeros",
-            h: 12 + INNER + 20,
-            draw(y) {
-                const x0 = (W - INNER) / 2;
-                const y0 = y + 12;
-                ctx.font = `700 26px ${baseFont}`;
-                for (let i = 0; i < 100; i++) {
-                    const num = String(i).padStart(2, "0");
-                    const info = datos[num] || { estado: "Disponible" };
-                    const taken = estaTomado(info);
-                    const x = x0 + (i % 10) * (celda + GAP);
-                    const yy = y0 + Math.floor(i / 10) * (celda + GAP);
-                    ctx.fillStyle = taken ? b.numberColors.tomadoBg : b.numberColors.disponibleBg;
-                    rectRedondeado(ctx, x, yy, celda, celda, 6);
-                    ctx.fill();
-                    if (taken && b.icons.tomado.enabled) {
-                        if (icoTomado) dibujarContenida(ctx, icoTomado, x + celda * 0.15, yy + celda * 0.15, celda * 0.7, celda * 0.7);
-                        continue;
+                });
+            };
+            // Contacto: crece más que el resto, sin pasar de 110 px ni del ancho útil
+            const tamContacto = (txt, t, clave, ico) => {
+                const kk = kDe(b, clave, kContacto);
+                if (kk <= 1) return t.size;
+                ctx.font = fuente(400, t);
+                const porPx = ctx.measureText(txt).width / t.size + (ico ? 1 : 0);
+                const tope = Math.min(110, (INNER - (ico ? 12 : 0)) / porPx);
+                return Math.max(t.size, Math.min(t.size * (1 + (kk - 1) * 2.4), tope));
+            };
+            let sizeWa = tamContacto(p?.whatsapp || "", tWa, "whatsapp", icoWa);
+            let sizeSinpe = tamContacto(p?.sinpe || "", tSinpe, "sinpe", icoSinpe);
+            if (tWa.size === tSinpe.size) sizeWa = sizeSinpe = Math.min(sizeWa, sizeSinpe);
+            const fila = (txt, t, ico, color, mt) => {
+                const alto = Math.max(ico ? t.size : 0, t.size * 1.2);
+                bloques.push({
+                    parte: "contacto",
+                    h: mt + alto,
+                    draw(y) {
+                        ctx.font = fuente(400, t);
+                        ctx.fillStyle = color;
+                        const tw = ctx.measureText(txt).width;
+                        const total = (ico ? t.size + 12 : 0) + tw;
+                        let x = (W - total) / 2;
+                        const cy = y + mt + alto / 2;
+                        if (ico) {
+                            dibujarContenida(ctx, ico, x, cy - t.size / 2, t.size, t.size);
+                            x += t.size + 12;
+                        }
+                        ctx.textAlign = "left";
+                        ctx.fillText(txt, x, cy);
+                        ctx.textAlign = "center";
                     }
-                    ctx.fillStyle = taken ? b.numberColors.tomadoText : b.numberColors.disponibleText;
-                    ctx.fillText(taken ? "ø" : num, x + celda / 2, yy + celda / 2);
-                }
+                });
+            };
+
+            // Encabezado: logotipo o título
+            if (usaLogo) {
+                const h = tTitulo.size;
+                bloques.push({
+                    parte: "titulo",
+                    h: h + 16,
+                    draw(y) {
+                        if (!logo) return;
+                        // Ancho según la proporción del logotipo, hasta el ancho útil (1080 - 2×40 de margen)
+                        const w = Math.min(W - 80, (logo.naturalWidth / logo.naturalHeight) * h);
+                        dibujarContenida(ctx, logo, (W - w) / 2, y, w, h);
+                    }
+                });
+            } else {
+                const title = b.head.title || p?.nombre_display || p?.sheet_name || "Rifa";
+                texto("titulo", title, "titulo", tTitulo, 700, b.textColors.titulo || "#FFFFFF", 1.15, 0, 16);
             }
-        };
-        bloques.push(esMil(p) ? bloqueMil({ ctx, b, font: baseFont, mt: 12, mb: 20, base: 520, max: 780 }) : cuadricula);
-        bloques.push({ h: 28, draw() {} });
 
-        // Precio, modalidad y fecha, WhatsApp y SINPE
-        const fechaLarga = formatFechaLargaEs(p?.fecha_sorteo || "");
-        texto("precio", `Precio: ${formatColonPrice(p?.precio || "")}`, tPrecio, 700, b.textColors.costo, 1.2, 8, 0);
-        const tabla = textoTabla(p);
-        if (tabla) texto("precio", tabla, conCifras(tMod), 400, b.textColors.modalidadFecha, 1.25, 8, 0);
-        texto("precio", `${p?.modalidad || ""}${fechaLarga ? ": " + fechaLarga : ""}`, tMod, 400, b.textColors.modalidadFecha, 1.25, 8, 0);
-        if (conLoteria(p)) texto("precio", REGLA_LOTERIA, tMod, 700, b.textColors.modalidadFecha, 1.25, 8, 0);
-        fila(p?.whatsapp || "", tWa, icoWa, b.textColors.whatsapp, 12);
-        fila(p?.sinpe || "", tSinpe, icoSinpe, b.textColors.sinpe, 8);
+            // Premios (separados 4 px, con 12 px antes de la cuadrícula)
+            premios.forEach((x, i) =>
+                texto("premios", x.txt, x.clave, x.typo, 700, x.c, 1.2, 4, i === premios.length - 1 ? 4 + 12 : 0)
+            );
+            if (!premios.length) bloques.push({ h: 12, draw() {} });
+
+            // Cuadrícula 10×10
+            const GAP = 6;
+            const celda = (INNER - GAP * 9) / 10;
+            ctx.font = `700 44px ${baseFont}`;
+            const cuerpo = 44 * Math.min(1, (celda * 0.72) / ctx.measureText("88").width);
+            const cuadricula = {
+                parte: "numeros",
+                h: 12 + INNER + 20,
+                draw(y) {
+                    const x0 = (W - INNER) / 2;
+                    const y0 = y + 12;
+                    ctx.font = `700 ${cuerpo}px ${baseFont}`;
+                    for (let i = 0; i < 100; i++) {
+                        const num = String(i).padStart(2, "0");
+                        const info = datos[num] || { estado: "Disponible" };
+                        const taken = estaTomado(info);
+                        const x = x0 + (i % 10) * (celda + GAP);
+                        const yy = y0 + Math.floor(i / 10) * (celda + GAP);
+                        ctx.fillStyle = taken ? b.numberColors.tomadoBg : b.numberColors.disponibleBg;
+                        rectRedondeado(ctx, x, yy, celda, celda, 6);
+                        ctx.fill();
+                        if (taken && b.icons.tomado.enabled) {
+                            if (icoTomado) dibujarContenida(ctx, icoTomado, x + celda * 0.15, yy + celda * 0.15, celda * 0.7, celda * 0.7);
+                            continue;
+                        }
+                        ctx.fillStyle = taken ? b.numberColors.tomadoText : b.numberColors.disponibleText;
+                        ctx.fillText(taken ? "ø" : num, x + celda / 2, yy + celda / 2);
+                    }
+                }
+            };
+            bloques.push(esMil(p) ? bloqueMil({ ctx, b, font: baseFont, mt: 12, mb: 20, base: 520, max: 780 }) : cuadricula);
+            bloques.push({ h: 28, draw() {} });
+
+            // Precio, modalidad y fecha, WhatsApp y SINPE
+            const fechaLarga = formatFechaLargaEs(p?.fecha_sorteo || "");
+            texto("precio", `Precio: ${formatColonPrice(p?.precio || "")}`, "precio", tPrecio, 700, b.textColors.costo, 1.2, 8, 0);
+            const tabla = textoTabla(p);
+            if (tabla) texto("precio", tabla, "modalidadFecha", conCifras(tMod), 400, b.textColors.modalidadFecha, 1.25, 8, 0);
+            texto("precio", `${p?.modalidad || ""}${fechaLarga ? ": " + fechaLarga : ""}`, "modalidadFecha", tMod, 400, b.textColors.modalidadFecha, 1.25, 8, 0);
+            if (conLoteria(p)) texto("precio", REGLA_LOTERIA, "modalidadFecha", tMod, 700, b.textColors.modalidadFecha, 1.25, 8, 0);
+            fila(p?.whatsapp || "", { ...tWa, size: sizeWa }, icoWa, b.textColors.whatsapp, 12);
+            fila(p?.sinpe || "", { ...tSinpe, size: sizeSinpe }, icoSinpe, b.textColors.sinpe, 8);
+            return bloques;
+        };
 
         const sumar = (lista) => lista.reduce((s, x) => s + x.h, 0);
-        let lista = bloques;
+        let lista;
         if (moderno) {
             const recursos = { ctx, b, p, logo, icoWa, icoSinpe, icoTomado };
-            let k = 1;
+            const k = mayorK(0.14, 1.5, (x) => sumar(bloquesModernos(recursos, x)) <= H - 80);
             lista = bloquesModernos(recursos, k);
-            while (sumar(lista) > H - 80 && k > 0.15) lista = bloquesModernos(recursos, (k -= 0.04));
+        } else {
+            // Primero crece el contacto y luego el resto; con 1 queda como siempre, nunca se encoge
+            const cabe = (k, kContacto) => sumar(bloquesClasicos(k, kContacto)) <= H - 88;
+            const kContacto = mayorK(1, CRECE_MAX, (x) => cabe(1, x));
+            lista = bloquesClasicos(mayorK(1, CRECE_MAX, (x) => cabe(x, kContacto)), kContacto);
         }
 
         const mil = esMil(p) && lista.find((x) => x.parte === "numeros");
