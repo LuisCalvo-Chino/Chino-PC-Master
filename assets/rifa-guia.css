@@ -41,3 +41,102 @@
 @media (min-width: 900px) {
     #rifas-digitales .doc-routes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* Video de la guía */
+#rifas-digitales .as-video {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    margin: 0 0 34px;
+}
+
+#rifas-digitales .as-video video {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    border-radius: 12px;
+    background: #10171b;
+}
+
+#rifas-digitales .as-video .doc-h3 {
+    margin: 0 0 4px;
+    font-size: 1.15rem;
+}
+
+#rifas-digitales .as-video__dur {
+    margin: 0 0 12px;
+    font-size: 0.82rem;
+    color: var(--text-body);
+}
+
+#rifas-digitales .as-caps summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--neon-cyan);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+#rifas-digitales .as-caps summary::-webkit-details-marker {
+    display: none;
+}
+
+#rifas-digitales .as-caps summary::after {
+    content: "+";
+    margin-left: 10px;
+    font: 700 1.2rem 'Roboto Mono', monospace;
+}
+
+#rifas-digitales .as-caps[open] summary::after {
+    content: "−";
+}
+
+#rifas-digitales .as-caps ol {
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+#rifas-digitales .as-caps button {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 0;
+    border: 0;
+    border-bottom: 1px solid #2f424d;
+    background: none;
+    color: #eef4f6;
+    font: inherit;
+    line-height: 1.35;
+    text-align: left;
+    cursor: pointer;
+}
+
+#rifas-digitales .as-caps button:hover {
+    color: var(--neon-cyan);
+    border-bottom-color: var(--neon-cyan);
+}
+
+#rifas-digitales .as-cap__min {
+    flex: 0 0 3.2em;
+    font-size: 0.82rem;
+    color: var(--text-body);
+}
+
+#rifas-digitales .as-caps button:focus-visible,
+#rifas-digitales .as-video video:focus-visible {
+    outline: 3px solid var(--neon-cyan);
+    outline-offset: 3px;
+}
+
+@media (min-width: 900px) {
+    #rifas-digitales .as-video {
+        grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+        gap: 32px;
+        align-items: start;
+    }
+}

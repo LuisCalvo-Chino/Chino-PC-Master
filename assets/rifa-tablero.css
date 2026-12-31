@@ -732,3 +732,7 @@ body.rf-has-selbar #rifa-app .rf-grid { margin-bottom: max(96px, 9rem); }
   #rifa-app .rf-mapa i, #rifa-app .rifa-splash { transition: none; }
   #rifa-app .rf-selbar, #rifa-app .rifa-adpanel[data-adpanel="numeros"].is-active { animation: none; }
 }
+
+/* Equipo: aire entre lo que entregó un vendedor y sus demás botones */
+#rifa-app .rf-vend .rf-buyer__actions + .rf-vend-editar,
+#rifa-app .rf-vend [data-vend-saldo] + .rf-buyer__actions { margin-bottom: 12px; }

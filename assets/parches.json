@@ -1,6 +1,6 @@
 {
     "_comentario": "Bitácora pública de Chino PC Master. Un parche por día: si ya existe el parche del día, se le agregan los cambios y se actualiza su hora a la más reciente; si no, se agrega un objeto al INICIO del arreglo «parches» (el más reciente arriba). Campos: fecha (ISO con zona -06:00), producto (id de la lista «productos», o un arreglo de ids si ese día se tocaron varias áreas), titulo, resumen y cambios[] con tipo nuevo | mejorado | corregido | nota; en un parche de varias áreas, cada cambio lleva también su «producto». Escribe en lenguaje de usuario: qué cambia para quien usa la herramienta.",
-    "actualizado": "2026-12-30T15:15:00-06:00",
+    "actualizado": "2026-12-30T23:32:00-06:00",
     "productos": [
         {
             "id": "angeles",
@@ -48,11 +48,15 @@
     "parches": [
         {
             "id": "2026-12-30-rifa-marcar-y-compartir",
-            "fecha": "2026-12-30T20:22:00-06:00",
+            "fecha": "2026-12-30T23:32:00-06:00",
             "producto": "rifa",
             "titulo": "Vea su imagen mientras la edita y corrija una venta con «Deshacer»",
             "resumen": "La vista previa acompaña cada cambio de su imagen, en la computadora y en el teléfono. Además, puede deshacer una venta, marcar varios números a la vez y anunciar al ganador por WhatsApp.",
             "cambios": [
+                {
+                    "tipo": "nuevo",
+                    "texto": "La página de Rifas Digitales tiene un video de cinco minutos y medio con todas las funciones, las diferencias entre la rifa individual y la grupal, y los precios. Puede ir directo al capítulo que busca."
+                },
                 {
                     "tipo": "corregido",
                     "texto": "Al cambiar el diseño de su imagen, la vista previa queda siempre a la vista: al lado de los controles en la computadora y arriba en el teléfono. Cada cambio se ve al momento, sin descargar ni compartir."
@@ -108,6 +112,10 @@
                 {
                     "tipo": "mejorado",
                     "texto": "La página de Rifas Digitales tiene imágenes nuevas, los precios al día y una guía actualizada, con una sección para vender en equipo y otra para editar la imagen con la vista previa al lado."
+                },
+                {
+                    "tipo": "corregido",
+                    "texto": "En «Equipo», los botones de cada vendedor quedan separados, para no tocar uno por otro."
                 }
             ]
         },
