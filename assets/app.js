@@ -785,9 +785,10 @@ document.addEventListener("DOMContentLoaded", () => {
             currentPage = pageName;
             applyFooterVisibility(pageName);
 
-            if (window.cpmAngelsIdentity) {
+            if (window.cpmIdentidad) {
                 const angCtx = options.angels;
-                window.cpmAngelsIdentity(pageName === "angels" && !!angCtx && (angCtx.mode === "u" || angCtx.mode === "a"));
+                const enAngeles = pageName === "angels" && !!angCtx && (angCtx.mode === "u" || angCtx.mode === "a");
+                window.cpmIdentidad(enAngeles ? "angeles" : pageName === "rifa" ? "rifa" : "");
             }
 
             if (pageName === "rifa") {

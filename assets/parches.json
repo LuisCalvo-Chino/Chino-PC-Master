@@ -48,7 +48,7 @@
     "parches": [
         {
             "id": "2026-12-30-rifa-marcar-y-compartir",
-            "fecha": "2026-12-30T15:15:00-06:00",
+            "fecha": "2026-12-30T20:22:00-06:00",
             "producto": "rifa",
             "titulo": "Vea su imagen mientras la edita y corrija una venta con «Deshacer»",
             "resumen": "La vista previa acompaña cada cambio de su imagen, en la computadora y en el teléfono. Además, puede deshacer una venta, marcar varios números a la vez y anunciar al ganador por WhatsApp.",
@@ -98,8 +98,16 @@
                     "texto": "Al cambiar los colores de la imagen, la muestra elegida queda marcada. Si todavía no hay vendidos, la vista previa marca algunos de ejemplo para que vea el color."
                 },
                 {
+                    "tipo": "nuevo",
+                    "texto": "Rifas Digitales tiene su propio icono. Aparece en la pantalla de inicio de su teléfono, en la pestaña del navegador y en el menú de la computadora."
+                },
+                {
                     "tipo": "mejorado",
-                    "texto": "La página de Rifas Digitales tiene imágenes nuevas, los precios al día y una guía actualizada, con una sección para vender en equipo."
+                    "texto": "El enlace de su rifa, al enviarlo por WhatsApp o redes sociales, aparece con el nombre y la imagen de Rifas Digitales. Los enlaces que ya tenía siguen funcionando."
+                },
+                {
+                    "tipo": "mejorado",
+                    "texto": "La página de Rifas Digitales tiene imágenes nuevas, los precios al día y una guía actualizada, con una sección para vender en equipo y otra para editar la imagen con la vista previa al lado."
                 }
             ]
         },

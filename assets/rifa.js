@@ -315,22 +315,11 @@
         if (el.value) el.value = formatColonPrice(el.value);
     }
 
+    /** Enlace para compartir: entra por rifas/, que da la vista previa propia en WhatsApp y redes. */
     function adminLink(hash) {
-        const h = String(hash || "").trim();
-        try {
-            const u = new URL(window.location.href);
-            u.hash = "";
-            // Entrada SPA: si estamos en una ruta .html distinta, preferir index.html en la misma carpeta
-            let path = u.pathname || "/";
-            if (/\.html$/i.test(path) && !/index\.html$/i.test(path)) {
-                path = path.replace(/[^/]+$/, "index.html");
-            }
-            u.pathname = path;
-            return `${u.origin}${u.pathname}${u.search}#r/${h}`;
-        } catch (e) {
-            const base = String(window.location.href || "").split("#")[0];
-            return `${base}#r/${h}`;
-        }
+        const u = new URL("rifas/", window.location.href);
+        u.search = window.location.search;
+        return `${u.href}#r/${String(hash || "").trim()}`;
     }
 
     const ICON_OPEN =
@@ -6602,12 +6591,16 @@
 
     function pintarInstalar(boxId) {
         const box = $(boxId);
-        if (box) box.innerHTML = instruccionesInstalar();
+        if (!box) return;
+        const muestra = plataforma().standalone
+            ? ""
+            : `<div class="rf-install-muestra"><img src="imagenes/rifas/icono/icono-180.png" alt="" width="60" height="60" /><p>Así se verá en su teléfono: <strong>${escapeHtml(tituloRifa())}</strong></p></div>`;
+        box.innerHTML = muestra + instruccionesInstalar();
     }
 
     async function onInstalarClick(ev) {
         if (ev.target.closest("[data-install-copy]")) {
-            await copiarTexto(window.location.href, "Enlace copiado.");
+            await copiarTexto(adminLink(adminHash), "Enlace copiado.");
             return;
         }
         if (ev.target.closest("[data-install-native]")) {
@@ -6642,9 +6635,9 @@
             background_color: "#212121",
             theme_color: "#212121",
             icons: [
-                { src: base + "imagenes/branding/icon-192.png", sizes: "192x192", type: "image/png" },
-                { src: base + "imagenes/branding/icon-512.png", sizes: "512x512", type: "image/png" },
-                { src: base + "imagenes/branding/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }
+                { src: base + "imagenes/rifas/icono/icono-192.png", sizes: "192x192", type: "image/png" },
+                { src: base + "imagenes/rifas/icono/icono-512.png", sizes: "512x512", type: "image/png" },
+                { src: base + "imagenes/rifas/icono/icono-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }
             ]
         };
         let link = document.querySelector('link[rel="manifest"]');
@@ -7497,7 +7490,7 @@
         });
         $("rf-install-body")?.addEventListener("click", (ev) => void onInstalarClick(ev));
         $("wz-install")?.addEventListener("click", (ev) => void onInstalarClick(ev));
-        $("rf-link-copy")?.addEventListener("click", () => void copiarTexto(window.location.href, "Enlace copiado. Guárdelo en un lugar seguro."));
+        $("rf-link-copy")?.addEventListener("click", () => void copiarTexto(adminLink(adminHash), "Enlace copiado. Guárdelo en un lugar seguro."));
         $("rf-wizard-open")?.addEventListener("click", abrirAsistente);
 
         // Asistente

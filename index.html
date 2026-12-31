@@ -41,31 +41,61 @@
     <link rel="stylesheet" href="style.css?v=112">
     <link rel="stylesheet" href="assets/angels-enlaces.css?v=6">
     <link rel="stylesheet" href="assets/angeles-guia.css?v=3">
-    <link rel="stylesheet" href="assets/rifa-tablero.css?v=3">
+    <link rel="stylesheet" href="assets/rifa-tablero.css?v=4">
     <link rel="stylesheet" href="assets/rifa-guia.css?v=1">
 </head>
 <body class="cpm-app-loading">
     <script>
-        /** Ángeles (#a/…, #u/…) funciona como app aparte: nombre, icono y logo propios en la pestaña y en la carga. */
-        window.cpmAngelsIdentity = (function () {
+        /** Ángeles (#a/…, #u/…) y Rifas (#rifa, #r/…) funcionan como apps aparte, con icono propio en la pestaña y en el teléfono.
+            Ángeles cambia además el nombre. En Rifas, el nombre y el manifest de cada rifa los pone rifa.js. */
+        window.cpmIdentidad = (function () {
             var title = document.title;
-            var icons = document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"], link[rel="manifest"]');
-            var own = [["icon", "imagenes/angeles/icono-64.png"], ["apple-touch-icon", "imagenes/angeles/icono-180.png"]].map(function (d) {
+            var sitio = Array.from(document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"], link[rel="manifest"]'));
+            var manifest = document.querySelector('link[rel="manifest"]');
+            var manifestSitio = manifest.getAttribute("href");
+            var crear = function (d) {
                 var l = document.createElement("link");
                 l.rel = d[0];
                 l.href = d[1];
+                if (d[2]) { l.type = "image/png"; l.setAttribute("sizes", d[2]); }
                 return l;
-            });
-            return function (on) {
-                if (on === own[0].isConnected) return;
-                document.title = on ? "Ángeles Secretos" : title;
-                icons.forEach(function (l) { if (on) l.remove(); else document.head.appendChild(l); });
-                own.forEach(function (l) { if (on) document.head.appendChild(l); else l.remove(); });
+            };
+            var apps = {
+                angeles: { titulo: "Ángeles Secretos", iconos: [["icon", "imagenes/angeles/icono-64.png"], ["apple-touch-icon", "imagenes/angeles/icono-180.png"]].map(crear) },
+                rifa: {
+                    conManifest: true,
+                    iconos: [
+                        ["icon", "imagenes/rifas/icono/icono-16.png", "16x16"],
+                        ["icon", "imagenes/rifas/icono/icono-32.png", "32x32"],
+                        ["icon", "imagenes/rifas/icono/icono-192.png", "192x192"],
+                        ["apple-touch-icon", "imagenes/rifas/icono/icono-180.png", "180x180"]
+                    ].map(crear)
+                }
+            };
+            var actual = "";
+            return function (nombre) {
+                if (nombre === actual) return;
+                var antes = apps[actual], app = apps[nombre];
+                if (antes) {
+                    antes.iconos.forEach(function (l) { l.remove(); });
+                    document.title = title;
+                    manifest.setAttribute("href", manifestSitio);
+                }
+                sitio.forEach(function (l) {
+                    if (app && !(app.conManifest && l.rel === "manifest")) l.remove();
+                    else if (!l.isConnected) document.head.appendChild(l);
+                });
+                if (app) {
+                    app.iconos.forEach(function (l) { document.head.appendChild(l); });
+                    if (app.titulo) document.title = app.titulo;
+                }
+                actual = nombre;
             };
         })();
+        if (/^#(rifa$|r\/.+)/.test(window.location.hash)) window.cpmIdentidad("rifa");
         if (/^#(u|a)\/.+$/i.test(window.location.hash)) {
             document.body.classList.add("cpm-angels-standalone", "cpm-angels-route");
-            window.cpmAngelsIdentity(true);
+            window.cpmIdentidad("angeles");
             /* La carga reserva el lugar del menú cuando la app abre directo en sus secciones. */
             var angRuta = window.location.hash.slice(1).split("/");
             var angAbierta = angRuta[0].toLowerCase() === "u";
@@ -346,7 +376,7 @@
     <!-- Web App Maestro Ángeles / Rifa multi: URL .../macros/s/.../exec -->
     <script>
         /** Subir este número al cambiar HTML parcial (rifa.html, etc.) o JS dinámico — evita caché en GitHub Pages */
-        window.CPM_ASSET_V = "128";
+        window.CPM_ASSET_V = "129";
         window.CPM_ANGELS_MASTER_GAS_URL = "https://script.google.com/macros/s/AKfycbxLoQNdHqetK7cBzYCp3XEILGjH7KPWAbdadaEioOqSctUJ_gJOJJVQ0TKMP3itmT7FuQ/exec";
         /** Rifa multi-proyecto: Web App /exec */
         window.CPM_RIFA_GAS_URL = "https://script.google.com/macros/s/AKfycbyWYEfJevJ_vi9JffQeXgFB8Ru2VDOzXOQvlo29wp2qUTDi5vxzOlrybkQ1WsKXYiA/exec";
@@ -369,7 +399,7 @@
             if (window.cpmRifaAtras) window.cpmRifaAtras(e);
         });
     </script>
-    <script src="assets/app.js?v=59"></script>
+    <script src="assets/app.js?v=60"></script>
 
 </body>
 </html>

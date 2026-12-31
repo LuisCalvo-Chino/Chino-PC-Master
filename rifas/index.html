@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rifas Digitales</title>
+    <meta name="description" content="Su rifa en el teléfono: anote ventas, cobre y comparta la imagen con los números libres.">
+    <!-- Los enlaces de las rifas son privados: se comparten, pero no se indexan -->
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+
+    <!-- Entrada de Rifas: da su propia vista previa al compartir y pasa a la app con el mismo enlace.
+         La parte después de # no llega a las redes, por eso la vista previa es igual para todas las rifas. -->
+    <script>
+        location.replace("../" + location.search + (/^#(r\/.+|rifa$)/.test(location.hash) ? location.hash : "#rifas-digitales"));
+    </script>
+
+    <link rel="icon" type="image/png" sizes="16x16" href="../imagenes/rifas/icono/icono-16.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="../imagenes/rifas/icono/icono-32.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="../imagenes/rifas/icono/icono-192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="../imagenes/rifas/icono/icono-180.png">
+    <meta name="theme-color" content="#212121">
+
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Chino PC Master">
+    <meta property="og:locale" content="es_CR">
+    <meta property="og:url" content="https://chinopcmaster.com/rifas/">
+    <meta property="og:title" content="Rifas Digitales">
+    <meta property="og:description" content="Su rifa en el teléfono: anote ventas, cobre y comparta la imagen con los números libres.">
+    <meta property="og:image" content="https://chinopcmaster.com/imagenes/rifas/icono/og-rifas.jpg">
+    <meta property="og:image:secure_url" content="https://chinopcmaster.com/imagenes/rifas/icono/og-rifas.jpg">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Tableta con una hoja de rifa: números apuntados a mano, unos tachados y otro en un círculo. Título Rifas Digitales.">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Rifas Digitales">
+    <meta name="twitter:description" content="Su rifa en el teléfono: anote ventas, cobre y comparta la imagen con los números libres.">
+    <meta name="twitter:image" content="https://chinopcmaster.com/imagenes/rifas/icono/og-rifas.jpg">
+
+    <style>
+        body { margin: 0; min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 16px; background: #212121; color: #fff; font-family: Inter, system-ui, sans-serif; text-align: center; }
+        a { color: #0ff; padding: 12px; }
+    </style>
+</head>
+<body>
+    <img src="../imagenes/rifas/icono/icono-192.png" alt="" width="120" height="120">
+    <p>Abriendo Rifas Digitales…</p>
+    <noscript><p>Para abrir su rifa, active JavaScript en el navegador.</p><a href="../">Ir a chinopcmaster.com</a></noscript>
+</body>
+</html>
