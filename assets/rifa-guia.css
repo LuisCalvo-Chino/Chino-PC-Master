@@ -18,12 +18,24 @@
     color: #fff;
     font: 700 1.1rem/1.3 'Orbitron', sans-serif;
 }
-#rifas-digitales .rd-plan__price {
-    margin: 10px 0 8px;
-    color: #fff;
-    font: 800 clamp(2.4rem, 6vw, 3.1rem)/1 'Inter', sans-serif;
+#rifas-digitales .rd-plan__precios { margin: 12px 0 14px; }
+#rifas-digitales .rd-plan__precios div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 14px;
+    padding: 10px 0;
+    border-bottom: 1px solid #2f424d;
 }
-#rifas-digitales .rd-plan p:not(.rd-plan__price) { margin: 0 0 12px; color: var(--text-body); line-height: 1.6; }
+#rifas-digitales .rd-plan__precios dt { color: var(--text-body); }
+#rifas-digitales .rd-plan__precios dd {
+    margin: 0;
+    color: #fff;
+    font: 800 clamp(1.7rem, 5vw, 2.1rem)/1.1 'Inter', sans-serif;
+    white-space: nowrap;
+}
+#rifas-digitales .rd-plan p { margin: 0 0 12px; color: var(--text-body); line-height: 1.6; }
 #rifas-digitales .rd-plan .doc-list { flex: 1; margin: 0 0 20px; }
 #rifas-digitales .rd-plan .svc-btn { justify-content: center; min-height: 48px; }
 #rifas-digitales .rd-planes__nota { margin: 0 0 34px; color: var(--text-body); line-height: 1.7; }
@@ -140,3 +152,22 @@
         align-items: start;
     }
 }
+
+/* Ejemplo del número ganador en las rifas de 1 000 */
+#rifas-digitales .rd-suma {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px clamp(10px, 3vw, 22px);
+    margin: 18px 0 24px;
+    padding: 18px clamp(14px, 3vw, 26px);
+    border-radius: 14px;
+    background: #21303a;
+}
+#rifas-digitales .rd-suma small { display: block; color: var(--text-body); font-size: 0.9rem; }
+#rifas-digitales .rd-suma b,
+#rifas-digitales .rd-suma__signo { color: #fff; font: 800 clamp(1.8rem, 8vw, 2.8rem)/1.15 'Inter', sans-serif; }
+#rifas-digitales .rd-suma i { color: #93a5ae; font-style: normal; }
+#rifas-digitales .rd-suma__gana b { color: var(--neon-cyan); }
+#rifas-digitales #rd-mil { scroll-margin-top: 130px; }
+#rifas-digitales section[aria-labelledby="rd-mil"] > p:not([class]) { margin: 0 0 14px; }
