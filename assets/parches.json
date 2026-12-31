@@ -1,6 +1,6 @@
 {
     "_comentario": "Bitácora pública de Chino PC Master. Un parche por día: si ya existe el parche del día, se le agregan los cambios y se actualiza su hora a la más reciente; si no, se agrega un objeto al INICIO del arreglo «parches» (el más reciente arriba). Campos: fecha (ISO con zona -06:00), producto (id de la lista «productos», o un arreglo de ids si ese día se tocaron varias áreas), titulo, resumen y cambios[] con tipo nuevo | mejorado | corregido | nota; en un parche de varias áreas, cada cambio lleva también su «producto». Escribe en lenguaje de usuario: qué cambia para quien usa la herramienta.",
-    "actualizado": "2026-12-31T03:29:00-06:00",
+    "actualizado": "2026-12-31T04:16:00-06:00",
     "productos": [
         {
             "id": "angeles",
@@ -48,7 +48,7 @@
     "parches": [
         {
             "id": "2026-12-31-rifas-de-mil",
-            "fecha": "2026-12-31T03:29:00-06:00",
+            "fecha": "2026-12-31T04:16:00-06:00",
             "producto": "rifa",
             "titulo": "Rifas de 1 000 números",
             "resumen": "Además de las rifas de 100 números, puede pedir una de 1 000, individual o grupal. La página de Rifas Digitales explica cómo se elige el ganador con la lotería.",
@@ -68,6 +68,10 @@
                 {
                     "tipo": "mejorado",
                     "texto": "La página de Rifas Digitales muestra los precios de las rifas de 100 y de 1 000 números, y una sección nueva con un ejemplo del sorteo."
+                },
+                {
+                    "tipo": "mejorado",
+                    "texto": "El video de Rifas Digitales ahora es un tutorial paso a paso. Tiene un capítulo sobre las rifas de 1 000 números y explica las diferencias entre los modelos."
                 }
             ]
         },
